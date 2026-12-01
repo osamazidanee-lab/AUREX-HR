@@ -1,0 +1,44 @@
+name: Build Windows installers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  manager:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build License Manager
+        working-directory: manager
+        shell: cmd
+        run: call build_manager.bat auto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZKLicenseManager_Setup
+          path: manager/installer_output/*.exe
+  program:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Put owner public key in place
+        shell: pwsh
+        run: |
+          if (-not (Test-Path public_key.txt)) { Write-Error 'public_key.txt is missing in the repo root. Create the owner key in ZK License Manager, then add its public key text as public_key.txt.'; exit 1 }
+          New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
+          Copy-Item public_key.txt "$env:APPDATA\ZKLicenseManager\public_key.txt"
+      - name: Build ZK Attendance Pro
+        working-directory: program
+        shell: cmd
+        run: call build.bat auto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZKAttendance_Setup
+          path: program/installer_output/*.exe

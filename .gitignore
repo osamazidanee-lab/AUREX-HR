@@ -1,0 +1,8 @@
+__pycache__/
+dist/
+build/
+dist_manager/
+build_manager/
+installer_output/
+*.zkdb
+owner_key.enc
