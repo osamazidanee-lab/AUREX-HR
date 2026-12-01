@@ -499,12 +499,30 @@ def shifts_page(repo, lc):
 # ------------------------------------------------------------------ الأجهزة
 class DeviceDialog(QDialog):
     def __init__(self, repo, dev=None):
-        super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle("جهاز بصمة"); self.resize(380, 240); d = dev or {}; f = QFormLayout(self)
+        super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle("جهاز بصمة"); self.resize(440, 340); d = dev or {}; f = QFormLayout(self)
         self.name, self.ip = QLineEdit(d.get("name", "")), QLineEdit(d.get("ip", "")); self.ip.setPlaceholderText("192.168.1.201"); self.ip.setLayoutDirection(Qt.LeftToRight)
         self.port, self.pw = QSpinBox(), QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(d.get("port", 4370))); self.pw.setMaximum(999999); self.pw.setValue(int(d.get("password", 0)))
         for l, w in (("اسم الجهاز", self.name), ("عنوان IP", self.ip), ("المنفذ", self.port), ("كلمة سر الاتصال (0 = بلا)", self.pw)):
             f.addRow(l, w)
+        self.tbtn = QPushButton("🔌 فحص الاتصال بالجهاز الآن"); self.tbtn.clicked.connect(self.check); f.addRow(self.tbtn)
+        self.res = QLabel(""); self.res.setWordWrap(True); f.addRow(self.res)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
+        self.factory = None
+
+    def check(self):
+        """يفحص الجهاز بالقيم المكتوبة قبل الحفظ (الشبكة، الاتصال، المعلومات، الساعة)."""
+        from .. import zkdevice
+        d = {"ip": self.ip.text().strip(), "port": self.port.value(), "password": self.pw.value()}
+        if not d["ip"]:
+            return say(self, "اكتب عنوان IP أولاً", True)
+        self.res.setText("⏳ جارٍ الفحص ..."); self.tbtn.setEnabled(False)
+
+        def done(steps, err):
+            self.tbtn.setEnabled(True)
+            if err:
+                return self.res.setText("❌ %s" % err)
+            self.res.setText("<br>".join("%s <b>%s</b>: %s" % ("✅" if ok else "❌", n, m) for n, ok, m in steps))
+        run_bg(self, lambda: zkdevice.test(d, self.factory), done)
 
     def save(self):
         try:

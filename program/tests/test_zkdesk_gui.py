@@ -81,6 +81,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     for dlg in (pages.ShiftDialog(), pages.DeviceDialog(repo), pages.HolidaysDialog(repo), pages.ManualPunchDialog(repo), pages.PatternsDialog(repo), pages.PatternEditor(repo),
                 hr_pages.LeaveDialog(repo, True), hr_pages.LoanDialog(repo), hr_pages.AdjustDialog(repo, date.today().strftime("%Y-%m")), hr_pages.UserDialog(repo), hr_pages.UserDialog(repo, repo.users()[0])):
         assert dlg.windowTitle()
+    dd = pages.DeviceDialog(repo); dd.ip.setText("10.0.0.9"); dd.factory = lambda d: NS(connect=lambda: Conn()); dd.check(); assert "SN123" in dd.res.text() and "❌" not in dd.res.text(), dd.res.text()
     # مستخدم محدود الصلاحيات
     hr_user = {"id": 2, "username": "hr1", "full_name": "موارد", "role": "custom", "perms": "employees,reports"}
     w2 = gui.MainWindow(repo, FakeLic(), hr_user)
