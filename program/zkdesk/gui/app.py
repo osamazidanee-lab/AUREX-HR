@@ -148,7 +148,8 @@ class MainWindow(QMainWindow):
         self.resize(1280, 800)
         body = QWidget(); h = QHBoxLayout(body); h.setContentsMargins(14, 14, 14, 14); h.setSpacing(14); self.setCentralWidget(body)
         self.side, self.stack = QListWidget(), QStackedWidget(); self.side.setObjectName("side"); self.side.setFixedWidth(235); self.side.setIconSize(QSize(26, 26))
-        nav = QVBoxLayout(); nav.addWidget(brand_label(170)); nav.addWidget(self.side, 1)
+        self.side.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.side.setStyleSheet("QListWidget#side::item { padding: 8px 10px; margin: 2px; }")
+        nav = QVBoxLayout(); nav.addWidget(brand_label(150)); nav.addWidget(self.side, 1)
         who = QLabel("👤 %s" % (user.get("full_name") or user["username"])); who.setObjectName("hint"); who.setAlignment(Qt.AlignCenter); nav.addWidget(who)
         h.addWidget(self.stack, 1); h.addLayout(nav)
         self.pages = [("لوحة التحكم", "dash", pages.DashboardPage(repo, lc)), ("الموظفون", "emp", pages.EmployeesPage(repo, lc)), ("الأقسام", "dept", pages.departments_page(repo, lc)),

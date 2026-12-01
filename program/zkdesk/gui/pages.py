@@ -156,7 +156,7 @@ class DashboardPage(Page):
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         row = QHBoxLayout()
         left = QVBoxLayout(); left.addWidget(QLabel("<b>آخر البصمات</b>")); self.t = make_table(["الموظف", "الوقت", "الجهاز"]); left.addWidget(self.t)
-        right = QVBoxLayout(); right.addWidget(QLabel("<b>حالة الأجهزة</b>")); self.d = make_table(["الجهاز", "العنوان", "آخر سحب"]); right.addWidget(self.d)
+        right = QVBoxLayout(); right.addWidget(QLabel("<b>حالة الأجهزة</b>")); self.d = make_table(["الجهاز", "العنوان", "آخر سحب"], False); self.d.horizontalHeader().setStretchLastSection(True); right.addWidget(self.d)
         row.addLayout(left, 3); row.addLayout(right, 2); self.v.addLayout(row, 1)
         self.timer = QTimer(self); self.timer.timeout.connect(self.refresh); self.timer.start(30000)
 

@@ -72,9 +72,10 @@ else:
     w = gui.MainWindow(repo, FakeLic(), {"username": "admin", "full_name": "أسامة زيدان"}); w.resize(1280, 800)
     for i, n in enumerate(("dashboard", "employees", "departments", "shifts", "devices", "reports", "payroll", "license")):
         w.side.setCurrentRow(i); app.processEvents()
-        if n == "reports": pass
+        if n == "reports": w.stack.widget(5).m.setCurrentIndex(1)
+        if n == "payroll": w.stack.widget(6).m.setCurrentIndex(1)
         snap(w, "%02d_%s" % (i + 1, n), (1280, 800))
-    w.side.setCurrentRow(5); rp = w.stack.widget(5); rp.e.setCurrentIndex(1); app.processEvents(); snap(w, "09_report_detail", (1280, 800))
+    w.side.setCurrentRow(5); rp = w.stack.widget(5); rp.m.setCurrentIndex(1); rp.e.setCurrentIndex(1); app.processEvents(); snap(w, "09_report_detail", (1280, 800))
     w.side.setCurrentRow(4); dv = w.stack.widget(4); dv.log.setPlainText("✅ نتيجة الفحص:\n   ✔ الوصول للشبكة: المنفذ 4370 مفتوح\n   ✔ الاتصال بالجهاز: تم الاتصال بنجاح\n   ✔ ساعة الجهاز: فرق 2 ثانية\n✅ تم: 128 بصمة جديدة من 340 (مستخدمو الجهاز 6)"); snap(w, "10_devices_log", (1280, 800))
     snap(gui.EmployeeDialog(repo, repo.employees()[0]), "20_employee_dialog", (580, 540))
     snap(pages.ShiftDialog(repo.shifts()[0]), "21_shift_dialog", (440, 520))
