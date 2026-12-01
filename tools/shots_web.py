@@ -26,7 +26,7 @@ with sync_playwright() as p:
     lic.activate(V.issue(None, "شركة النور", mid, None, lf.FKEYS, 0, 0)["activation"])
     pg.goto(B + "/setup"); pg.wait_for_timeout(300)
     if pg.locator("input[name=u]").count():
-        pg.fill("input[name=u]", "admin"); pg.fill("input[name=p]", "Str0ng-Passw0rd!x"); pg.fill("input[name=p2]", "Str0ng-Passw0rd!x"); pg.screenshot(path=os.path.join(out, "03_setup.png")); pg.press("input[name=p2]", "Enter"); pg.wait_for_timeout(800)
+        pg.fill("input[name=fn]", "أسامة زيدان"); pg.fill("input[name=u]", "admin"); pg.fill("input[name=p]", "Str0ng-Passw0rd!x"); pg.fill("input[name=p2]", "Str0ng-Passw0rd!x"); pg.screenshot(path=os.path.join(out, "03_setup.png")); pg.press("input[name=p2]", "Enter"); pg.wait_for_timeout(800)
     pg.goto(B + "/login"); pg.wait_for_timeout(300)
     if pg.locator("input[name=u]").count():
         pg.fill("input[name=u]", "admin"); pg.fill("input[name=p]", "Str0ng-Passw0rd!x"); pg.press("input[name=p]", "Enter"); pg.wait_for_timeout(800)
