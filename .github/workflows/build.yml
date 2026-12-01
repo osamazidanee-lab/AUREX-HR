@@ -76,3 +76,35 @@ jobs:
           git add -A
           git commit -q -m "installer build"
           git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-program
+
+  desktop-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install test dependencies
+        shell: pwsh
+        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc pytest cryptography flask waitress
+      - name: Start SQL Server LocalDB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          if (-not (Get-Command sqllocaldb -ErrorAction SilentlyContinue)) { choco install sqllocaldb -y --no-progress }
+          sqllocaldb create ZKTest 2>&1 | Out-Host
+          sqllocaldb start ZKTest 2>&1 | Out-Host
+          sqllocaldb info ZKTest | Out-Host
+          python -c "import pyodbc; print(pyodbc.drivers())"
+      - name: Prepare test database
+        shell: pwsh
+        run: |
+          $drv = python -c "import pyodbc; d=[x for x in pyodbc.drivers() if 'SQL Server' in x]; print(d[0] if d else '')"
+          Write-Host "driver: $drv"
+          sqlcmd -S "(localdb)\ZKTest" -Q "IF DB_ID('zktest') IS NULL CREATE DATABASE zktest" 2>&1 | Out-Host
+          "ZK_TEST_MSSQL=DRIVER={$drv};SERVER=(localdb)\ZKTest;DATABASE=zktest;Trusted_Connection=yes;TrustServerCertificate=yes;" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Run desktop tests (SQLite + SQL Server + Qt offscreen)
+        working-directory: program
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -v tests
