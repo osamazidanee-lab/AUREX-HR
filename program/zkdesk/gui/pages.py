@@ -298,6 +298,57 @@ class EmployeeDialog(QDialog):
         self.accept()
 
 
+class EmployeeCardDialog(QDialog):
+    """بطاقة موظف: أيام الدوام، الراتب الأساسي، ساعات بعد الدوام، السلف — لأي شهر."""
+    def __init__(self, repo, emp, can_salary=True):
+        super().__init__()
+        from datetime import date as _d
+        from .. import summary
+        self.repo, self.emp, self.can_salary, self.summary = repo, emp, can_salary, summary
+        self.setWindowTitle("بطاقة الموظف — %s" % emp["name"]); self.resize(760, 560)
+        v = QVBoxLayout(self)
+        top = QHBoxLayout(); t = QLabel("📇 %s  <span style='color:#64748b'>#%s</span>" % (emp["name"], emp["code"])); t.setObjectName("title"); top.addWidget(t, 1)
+        self.m = QComboBox(); n = _d.today(); y, mo = n.year, n.month
+        for i in range(18):
+            self.m.addItem("%04d-%02d" % (y, mo)); mo -= 1
+            if mo == 0:
+                y, mo = y - 1, 12
+        self.m.currentIndexChanged.connect(self.load); top.addWidget(QLabel("الشهر")); top.addWidget(self.m); v.addLayout(top)
+        self.grid = QGridLayout(); self.grid.setSpacing(12); v.addLayout(self.grid, 1)
+        self.net = QLabel(); self.net.setObjectName("title"); self.net.setAlignment(Qt.AlignCenter); v.addWidget(self.net)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(self.reject); bb.button(QDialogButtonBox.Close).clicked.connect(self.accept); v.addWidget(bb)
+        self.load()
+
+    @staticmethod
+    def tile(ic, c1, c2, title, big, lines):
+        from . import theme
+        f = QFrame(); f.setObjectName("card"); h = QHBoxLayout(f)
+        pm = QLabel(); pm.setPixmap(theme.badge(ic, c1, c2, 64).pixmap(64, 64)); h.addWidget(pm, 0, Qt.AlignTop)
+        c = QVBoxLayout(); a = QLabel(title); a.setObjectName("cap"); b = QLabel(big); b.setObjectName("big"); b.setStyleSheet("font-size:26px;color:%s" % c1)
+        c.addWidget(a); c.addWidget(b)
+        for ln in lines:
+            l = QLabel(ln); l.setObjectName("hint"); c.addWidget(l)
+        h.addLayout(c, 1); f.big = b; return f
+
+    def load(self):
+        while self.grid.count():
+            w = self.grid.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        c = self.summary.employee_card(self.repo, self.emp["id"], self.m.currentText())
+        if not c:
+            return
+        hide = lambda x, fmt="%.2f": (fmt % x) if self.can_salary else "—"
+        T = self.tile
+        cards = [T("cal", "#3b82f6", "#8b5cf6", "أيام الدوام", "%d يوم" % c["days_worked"], ["من %d يوم عمل في الشهر" % c["work_days"], "غياب: %d   •   تأخر: %d يوم   •   إجازة: %d" % (c["absent"], c["late_days"], c["leave_days"]), "ساعات العمل: %.2f" % c["hours"]]),
+                 T("money", "#10b981", "#22d3ee", "الراتب الأساسي", hide(c["base_due"]), ["الأجر المتفق: %s %s" % (hide(c["contract"]), "للساعة" if c["type"] == "hourly" else "شهرياً"), "بدلات: %s" % hide(c["allow"])]),
+                 T("shift", "#f59e0b", "#ef4444", "ساعات بعد الدوام", "%.2f س" % c["ot_hours"], ["من البصمات: %.2f س   •   يدوي: %.2f س" % (c["ot_hours_auto"], c["ot_hours_manual"]), "أجر الإضافي: %s" % hide(c["ot_pay"])]),
+                 T("wallet", "#ec4899", "#f97316", "السلف", hide(c["loans_new_amount"]), ["سلف بدأت هذا الشهر: %d" % c["loans_new_count"], "قسط الشهر: %s   •   المتبقي: %s" % (hide(c["loan_installment"]), hide(c["loan_remaining"]))])]
+        for i, w in enumerate(cards):
+            self.grid.addWidget(w, i // 2, i % 2)
+        self.net.setText("صافي الراتب لهذا الشهر:  %s" % hide(c["net"]))
+
+
 class EmployeesPage(Page):
     HEAD = ["الرقم", "الاسم", "الاسم EN", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
 
@@ -308,9 +359,9 @@ class EmployeesPage(Page):
         self.dept = QComboBox(); self.dept.currentIndexChanged.connect(self.refresh)
         self.inactive = QCheckBox("إظهار غير النشطين"); self.inactive.toggled.connect(self.refresh)
         top.addWidget(self.q, 1); top.addWidget(self.dept); top.addWidget(self.inactive); self.v.addLayout(top)
-        self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_edit); self.v.addWidget(self.t, 1)
+        self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card); self.v.addWidget(self.t, 1)
         row = QHBoxLayout()
-        for text, fn, pm in (("➕ إضافة", self.on_add, "employees.edit"), ("✏️ تعديل", self.on_edit, "employees.edit"), ("⏸ تعطيل / تفعيل", self.on_toggle, "employees.edit"),
+        for text, fn, pm in (("📇 بطاقة الموظف", self.on_card, None), ("➕ إضافة", self.on_add, "employees.edit"), ("✏️ تعديل", self.on_edit, "employees.edit"), ("⏸ تعطيل / تفعيل", self.on_toggle, "employees.edit"),
                              ("🗑 حذف", self.on_del, "employees.edit"), ("📤 تصدير", self.on_export, "export")):
             row.addWidget(btn(text, fn, perm=pm))
         self.count = QLabel(""); row.addStretch(); row.addWidget(self.count); self.v.addLayout(row)
@@ -332,6 +383,11 @@ class EmployeesPage(Page):
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
+
+    def on_card(self, *_):
+        e = self.cur()
+        if e:
+            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary"))).exec()
 
     def on_add(self):
         if not self.need("employees.edit"):

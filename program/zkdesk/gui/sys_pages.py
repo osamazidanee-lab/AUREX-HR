@@ -194,3 +194,78 @@ class GuidePage(Page):
     def show_topic(self, i):
         if 0 <= i < len(guide.TOPICS):
             self.tb.setHtml("<body dir='rtl' style='font-size:11pt;line-height:150%%'>%s</body>" % guide.TOPICS[i][1])
+
+
+class AutoPage(Page):
+    """التقارير الآلية على تيليجرام (جداول يومي/أسبوعي) + السحب التلقائي من الأجهزة."""
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "التقارير الآلية والسحب التلقائي", "تقرير حضور بجدول على تيليجرام + سحب البصمات تلقائياً + تنبيه انقطاع الجهاز")
+        from PySide6.QtWidgets import QComboBox, QTimeEdit
+        from PySide6.QtCore import QTime
+        f = QFrame(); f.setObjectName("card"); g = QFormLayout(f)
+        self.token, self.chat = QLineEdit(), QLineEdit(); self.token.setEchoMode(QLineEdit.Password); self.token.setLayoutDirection(Qt.LeftToRight); self.chat.setLayoutDirection(Qt.LeftToRight)
+        self.token.setPlaceholderText("123456:ABC... (من @BotFather)"); self.chat.setPlaceholderText("رقم المحادثة أو المجموعة (مثل 123456789)")
+        self.daily, self.weekly = QCheckBox("تقرير يومي"), QCheckBox("تقرير أسبوعي")
+        self.dt, self.wt = QTimeEdit(QTime(20, 0)), QTimeEdit(QTime(20, 0)); self.wd = QComboBox(); [self.wd.addItem(n, i) for i, n in enumerate(tgreport_days())]
+        g.addRow("توكن البوت", self.token); g.addRow("رقم المحادثة (Chat ID)", self.chat)
+        r1 = QHBoxLayout(); r1.addWidget(self.daily); r1.addWidget(QLabel("الساعة")); r1.addWidget(self.dt); r1.addStretch(); g.addRow(r1)
+        r2 = QHBoxLayout(); r2.addWidget(self.weekly); r2.addWidget(QLabel("يوم")); r2.addWidget(self.wd); r2.addWidget(QLabel("الساعة")); r2.addWidget(self.wt); r2.addStretch(); g.addRow(r2)
+        row = QHBoxLayout()
+        for text, fn in (("💾 حفظ", self.save), ("📨 تجربة تقرير يومي", lambda: self.test("daily")), ("📨 تجربة تقرير أسبوعي", lambda: self.test("weekly"))):
+            b = QPushButton(text); b.setProperty("perm", "automation"); b.clicked.connect(fn); row.addWidget(b)
+        row.addStretch(); g.addRow(row); self.v.addWidget(f)
+        self.err = QLabel(""); self.err.setObjectName("hint"); self.err.setWordWrap(True); self.v.addWidget(self.err)
+        f2 = QFrame(); f2.setObjectName("card"); g2 = QFormLayout(f2)
+        self.sync = QSpinBox(); self.sync.setRange(0, 1440); self.sync.setSpecialValueText("معطّل"); self.sync.setSuffix(" دقيقة")
+        g2.addRow("سحب البصمات تلقائياً كل", self.sync)
+        r3 = QHBoxLayout(); b = QPushButton("🔄 سحب الآن من كل الأجهزة"); b.setProperty("perm", "automation"); b.clicked.connect(self.sync_now); r3.addWidget(b)
+        b2 = QPushButton("💾 حفظ"); b2.setProperty("perm", "automation"); b2.clicked.connect(self.save); r3.addWidget(b2); r3.addStretch(); g2.addRow(r3)
+        self.status = QLabel(""); self.status.setWordWrap(True); g2.addRow("آخر حالة", self.status); self.v.addWidget(f2)
+        h = QLabel("<b>كيف تجهّز تيليجرام؟</b> 1) أنشئ بوتاً من @BotFather وانسخ التوكن.  2) أرسل /start للبوت من حسابك (أو أضفه لمجموعة).  3) رقم المحادثة: أرسل رسالة لـ @userinfobot فيعطيك رقمك.  "
+                   "<br>ملاحظة: التقارير تُرسل والبرنامج مفتوح (يمكن تصغيره) والكمبيوتر متصل بالإنترنت."); h.setWordWrap(True); h.setObjectName("hint"); self.v.addWidget(h); self.v.addStretch()
+        self.win = None
+
+    def refresh(self):
+        from . import pages
+        from .. import tgreport
+        c = tgreport.conf(self.repo)
+        self.token.setText(c["token"]); self.chat.setText(c["chat"]); self.daily.setChecked(c["daily"]); self.weekly.setChecked(c["weekly"])
+        self.wd.setCurrentIndex(max(0, self.wd.findData(c["weekly_day"])))
+        from PySide6.QtCore import QTime
+        self.dt.setTime(QTime.fromString(c["daily_time"], "HH:mm")); self.wt.setTime(QTime.fromString(c["weekly_time"], "HH:mm"))
+        self.sync.setValue(int(self.repo.num_setting("sync_min", 0)))
+        e = self.repo.setting("tg_last_error", ""); self.err.setText(("⚠️ آخر خطأ: " + e) if e else "")
+        self.status.setText(self.repo.setting("sync_status", "لم يُنفّذ بعد"))
+
+    def save(self):
+        if not self.need("automation"):
+            return False
+        r = self.repo
+        r.set_secret("tg_token", self.token.text().strip()); r.set_setting("tg_chat", self.chat.text().strip())
+        r.set_setting("tg_daily", "1" if self.daily.isChecked() else "0"); r.set_setting("tg_weekly", "1" if self.weekly.isChecked() else "0")
+        r.set_setting("tg_daily_time", self.dt.time().toString("HH:mm")); r.set_setting("tg_weekly_time", self.wt.time().toString("HH:mm")); r.set_setting("tg_weekly_day", self.wd.currentData())
+        r.set_setting("sync_min", self.sync.value()); self.log("تعديل إعدادات التقارير الآلية والسحب"); say(self, "تم الحفظ.", False, "إعدادات"); return True
+
+    def test(self, kind):
+        from .. import tgreport
+        if not self.save():
+            return
+        try:
+            tgreport.send_report(self.repo, kind, mark=False); say(self, "أُرسل التقرير. تحقق من تيليجرام.", False, "تيليجرام")
+        except tgreport.SendError as e:
+            say(self, str(e), True, "تيليجرام")
+
+    def sync_now(self):
+        from .. import automation
+        if not self.need("automation"):
+            return
+
+        def done(res, err):
+            self.refresh()
+            say(self, ("❌ %s" % err) if err else "\n".join("%s %s: %s" % ("✅" if o else "❌", n, m) for n, o, m in res) or "لا توجد أجهزة", bool(err), "السحب")
+        pages.run_bg(self, lambda: automation.sync_all(self.repo, self.lc.limits()[0]), done)
+
+
+def tgreport_days():
+    from .. import tgreport
+    return tgreport.DAYS_AR

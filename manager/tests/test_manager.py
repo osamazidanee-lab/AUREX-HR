@@ -169,3 +169,15 @@ def test_vault_file_is_the_base(tmp_path, monkeypatch):
     for i in range(25):
         v2.auto_backup()
     assert len(store.list_backups()) == 20
+
+
+def test_expiry_alerts_to_owner(vault):
+    from datetime import date, timedelta
+    sent = []; bot = tb.Bot(vault, fake_factory(sent)); bot.api = fake_factory(sent)("good")
+    vault.save_tg(owner=777)
+    vault.issue(None, "عميل قريب", "AAAA-BBBB-CCCC", date.today() + timedelta(days=5), ["hr"], 10, 1)
+    vault.issue(None, "عميل بعيد", "AAAA-BBBB-DDDD", date.today() + timedelta(days=200), ["hr"], 10, 1)
+    n0 = len(texts(sent, 777)); assert bot.expiry_alerts() >= 1
+    t = "\n".join(texts(sent, 777)[n0:]); assert "عميل قريب" in t and "عميل بعيد" not in t and "5 يوم" in t
+    assert bot.expiry_alerts() == 0                                                  # لا تكرار لنفس المرحلة
+    assert bot.expiry_alerts(date.today() + timedelta(days=6)) == 1                  # بعد الانتهاء: مرحلة جديدة

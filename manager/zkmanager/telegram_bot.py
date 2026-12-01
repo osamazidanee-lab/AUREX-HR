@@ -74,10 +74,40 @@ class Bot:
         me = self.api_factory(token)("getMe")
         return me.get("username", "")
 
+    def expiry_alerts(self, today=None):
+        """تنبيه المالك على تيليجرام قبل انتهاء اشتراك العميل بـ 30 و7 أيام وعند الانتهاء (مرة لكل مرحلة، ويُعاد بعد التجديد)."""
+        c = self.cfg(); owner = c.get("owner")
+        if not (owner and self.api):
+            return 0
+        today = today or date.today(); n = 0
+        for cu in list(self.V.customers()):
+            if cu.get("archived") or not cu.get("exp"):
+                continue
+            d = (date.fromisoformat(cu["exp"]) - today).days
+            lvl = 0 if d <= 0 else 7 if d <= 7 else 30 if d <= 30 else None
+            if lvl is None:
+                continue
+            mark = "%s:%d" % (cu["exp"], lvl)
+            if cu.get("alert") == mark:
+                continue
+            txt = ("⛔ انتهى اشتراك «%s» (%s)" % (cu["customer"], cu["exp"])) if d <= 0 else \
+                  "⏰ اشتراك «%s» ينتهي بعد %d يوم (%s)\nللتجديد: افتح برنامج التفعيل ← العملاء ← تجديد." % (cu["customer"], d, cu["exp"])
+            self.say(owner, txt)
+            cu["alert"] = mark; n += 1
+        if n:
+            self.V._save_reg()
+        return n
+
     def _loop(self):
-        api = self.api
+        api = self.api; last_chk = 0
         while self.on and api is self.api:
             try:
+                if time.time() - last_chk > 3600:
+                    last_chk = time.time()
+                    try:
+                        self.expiry_alerts()
+                    except store.Locked:
+                        pass
                 ups = api("getUpdates", offset=self.offset, timeout=25)
                 self.err = ""
                 for u in ups:

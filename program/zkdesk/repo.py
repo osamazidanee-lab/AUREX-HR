@@ -176,6 +176,21 @@ class Repo:
         else:
             self.db.insert("meta", {"k": "bkpw", "v": v})
 
+    # أسرار (توكن البوت...) مشفّرة بمفتاح القاعدة وخارج النسخ الاحتياطي (لأن مفتاح القاعدة يختلف بين الأجهزة)
+    def secret(self, name):
+        r = self.db.one("SELECT v FROM meta WHERE k=?", ("sec_" + name,))
+        try:
+            return self.f.dec("sec_" + name, r["v"]) if r and r["v"] else ""
+        except Exception:
+            return ""
+
+    def set_secret(self, name, value):
+        v = self.f.enc("sec_" + name, value) if value else ""
+        if self.db.one("SELECT v FROM meta WHERE k=?", ("sec_" + name,)):
+            self.db.x("UPDATE meta SET v=? WHERE k=?", (v, "sec_" + name))
+        else:
+            self.db.insert("meta", {"k": "sec_" + name, "v": v})
+
     def num_setting(self, k, default=0.0):
         try:
             return float(self.setting(k, default))

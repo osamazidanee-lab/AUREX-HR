@@ -34,6 +34,19 @@ if mode == "manager":
         w.open(k); w.bg.cur = list(w.bg.tgt); snap(w, n, (1180, 760))
     snap(gui.CodesDialog(V.customers()[0]), "07_codes_dialog", (680, 600))
     snap(gui.PasswordDialog(first=True), "00_first_run_password", (460, 240))
+elif mode == "doctor":
+    sys.path.insert(0, os.path.join(root, "program"))
+    from zkdesk.gui import theme
+    from zkdoctor import checks as C, gui as dg
+    theme.apply(app); td = tempfile.mkdtemp()
+    x = C.Ctx(os.path.join(td, "app"), os.path.join(td, "bk")); os.makedirs(x.app_dir); os.makedirs(x.backups)
+    open(os.path.join(x.app_dir, "conn.json"), "w").write("{broken"); open(os.path.join(x.backups, "ZK-auto-1.zkbak"), "wb").write(C.MAGIC + b"x" * 90); open(os.path.join(x.backups, "ZK-old.zkbak"), "wb").write(b"junk")
+    x.tcp = lambda h, p, t=4: None; x.windows = True
+    x.services = lambda: [("MSSQL$SQLEXPRESS", "STOPPED")]
+    w = dg.Main(x); w._show(C.run_all(x)); w.bg.cur = list(w.bg.tgt); snap(w, "01_doctor_problems", (1000, 760))
+    for c in list(C.run_all(x)):
+        if c.fix and not c.fix.startswith("start_sql"): C.apply_fix(c.fix, x)
+    x.services = lambda: [("MSSQL$SQLEXPRESS", "RUNNING")]; w._show(C.run_all(x)); w.ring.shown = w.ring.v; snap(w, "02_doctor_after_fix", (1000, 760))
 else:
     os.environ["ZK_DATA_DIR"] = tempfile.mkdtemp()
     sys.path.insert(0, os.path.join(root, "program"))
@@ -94,7 +107,7 @@ else:
     def go(key, name):
         w.open(key); w.bg.cur = list(w.bg.tgt); w.bg.t = 3.0 + len(name) * 0.7; app.processEvents(); snap(w, name, (1320, 840))
     go("home", "01_home")
-    for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license", "backup", "guide"), 2):
+    for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license", "backup", "guide", "auto"), 2):
         if k == "reports": w.page("reports").m.setCurrentIndex(1)
         if k == "payroll": w.page("payroll").m.setCurrentIndex(1)
         go(k, "%02d_%s" % (i, k))
@@ -109,6 +122,7 @@ else:
     snap(hr_pages.LeaveDialog(repo, True), "34_leave_dialog", (440, 340))
     snap(pages.ShiftDialog(repo.shifts()[1]), "35_shift_dialog", (440, 520))
     dd = pages.DeviceDialog(repo, repo.devices()[0]); dd.res.setText("✅ <b>الوصول للشبكة</b>: المنفذ 4370 على 192.168.1.201 مفتوح (12 ms)<br>✅ <b>الاتصال بالجهاز</b>: تم الاتصال بنجاح<br>✅ <b>معلومات الجهاز</b>: الاسم: F18 | السيريال: CKPA2133700012<br>✅ <b>ساعة الجهاز</b>: فرق 2 ثانية"); snap(dd, "36_device_dialog", (460, 380))
+    snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "37_employee_card", (760, 560))
     snap(gui.UnlockDialog(True), "40_unlock_first"); snap(gui.UnlockDialog(False), "40b_unlock"); snap(gui.ActivateDialog(type("L", (), {})()), "42_activate"); snap(gui.BackupPwDialog(), "43_backup_pw")
     snap(gui.LoginDialog(db, False), "41_login_dialog")
     # متحرك: إطارات للخلفية
