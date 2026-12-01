@@ -2,7 +2,7 @@
 import math
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import QAbstractButton, QWidget
+from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 from . import theme
 
 # لوحات ألوان لكل قسم: [الأساس، 4 كرات لونية]
@@ -75,7 +75,7 @@ class GlassTile(QAbstractButton):
     def __init__(self, key, title, icon, c1, c2, sub="", parent=None):
         super().__init__(parent)
         self.key, self.title, self.icon_name, self.c1, self.c2, self.sub = key, title, icon, QColor(c1), QColor(c2), sub
-        self.setMinimumSize(138, 128); self.setCursor(Qt.PointingHandCursor); self.setToolTip(sub or title)
+        self.setMinimumSize(96, 124); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setFixedHeight(136); self.setCursor(Qt.PointingHandCursor); self.setToolTip(sub or title)
         self.hover = 0.0; self.target = 0.0
         self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
 
@@ -112,9 +112,9 @@ class GlassTile(QAbstractButton):
         shine = QLinearGradient(badge.topLeft(), badge.bottomLeft()); shine.setColorAt(0, QColor(255, 255, 255, 90)); shine.setColorAt(.5, QColor(255, 255, 255, 0)); p.fillPath(bp, shine)
         pm = theme.icon(self.icon_name).pixmap(64, 64); p.drawPixmap(QRectF(badge.x() + 13, badge.y() + 13, sz - 26, sz - 26), pm, QRectF(pm.rect()))
         # العنوان
-        p.setPen(QColor("#ffffff")); f = QFont(self.font()); f.setPointSize(11); f.setBold(True); p.setFont(f)
+        p.setPen(QColor("#ffffff")); f = QFont(self.font()); f.setPointSize(10); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(r.x() + 6, badge.bottom() + 8, r.width() - 12, 24), Qt.AlignCenter, self.title)
         if self.sub:
             f.setPointSize(8); f.setBold(False); p.setFont(f); p.setPen(QColor(215, 228, 255, 205))
-            p.drawText(QRectF(r.x() + 8, badge.bottom() + 30, r.width() - 16, 32), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.sub)
+            p.drawText(QRectF(r.x() + 4, badge.bottom() + 30, r.width() - 8, 24), Qt.AlignHCenter | Qt.AlignTop, p.fontMetrics().elidedText(self.sub, Qt.ElideRight, int(r.width() - 10)))
         p.end()

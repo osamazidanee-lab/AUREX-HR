@@ -95,10 +95,11 @@ else:
         w.open(key); w.bg.cur = list(w.bg.tgt); w.bg.t = 3.0 + len(name) * 0.7; app.processEvents(); snap(w, name, (1320, 840))
     go("home", "01_home")
     for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license"), 2):
-        if k == "reports": w.page("reports").m.setCurrentIndex(0)
+        if k == "reports": w.page("reports").m.setCurrentIndex(1)
+        if k == "payroll": w.page("payroll").m.setCurrentIndex(1)
         go(k, "%02d_%s" % (i, k))
-    w.page("reports").e.setCurrentIndex(3); go("reports", "20_report_rotation")
-    w.page("payroll").m.setCurrentIndex(0); go("payroll", "21_payroll_now")
+    w.page("reports").m.setCurrentIndex(1); w.page("reports").e.setCurrentIndex(3); go("reports", "20_report_rotation")
+    w.page("payroll").m.setCurrentIndex(1); go("payroll", "21_payroll_now")
     dv = w.page("devices"); dv.log_box.setPlainText("✅ نتيجة الفحص:\n   ✔ الوصول للشبكة: المنفذ 4370 مفتوح\n   ✔ الاتصال بالجهاز: تم الاتصال بنجاح\n   ✔ ساعة الجهاز: فرق 2 ثانية\n✅ تم: 128 بصمة جديدة من 340"); go("devices", "22_devices_log")
     snap(gui.EmployeeDialog(repo, repo.employees()[2]), "30_employee_dialog", (600, 560))
     d = gui.EmployeeDialog(repo, repo.employees()[2]); d.findChild(gui.QWidget); tabs = d.findChildren(gui.QWidget)[0]

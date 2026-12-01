@@ -160,17 +160,17 @@ class LicensePage(pages.Page):
 
 # مفتاح القسم: (العنوان، الأيقونة، لونا الشارة، الصلاحية، الوصف)
 SECTIONS = {
-    "employees": ("الموظفون", "emp", "#3b82f6", "#8b5cf6", "employees", "ملفات الموظفين والرواتب"),
+    "employees": ("الموظفون", "emp", "#3b82f6", "#8b5cf6", "employees", "الملفات والرواتب"),
     "departments": ("الأقسام", "dept", "#6366f1", "#d946ef", "departments", "هيكل الشركة"),
-    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#6366f1", "shifts", "دوام ثابت أو تناوب + العطل"),
+    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#6366f1", "shifts", "ثابت أو تناوب"),
     "leaves": ("الإجازات", "leave", "#14b8a6", "#22c55e", "leaves", "طلبات وأرصدة"),
-    "loans": ("السلف والقروض", "money", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
-    "adjust": ("مكافآت وإضافي", "gift", "#ec4899", "#f97316", "adjust", "خصومات وساعات بسعر مستقل"),
-    "devices": ("أجهزة البصمة", "device", "#06b6d4", "#3b82f6", "devices", "اتصال وسحب وإرسال"),
-    "reports": ("الحضور والتقارير", "chart", "#8b5cf6", "#3b82f6", "reports", "تأخير وغياب وساعات"),
+    "loans": ("السلف والقروض", "wallet", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
+    "adjust": ("مكافآت وإضافي", "gift", "#ec4899", "#f97316", "adjust", "إضافي بسعر مستقل"),
+    "devices": ("أجهزة البصمة", "device", "#06b6d4", "#3b82f6", "devices", "سحب وإرسال"),
+    "reports": ("الحضور والتقارير", "chart", "#8b5cf6", "#3b82f6", "reports", "تأخير وغياب"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
     "rules": ("قواعد الرواتب", "settings", "#64748b", "#6366f1", "payroll.rules", "تأمين وضريبة ورصيد"),
-    "users": ("المستخدمون", "shield", "#d946ef", "#6366f1", "users", "الصلاحيات التفصيلية"),
+    "users": ("المستخدمون", "shield", "#d946ef", "#6366f1", "users", "الصلاحيات"),
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#a78bfa", "audit", "من فعل ماذا"),
     "license": ("الترخيص", "key", "#f59e0b", "#ec4899", "license", "معلومات الجهاز"),
 }
@@ -230,16 +230,16 @@ class MainWindow(QMainWindow):
             row = QHBoxLayout(); row.setSpacing(12)
             for k in allowed:
                 title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, title, ic, c1, c2, sub); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
-            row.addStretch(); gl.addLayout(row); return g
+            gl.addLayout(row); g.n = len(allowed); return g
         gs = [group(n, k) for n, k in GROUPS]
         if gs[0]:
             v.addWidget(gs[0])
         row2 = QHBoxLayout(); row2.setSpacing(12)
         for g in gs[1:]:
             if g:
-                row2.addWidget(g)
+                row2.addWidget(g, g.n)
         v.addLayout(row2); v.addStretch()
-        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}")
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}"); return sc
 
     def open(self, key):
