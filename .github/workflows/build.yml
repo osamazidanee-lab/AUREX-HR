@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   manager:
     runs-on: windows-latest
@@ -20,6 +22,22 @@ jobs:
         with:
           name: ZKLicenseManager_Setup
           path: manager/installer_output/*.exe
+      - name: Publish installer to branch builds-manager
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'builds-manager'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          Copy-Item manager/installer_output/*.exe $tmp
+          Set-Location $tmp
+          git init -q
+          git checkout -q -b builds-manager
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "installer build"
+          git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-manager
   program:
     runs-on: windows-latest
     steps:
@@ -42,3 +60,19 @@ jobs:
         with:
           name: ZKAttendance_Setup
           path: program/installer_output/*.exe
+      - name: Publish installer to branch builds-program
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'builds-program'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          Copy-Item program/installer_output/*.exe $tmp
+          Set-Location $tmp
+          git init -q
+          git checkout -q -b builds-program
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "installer build"
+          git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-program
