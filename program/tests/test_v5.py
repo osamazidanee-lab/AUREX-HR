@@ -76,7 +76,7 @@ def test_backup_restore_across_keys(tmp_path):
     r.add_loan(e, 600, 100, "2026-11"); r.add_adjustment(e, "2026-11", "bonus", 0, 50, "n"); r.add_punches(0, [("7", "2026-11-02 08:00:00", 0, 0)], "manual")
     r.set_setting("company", "شركة الاختبار"); r.audit("admin", "x")
     blob = backup.make(r, "pw-1")
-    assert b"0599" not in blob and b"\xd8" not in blob[:10]                                 # مشفّر
+    assert b"0599" not in blob and "سارة".encode() not in blob                                 # مشفّر
     r2 = mkrepo(bytes(range(1, 33)))                                                     # قاعدة بمفتاح مختلف
     n = backup.restore(r2, blob, "pw-1"); assert n >= 6
     e2 = r2.employees()[0]
