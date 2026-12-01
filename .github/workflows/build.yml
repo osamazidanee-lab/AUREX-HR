@@ -98,7 +98,7 @@ jobs:
       - name: Prepare test database
         shell: pwsh
         run: |
-          $drv = python -c "import pyodbc; d=[x for x in pyodbc.drivers() if 'SQL Server' in x]; print(d[0] if d else '')"
+          $drv = python -c "import sys; sys.path.insert(0,'program'); from zkdesk.sqlsrv import pick_driver; print(pick_driver())"
           Write-Host "driver: $drv"
           sqlcmd -S "(localdb)\ZKTest" -Q "IF DB_ID('zktest') IS NULL CREATE DATABASE zktest" 2>&1 | Out-Host
           "ZK_TEST_MSSQL=DRIVER={$drv};SERVER=(localdb)\ZKTest;DATABASE=zktest;Trusted_Connection=yes;TrustServerCertificate=yes;" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
