@@ -759,7 +759,7 @@ class PatternEditor(QDialog):
 
     def draw(self):
         sn = {s["id"]: s["name"] for s in self.repo.shifts()}
-        fill(self.t, [("اليوم %d" % (i + 1), "راحة" if c == 0 else sn.get(c, "؟")) for i, c in enumerate(self.cyc)], ["#9fb4e8" if c == 0 else None for c in self.cyc])
+        fill(self.t, [(str(i + 1), "راحة" if c == 0 else sn.get(c, "؟")) for i, c in enumerate(self.cyc)], ["#9fb4e8" if c == 0 else None for c in self.cyc])
 
     def add_day(self):
         self.cyc.append(self.a.currentData() or 0); self.draw()

@@ -37,6 +37,8 @@ QTabBar::tab { background: rgba(255,255,255,0.10); border: 1px solid rgba(255,25
 QTabBar::tab:selected { background: rgba(120,170,255,0.45); }
 QTimeEdit { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.30); border-radius: 10px; padding: 6px 10px; }
 QDoubleSpinBox { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.30); border-radius: 10px; padding: 6px 10px; }
+QScrollArea { background: transparent; border: 1px solid rgba(255,255,255,0.25); border-radius: 12px; }
+QScrollArea > QWidget > QWidget { background: transparent; }
 QPushButton#dock { padding: 0; border-radius: 13px; min-width: 40px; max-width: 40px; min-height: 40px; max-height: 40px; }
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QToolTip { background: #1d2a55; color: white; border: 1px solid #8fb4ff; padding: 5px; }

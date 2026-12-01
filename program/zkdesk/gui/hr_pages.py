@@ -256,7 +256,7 @@ class UserDialog(QDialog):
             for k, t in items:
                 c = QCheckBox(t); self.cb[k] = c; gg.addWidget(c)
             gl.addWidget(g)
-        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(box); v.addWidget(sc, 1)
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(box); sc.viewport().setAutoFillBackground(False); box.setAutoFillBackground(False); sc.setStyleSheet("QScrollArea{background:transparent}"); v.addWidget(sc, 1)
         have = perms.parse(user) if user else set()
         self.role.setCurrentIndex(max(0, self.role.findData(user["role"] if user else "viewer")))
         self.role.currentIndexChanged.connect(self.apply_role)
