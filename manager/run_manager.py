@@ -1,7 +1,4 @@
-import sys
-if "--selftest" in sys.argv:
-    from zkmanager.selftest import run
-    run(sys.argv[sys.argv.index("--selftest") + 1])
-else:
-    from zkmanager.launcher import run
-    run()
+import os, sys
+# عند التشغيل من ملف EXE مبني يُضاف مجلد البيانات المضمّن تلقائياً
+from zkmanager.gui import main
+sys.exit(main())

@@ -14,10 +14,25 @@ jobs:
         with: { python-version: '3.11' }
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
-      - name: Build License Manager
+      - name: Install build dependencies
+        shell: pwsh
+        run: python -m pip install --upgrade pip; python -m pip install -r manager/requirements.txt
+      - name: Test manager (logic + Qt offscreen)
         working-directory: manager
-        shell: cmd
-        run: call build_manager.bat auto
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -v tests
+      - name: Build License Manager EXE
+        working-directory: manager
+        shell: pwsh
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name ZKLicenseManager --icon assets\manager.ico --add-data "assets\manager.ico;assets" --distpath dist_manager --workpath build_manager run_manager.py
+      - name: Build manager installer
+        working-directory: manager
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" manager_installer.iss
+          if (-not (Test-Path installer_output\ZKLicenseManager_Setup_2.0.0.exe)) { Write-Error 'installer not produced'; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: ZKLicenseManager_Setup
