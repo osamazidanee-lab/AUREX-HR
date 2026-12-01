@@ -83,3 +83,68 @@ def test_export(tmp_path):
     except ImportError:
         return
     export.to_xlsx(str(tmp_path / "a.xlsx"), ["a", "b"], [(1, 2)]); assert openpyxl.load_workbook(str(tmp_path / "a.xlsx")).active["A2"].value == 1
+
+
+def test_rotation_pattern_3_evening_3_morning():
+    repo = mk(); m = repo.add_shift("صباحي", "08:00", "16:00"); e = repo.add_shift("مسائي", "14:00", "22:00")
+    pid = repo.save_pattern(None, "3 صباحي / 3 مسائي / 2 راحة", [m, m, m, e, e, e, 0, 0])
+    emp = repo.add_employee(code="9", name_ar="تناوب", hourly_rate=10, pattern_id=pid, pattern_start="2026-11-01")
+    ps = []
+    for day in range(1, 9):                            # دورة كاملة من 8 أيام
+        if day in (7, 8): continue                      # أيام الراحة بلا بصمات
+        a, b = ("08:00", "16:00") if day <= 3 else ("14:00", "22:00")
+        ps += [("9", "2026-11-%02d %s:00" % (day, a), 0, 0), ("9", "2026-11-%02d %s:00" % (day, b), 0, 0)]
+    repo.add_punches(1, ps)
+    r = A.month_all(repo, "2026-11", today=date(2026, 11, 8))[0]
+    rows = {x["date"]: x for x in r["rows"]}
+    assert rows["2026-11-01"]["shift"] == "صباحي" and rows["2026-11-04"]["shift"] == "مسائي" and rows["2026-11-07"]["status"] == "يوم راحة (تناوب)"
+    assert rows["2026-11-04"]["status"] == "حاضر" and rows["2026-11-04"]["late"] == 0     # دخل 14:00 والوردية مسائية
+    assert r["s"]["absent"] == 0 and r["s"]["present"] == 6
+    assert rows["2026-11-09"]["shift"] == "صباحي"                                           # الدورة تتكرر
+
+
+def test_leaves_loans_adjustments_otrate():
+    repo = mk(); repo.add_shift("ص")
+    e = repo.add_employee(code="1", name_ar="أ", salary_type="monthly", base_salary=2200, ot_rate=30, allowances=100)
+    repo.add_punches(1, [("1", "2026-11-02 08:00:00", 0, 0), ("1", "2026-11-02 18:00:00", 0, 0)])        # 2 ساعة إضافي
+    repo.add_leave(e, "annual", "2026-11-03", "2026-11-04", status="approved", by="admin")
+    repo.add_leave(e, "unpaid", "2026-11-08", "2026-11-08", status="approved")
+    repo.add_leave(e, "sick", "2026-11-09", "2026-11-09")                                               # معلّقة: تُحسب غياباً
+    repo.add_loan(e, 1000, 400, "2026-10"); repo.set_setting("ins_pct", 5); repo.set_setting("tax_pct", 0)
+    repo.add_adjustment(e, "2026-11", "bonus", 80); repo.add_adjustment(e, "2026-11", "deduction", 20)
+    repo.add_adjustment(e, "2026-11", "overtime", 3 * 25, 3, "جرد")   # 3 ساعات بسعر 25
+    r = A.month_all(repo, "2026-11", today=date(2026, 11, 10))[0]
+    assert r["s"]["leave_days"] == 2 and r["s"]["unpaid_days"] == 1 and r["s"]["ot"] == 2
+    p = r["pay"]
+    assert p["ot_pay"] == 60 and p["ot_manual"] == 75 and p["bonus"] == 80 and p["other_deduct"] == 20
+    assert p["loan"] == 400 and repo.loan_due(repo.loans()[0], "2026-12") == 200 and repo.loan_due(repo.loans()[0], "2027-01") == 0 and repo.loan_due(repo.loans()[0], "2026-09") == 0
+    daily = 2200 / r["s"]["work_days"]; absent_days = r["s"]["absent"] + 1
+    assert abs(p["deduct"] - round(daily * absent_days, 2)) < 0.02
+    exp = 2200 - p["deduct"] + 100 + 60 + 75 + 80 - 20 - 400 - round((2200 - p["deduct"] + 100) * 0.05, 2)
+    assert abs(p["net"] - round(exp, 2)) < 0.02
+    ent, used, left = repo.annual_balance(e, 2026); assert (ent, used, left) == (21, 2, 19)
+
+
+def test_users_permissions_audit():
+    from zkdesk import perms
+    repo = mk()
+    a = repo.add_user("admin", "المدير", "Str0ng-Passw0rd!x", "admin", "*")
+    h = repo.add_user("hr1", "موارد", "Another-Str0ng-1!zz", "hr", perms.role_perms("hr"))
+    try:
+        repo.add_user("hr1", "x", "Another-Str0ng-1!zz", "hr", ""); assert False
+    except ValueError: pass
+    try:
+        repo.add_user("weak", "x", "123", "viewer", ""); assert False
+    except ValueError: pass
+    g = perms.parse({u["username"]: u for u in repo.users()}["hr1"])
+    assert perms.can(g, "employees.edit") and not perms.can(g, "payroll") and not perms.can(g, "users")
+    assert perms.can(perms.parse({"role": "admin"}), "anything")
+    try:
+        repo.update_user(a, "المدير", "viewer", "employees", True); assert False      # آخر مدير لا يُنزَّل
+    except ValueError: pass
+    try:
+        repo.delete_user(a); assert False
+    except ValueError: pass
+    repo.delete_user(h)
+    repo.audit("admin", "اختبار"); assert repo.audit_list()[0]["what"] == "اختبار"
+    repo.set_setting("annual_days", 30); assert repo.num_setting("annual_days") == 30

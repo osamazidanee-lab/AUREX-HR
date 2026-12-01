@@ -1,0 +1,374 @@
+"""الموارد البشرية والإدارة: الإجازات، السلف، المكافآت/الخصومات/الإضافي، المستخدمون والصلاحيات، سجل التدقيق، قواعد الرواتب."""
+from datetime import date, datetime
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+from .. import perms
+from .pages import Page, ar, ask, btn, card, export_table, fill, make_table, month_choices, say
+
+KIND_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
+STATUS_AR = {"pending": "بانتظار الاعتماد", "approved": "معتمدة", "rejected": "مرفوضة"}
+STATUS_COL = {"pending": "#FFD27C", "approved": "#7CF5B1", "rejected": "#FF8FA3"}
+
+
+def emp_combo(repo, allow_all=False, active_only=True):
+    c = QComboBox()
+    if allow_all:
+        c.addItem("كل الموظفين", None)
+    for e in repo.employees(active_only=active_only):
+        c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+    return c
+
+
+def date_edit(d=None):
+    w = QDateEdit(d or QDate.currentDate()); w.setCalendarPopup(True); w.setDisplayFormat("yyyy-MM-dd"); return w
+
+
+# ------------------------------------------------------------------ الإجازات
+class LeaveDialog(QDialog):
+    def __init__(self, repo, can_approve):
+        super().__init__(); self.repo = repo; self.setWindowTitle("إجازة جديدة"); self.resize(420, 320); f = QFormLayout(self)
+        self.emp = emp_combo(repo); self.kind = QComboBox(); [self.kind.addItem(v, k) for k, v in KIND_AR.items()]
+        self.a, self.b = date_edit(), date_edit(); self.note = QLineEdit(); self.ok = QCheckBox("اعتماد مباشر"); self.ok.setChecked(can_approve); self.ok.setEnabled(can_approve)
+        self.info = QLabel(""); self.info.setObjectName("hint")
+        for l, w in (("الموظف", self.emp), ("النوع", self.kind), ("من", self.a), ("إلى", self.b), ("ملاحظة", self.note), ("", self.ok), ("", self.info)):
+            f.addRow(l, w)
+        for w in (self.emp, self.kind):
+            w.currentIndexChanged.connect(self.upd)
+        self.upd()
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
+
+    def upd(self):
+        if self.emp.currentData() and self.kind.currentData() == "annual":
+            ent, used, left = self.repo.annual_balance(self.emp.currentData(), date.today().year); self.info.setText("رصيد السنوية لهذا العام: %g من %g (المستخدم %g)" % (left, ent, used))
+        else:
+            self.info.setText("")
+
+    def save(self):
+        if self.emp.currentData() is None:
+            return say(self, "لا يوجد موظفون", True)
+        try:
+            self.repo.add_leave(self.emp.currentData(), self.kind.currentData(), self.a.date().toString("yyyy-MM-dd"), self.b.date().toString("yyyy-MM-dd"), self.note.text().strip(),
+                                "approved" if self.ok.isChecked() else "pending")
+        except ValueError as e:
+            return say(self, str(e), True)
+        self.accept()
+
+
+class LeavesPage(Page):
+    HEAD = ["الموظف", "النوع", "من", "إلى", "الأيام", "الحالة", "ملاحظة"]
+
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "الإجازات", "طلبات الإجازة واعتمادها — المعتمدة لا تُحسب غياباً، وبدون الراتب تُخصم للشهري")
+        top = QHBoxLayout(); self.e = emp_combo(repo, True); self.e.currentIndexChanged.connect(self.refresh); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
+        self.bal = QLabel(""); self.bal.setObjectName("hint"); top.addWidget(self.bal); self.v.addLayout(top)
+        self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1)
+        r = QHBoxLayout()
+        for text, fn, pm in (("➕ إجازة جديدة", self.add, "leaves"), ("✅ اعتماد", self.approve, "leaves.approve"), ("⛔ رفض", self.reject, "leaves.approve"), ("🗑 حذف", self.rm, "leaves.approve")):
+            r.addWidget(btn(text, fn, perm=pm))
+        r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+
+    def refresh(self):
+        eid = self.e.currentData(); names = {e["id"]: e["name"] for e in self.repo.employees(False)}
+        self.rows = self.repo.leaves(eid)
+        fill(self.t, [(names.get(l["emp_id"], "؟"), KIND_AR.get(l["kind"], l["kind"]), l["start_d"], l["end_d"], l["days"], STATUS_AR.get(l["status"], l["status"]), l["note"]) for l in self.rows],
+             [STATUS_COL.get(l["status"]) for l in self.rows])
+        if eid:
+            ent, used, left = self.repo.annual_balance(eid, date.today().year); self.bal.setText("رصيد السنوية %d: %g متبقٍ من %g" % (date.today().year, left, ent))
+        else:
+            self.bal.setText("")
+
+    def cur(self):
+        i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
+
+    def add(self):
+        if self.need("leaves") and LeaveDialog(self.repo, self.can("leaves.approve")).exec() == QDialog.Accepted:
+            self.log("تسجيل إجازة"); self.refresh()
+
+    def _set(self, st):
+        l = self.cur()
+        if l and self.need("leaves.approve"):
+            self.repo.set_leave_status(l["id"], st, self.username); self.log("%s إجازة #%d" % (STATUS_AR[st], l["id"])); self.refresh()
+
+    def approve(self):
+        self._set("approved")
+
+    def reject(self):
+        self._set("rejected")
+
+    def rm(self):
+        l = self.cur()
+        if l and self.need("leaves.approve") and ask(self, "حذف الإجازة؟"):
+            self.repo.delete_leave(l["id"]); self.log("حذف إجازة #%d" % l["id"]); self.refresh()
+
+
+# ------------------------------------------------------------------ السلف
+class LoanDialog(QDialog):
+    def __init__(self, repo):
+        super().__init__(); self.repo = repo; self.setWindowTitle("سلفة / قرض"); self.resize(400, 280); f = QFormLayout(self)
+        self.emp = emp_combo(repo); self.amount, self.inst = QDoubleSpinBox(), QDoubleSpinBox()
+        for w in (self.amount, self.inst):
+            w.setMaximum(10 ** 7); w.setDecimals(2)
+        self.m = QComboBox(); t0 = date.today().replace(day=1); ms = []
+        for k in range(-2, 4):
+            y, mo = t0.year + (t0.month - 1 + k) // 12, (t0.month - 1 + k) % 12 + 1; ms.append("%04d-%02d" % (y, mo))
+        self.m.addItems(ms); self.m.setCurrentIndex(2)
+        self.note = QLineEdit(); self.calc = QLabel(""); self.calc.setObjectName("hint")
+        for l, w in (("الموظف", self.emp), ("المبلغ", self.amount), ("القسط الشهري", self.inst), ("أول شهر للخصم", self.m), ("ملاحظة", self.note), ("", self.calc)):
+            f.addRow(l, w)
+        for w in (self.amount, self.inst):
+            w.valueChanged.connect(self.upd)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
+
+    def upd(self):
+        if self.inst.value() > 0:
+            n = -(-self.amount.value() // self.inst.value()); self.calc.setText("تُسدَّد خلال %d شهر" % n)
+
+    def save(self):
+        if self.emp.currentData() is None:
+            return say(self, "لا يوجد موظفون", True)
+        try:
+            self.repo.add_loan(self.emp.currentData(), self.amount.value(), self.inst.value(), self.m.currentText(), self.note.text().strip())
+        except ValueError as e:
+            return say(self, str(e), True)
+        self.accept()
+
+
+class LoansPage(Page):
+    HEAD = ["الموظف", "المبلغ", "القسط", "أول شهر", "المسدّد", "المتبقي", "الحالة", "ملاحظة"]
+
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "السلف والقروض", "تُخصم الأقساط تلقائياً من كشف الرواتب كل شهر حتى السداد")
+        self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
+        for text, fn in (("➕ سلفة جديدة", self.add), ("⏯ إيقاف / استئناف", self.toggle), ("🗑 حذف", self.rm)):
+            r.addWidget(btn(text, fn, perm="loans"))
+        r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+
+    def refresh(self):
+        names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.loans(); now = date.today().strftime("%Y-%m"); out = []
+        for l in self.rows:
+            paid, m = 0.0, l["start_month"]
+            while m <= now:
+                paid += self.repo.loan_due({**l, "stopped": 0}, m); y, mo = int(m[:4]), int(m[5:7]); y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1); m = "%04d-%02d" % (y, mo)
+            left = max(0.0, l["amount"] - paid)
+            out.append((names.get(l["emp_id"], "؟"), "%.2f" % l["amount"], "%.2f" % l["installment"], l["start_month"], "%.2f" % paid, "%.2f" % left, "موقوفة" if l["stopped"] else ("مسدّدة" if left <= 0 else "جارية"), l["note"]))
+        fill(self.t, out)
+
+    def cur(self):
+        i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
+
+    def add(self):
+        if self.need("loans") and LoanDialog(self.repo).exec() == QDialog.Accepted:
+            self.log("إضافة سلفة"); self.refresh()
+
+    def toggle(self):
+        l = self.cur()
+        if l and self.need("loans"):
+            self.repo.stop_loan(l["id"], not l["stopped"]); self.log("إيقاف/استئناف سلفة #%d" % l["id"]); self.refresh()
+
+    def rm(self):
+        l = self.cur()
+        if l and self.need("loans") and ask(self, "حذف السلفة نهائياً؟"):
+            self.repo.delete_loan(l["id"]); self.log("حذف سلفة #%d" % l["id"]); self.refresh()
+
+
+# ------------------------------------------------------------------ مكافآت / خصومات / إضافي
+KIND_ADJ = {"bonus": "مكافأة", "deduction": "خصم", "overtime": "ساعات إضافية (بسعر مستقل)"}
+
+
+class AdjustDialog(QDialog):
+    def __init__(self, repo, month):
+        super().__init__(); self.repo = repo; self.setWindowTitle("مكافأة / خصم / ساعات إضافية"); self.resize(440, 340); f = QFormLayout(self)
+        self.emp = emp_combo(repo); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.setCurrentIndex(max(0, self.m.findText(month)))
+        self.kind = QComboBox(); [self.kind.addItem(v, k) for k, v in KIND_ADJ.items()]
+        self.amount, self.hours, self.rate = QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
+        for w in (self.amount, self.hours, self.rate):
+            w.setMaximum(10 ** 7); w.setDecimals(2)
+        self.note = QLineEdit(); self.sum = QLabel(""); self.sum.setObjectName("hint")
+        for l, w in (("الموظف", self.emp), ("الشهر", self.m), ("النوع", self.kind), ("المبلغ", self.amount), ("عدد الساعات الإضافية", self.hours), ("سعر الساعة الإضافية", self.rate), ("ملاحظة", self.note), ("", self.sum)):
+            f.addRow(l, w)
+        self.kind.currentIndexChanged.connect(self.upd); self.emp.currentIndexChanged.connect(self.default_rate)
+        self.hours.valueChanged.connect(self.upd); self.rate.valueChanged.connect(self.upd); self.default_rate(); self.upd()
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
+
+    def default_rate(self):
+        e = self.repo.employee(self.emp.currentData()) if self.emp.currentData() else None
+        if e:
+            self.rate.setValue(float(e.get("ot_rate") or 0) or float(e.get("hourly_rate") or 0) * 1.5)
+
+    def upd(self):
+        ot = self.kind.currentData() == "overtime"
+        self.amount.setEnabled(not ot); self.hours.setEnabled(ot); self.rate.setEnabled(ot)
+        self.sum.setText(("المبلغ = %.2f" % (self.hours.value() * self.rate.value())) if ot else "")
+
+    def save(self):
+        if self.emp.currentData() is None:
+            return say(self, "لا يوجد موظفون", True)
+        ot = self.kind.currentData() == "overtime"
+        amt = self.hours.value() * self.rate.value() if ot else self.amount.value()
+        if amt <= 0:
+            return say(self, "المبلغ يجب أن يكون أكبر من صفر", True)
+        try:
+            self.repo.add_adjustment(self.emp.currentData(), self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
+        except ValueError as e:
+            return say(self, str(e), True)
+        self.accept()
+
+
+class AdjustPage(Page):
+    HEAD = ["الموظف", "الشهر", "النوع", "الساعات", "سعر الساعة", "المبلغ", "ملاحظة"]
+
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "المكافآت والخصومات والإضافي", "ساعات إضافية يدوية بسعر مستقل عن الراتب، ومكافآت وخصومات تدخل كشف الشهر تلقائياً")
+        top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh); top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.v.addLayout(top)
+        self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
+        for text, fn in (("➕ إضافة", self.add), ("🗑 حذف", self.rm)):
+            r.addWidget(btn(text, fn, perm="adjust"))
+        r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+
+    def refresh(self):
+        names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.adjustments(self.m.currentText())
+        fill(self.t, [(names.get(a["emp_id"], "؟"), a["month"], KIND_ADJ[a["kind"]], a["hours"] or "", ("%.2f" % (a["amount"] / a["hours"])) if a["hours"] else "", "%.2f" % a["amount"], a["note"]) for a in self.rows],
+             ["#7CF5B1" if a["kind"] != "deduction" else "#FF8FA3" for a in self.rows])
+
+    def add(self):
+        if self.need("adjust") and AdjustDialog(self.repo, self.m.currentText()).exec() == QDialog.Accepted:
+            self.log("إضافة بند رواتب"); self.refresh()
+
+    def rm(self):
+        i = self.t.currentRow()
+        if 0 <= i < len(self.rows) and self.need("adjust") and ask(self, "حذف البند؟"):
+            self.repo.delete_adjustment(self.rows[i]["id"]); self.log("حذف بند رواتب"); self.refresh()
+
+
+# ------------------------------------------------------------------ المستخدمون والصلاحيات
+class UserDialog(QDialog):
+    def __init__(self, repo, user=None):
+        super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle("مستخدم" if user else "مستخدم جديد"); self.resize(620, 640); v = QVBoxLayout(self)
+        f = QFormLayout(); self.u, self.fn, self.pw = QLineEdit(user["username"] if user else ""), QLineEdit(user["full_name"] if user else ""), QLineEdit()
+        self.u.setEnabled(user is None); self.pw.setEchoMode(QLineEdit.Password); self.pw.setPlaceholderText("12 حرفاً فأكثر مع أحرف وأرقام" if not user else "اتركها فارغة للإبقاء")
+        self.role = QComboBox(); [self.role.addItem(t, k) for k, (t, _) in perms.ROLES.items()]
+        self.active = QCheckBox("حساب نشط"); self.active.setChecked(bool(user["active"]) if user else True)
+        f.addRow("اسم المستخدم", self.u); f.addRow("الاسم الكامل", self.fn); f.addRow("كلمة السر" if not user else "كلمة سر جديدة", self.pw); f.addRow("الدور", self.role); f.addRow("", self.active); v.addLayout(f)
+        box = QWidget(); gl = QVBoxLayout(box); self.cb = {}
+        for gname, items in perms.GROUPS:
+            g = QGroupBox(gname); gg = QVBoxLayout(g)
+            for k, t in items:
+                c = QCheckBox(t); self.cb[k] = c; gg.addWidget(c)
+            gl.addWidget(g)
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(box); v.addWidget(sc, 1)
+        have = perms.parse(user) if user else set()
+        self.role.setCurrentIndex(max(0, self.role.findData(user["role"] if user else "viewer")))
+        self.role.currentIndexChanged.connect(self.apply_role)
+        if user:
+            self.set_checks(have)
+        else:
+            self.apply_role()
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); v.addWidget(bb)
+
+    def set_checks(self, have):
+        for k, c in self.cb.items():
+            c.setChecked("*" in have or k in have); c.setEnabled("*" not in have)
+
+    def apply_role(self):
+        r = self.role.currentData()
+        if r == "custom":
+            for c in self.cb.values():
+                c.setEnabled(True)
+            return
+        self.set_checks({"*"} if perms.ROLES[r][1] == ["*"] else set(perms.ROLES[r][1]))
+        if perms.ROLES[r][1] != ["*"]:
+            for c in self.cb.values():
+                c.setEnabled(True)
+
+    def save(self):
+        role = self.role.currentData(); allp = perms.ROLES.get(role, ("", []))[1] == ["*"]
+        pstr = "*" if allp else ",".join(k for k, c in self.cb.items() if c.isChecked())
+        if role != "admin" and not allp and role != "custom":
+            role = "custom" if pstr != perms.role_perms(role) else role
+        try:
+            if self.user:
+                self.repo.update_user(self.user["id"], self.fn.text(), role, pstr, self.active.isChecked())
+                if self.pw.text():
+                    self.repo.set_password(self.user["id"], self.pw.text())
+            else:
+                self.repo.add_user(self.u.text(), self.fn.text(), self.pw.text(), role, pstr)
+        except ValueError as e:
+            return say(self, str(e), True)
+        self.accept()
+
+
+class UsersPage(Page):
+    HEAD = ["المستخدم", "الاسم", "الدور", "الصلاحيات", "الحالة", "آخر دخول"]
+
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "المستخدمون والصلاحيات", "حدّد لكل مستخدم ما يستطيع فعله وما لا يستطيع — الأزرار والصفحات تُقفل تلقائياً")
+        self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.edit); self.v.addWidget(self.t, 1); r = QHBoxLayout()
+        for text, fn in (("➕ مستخدم جديد", self.add), ("✏️ تعديل / صلاحيات", self.edit), ("🗑 حذف", self.rm)):
+            r.addWidget(btn(text, fn, perm="users"))
+        r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+
+    def refresh(self):
+        self.rows = self.repo.users(); out = []
+        for u in self.rows:
+            g = perms.parse(u); out.append((u["username"], u["full_name"], perms.ROLES.get(u["role"], ("", 0))[0] or u["role"], "كل الصلاحيات" if "*" in g else "%d صلاحية" % len(g), "نشط" if u["active"] else "موقوف", u["last_login"]))
+        fill(self.t, out, [None if u["active"] else "#9aa8c7" for u in self.rows])
+
+    def cur(self):
+        i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
+
+    def add(self):
+        if self.need("users") and UserDialog(self.repo).exec() == QDialog.Accepted:
+            self.log("إنشاء مستخدم"); self.refresh()
+
+    def edit(self, *_):
+        u = self.cur()
+        if u and self.need("users") and UserDialog(self.repo, u).exec() == QDialog.Accepted:
+            self.log("تعديل المستخدم %s" % u["username"]); self.refresh()
+
+    def rm(self):
+        u = self.cur()
+        if not u or not self.need("users"):
+            return
+        if u["username"] == self.username:
+            return say(self, "لا يمكنك حذف حسابك الحالي.", True)
+        if ask(self, "حذف المستخدم «%s»؟" % u["username"]):
+            try:
+                self.repo.delete_user(u["id"])
+            except ValueError as e:
+                return say(self, str(e), True)
+            self.log("حذف المستخدم %s" % u["username"]); self.refresh()
+
+
+# ------------------------------------------------------------------ سجل التدقيق
+class AuditPage(Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "سجل التدقيق", "من فعل ماذا ومتى — آخر 300 عملية")
+        self.t = make_table(["الوقت", "المستخدم", "العملية"]); self.v.addWidget(self.t, 1); r = QHBoxLayout()
+        r.addWidget(btn("🔄 تحديث", self.refresh)); r.addWidget(btn("📤 تصدير", self.export, perm="export")); r.addStretch(); self.v.addLayout(r); self.refresh()
+
+    def refresh(self):
+        self.rows = self.repo.audit_list(); fill(self.t, [(a["ts"], a["usr"], a["what"]) for a in self.rows])
+
+    def export(self):
+        export_table(self, "سجل التدقيق", ["الوقت", "المستخدم", "العملية"], [(a["ts"], a["usr"], a["what"]) for a in self.rows], "audit")
+
+
+# ------------------------------------------------------------------ قواعد الرواتب
+class RulesPage(Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "قواعد الرواتب والإجازات", "تُطبَّق على كل كشوف الرواتب")
+        f = QFormLayout(); self.days, self.ins, self.tax = QSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
+        self.days.setRange(0, 90); self.ins.setRange(0, 50); self.tax.setRange(0, 60); self.ins.setDecimals(2); self.tax.setDecimals(2)
+        f.addRow("رصيد الإجازة السنوية (يوم/سنة)", self.days); f.addRow("التأمين الاجتماعي على الموظف (%)", self.ins); f.addRow("ضريبة الدخل (%) — نسبة مبسّطة ثابتة", self.tax)
+        self.v.addLayout(f); self.v.addWidget(btn("💾 حفظ", self.save, perm="payroll.rules"))
+        self.v.addWidget(QLabel("التأمين = النسبة × (الأساسي بعد خصم الغياب + البدلات). الضريبة = النسبة × (الدخل بعد التأمين شاملاً الإضافي والمكافآت). للشرائح الضريبية المعقّدة راجع محاسبك."))
+        self.v.addStretch(); self.refresh()
+
+    def refresh(self):
+        self.days.setValue(int(self.repo.num_setting("annual_days", 21))); self.ins.setValue(self.repo.num_setting("ins_pct", 0)); self.tax.setValue(self.repo.num_setting("tax_pct", 0))
+
+    def save(self):
+        if self.need("payroll.rules"):
+            self.repo.set_setting("annual_days", self.days.value()); self.repo.set_setting("ins_pct", self.ins.value()); self.repo.set_setting("tax_pct", self.tax.value())
+            self.log("تعديل قواعد الرواتب"); say(self, "تم الحفظ")

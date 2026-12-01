@@ -34,6 +34,15 @@ MSSQL = [
     """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ux_punch') CREATE UNIQUE INDEX ux_punch ON punches(device_id, code, ts)""",
     """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_punch_ts') CREATE INDEX ix_punch_ts ON punches(ts)""",
     """IF OBJECT_ID('holidays') IS NULL CREATE TABLE holidays(id INT IDENTITY PRIMARY KEY, day NVARCHAR(10) NOT NULL UNIQUE, name NVARCHAR(120) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('patterns') IS NULL CREATE TABLE patterns(id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, cycle NVARCHAR(300) NOT NULL)""",
+    """IF OBJECT_ID('leaves') IS NULL CREATE TABLE leaves(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        kind NVARCHAR(20) NOT NULL, start_d NVARCHAR(10) NOT NULL, end_d NVARCHAR(10) NOT NULL, days INT NOT NULL DEFAULT 1,
+        status NVARCHAR(10) NOT NULL DEFAULT 'pending', note NVARCHAR(400) NOT NULL DEFAULT '', created NVARCHAR(20) NOT NULL DEFAULT '', decided_by NVARCHAR(60) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('loans') IS NULL CREATE TABLE loans(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        amount NVARCHAR(200) NOT NULL, installment NVARCHAR(200) NOT NULL, start_month NVARCHAR(7) NOT NULL, note NVARCHAR(400) NOT NULL DEFAULT '', stopped BIT NOT NULL DEFAULT 0)""",
+    """IF OBJECT_ID('adjustments') IS NULL CREATE TABLE adjustments(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        month NVARCHAR(7) NOT NULL, kind NVARCHAR(12) NOT NULL, hours FLOAT NOT NULL DEFAULT 0, amount NVARCHAR(200) NOT NULL, note NVARCHAR(400) NOT NULL DEFAULT '', created NVARCHAR(20) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('audit') IS NULL CREATE TABLE audit(id INT IDENTITY PRIMARY KEY, ts NVARCHAR(19) NOT NULL, usr NVARCHAR(60) NOT NULL DEFAULT '', what NVARCHAR(500) NOT NULL DEFAULT '')""",
 ]
 
 SQLITE = [
@@ -57,13 +66,36 @@ SQLITE = [
     "CREATE UNIQUE INDEX IF NOT EXISTS ux_punch ON punches(device_id, code, ts)",
     "CREATE INDEX IF NOT EXISTS ix_punch_ts ON punches(ts)",
     """CREATE TABLE IF NOT EXISTS holidays(id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS patterns(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, cycle TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS leaves(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+        start_d TEXT NOT NULL, end_d TEXT NOT NULL, days INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'pending', note TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS loans(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, amount TEXT NOT NULL,
+        installment TEXT NOT NULL, start_month TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', stopped INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS adjustments(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, month TEXT NOT NULL,
+        kind TEXT NOT NULL, hours REAL NOT NULL DEFAULT 0, amount TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, usr TEXT NOT NULL DEFAULT '', what TEXT NOT NULL DEFAULT '')""",
 ]
 
-VERSION = 2
+VERSION = 3
+
+# أعمدة جديدة على جدول الموظفين (ترقية قواعد البيانات القديمة بلا فقدان بيانات)
+EMP_NEW = [("ot_rate", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"), ("pattern_id", "INT NULL", "INTEGER NULL"),
+           ("pattern_start", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
 
 def create(db):
     for stmt in (MSSQL if db.kind == "mssql" else SQLITE):
         db.x(stmt)
+    if db.kind == "mssql":
+        for col, m, _ in EMP_NEW:
+            db.x("IF COL_LENGTH('employees','%s') IS NULL ALTER TABLE employees ADD %s %s" % (col, col, m))
+    else:
+        have = {r["name"] for r in db.q("PRAGMA table_info(employees)")}
+        for col, _, l in EMP_NEW:
+            if col not in have:
+                db.x("ALTER TABLE employees ADD COLUMN %s %s" % (col, l))
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):
         db.insert("meta", {"k": "schema", "v": str(VERSION)})
+    else:
+        db.x("UPDATE meta SET v=? WHERE k=?", (str(VERSION), "schema"))

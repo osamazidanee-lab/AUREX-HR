@@ -37,6 +37,8 @@ QTabBar::tab { background: rgba(255,255,255,0.10); border: 1px solid rgba(255,25
 QTabBar::tab:selected { background: rgba(120,170,255,0.45); }
 QTimeEdit { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.30); border-radius: 10px; padding: 6px 10px; }
 QDoubleSpinBox { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.30); border-radius: 10px; padding: 6px 10px; }
+QPushButton#dock { padding: 0; border-radius: 13px; min-width: 40px; max-width: 40px; min-height: 40px; max-height: 40px; }
+QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QToolTip { background: #1d2a55; color: white; border: 1px solid #8fb4ff; padding: 5px; }
 """
 
@@ -137,6 +139,44 @@ def _device(p, s):
     p.drawRoundedRect(QRectF(.26 * s, .1 * s, .48 * s, .8 * s), s * .07, s * .07); p.drawRect(QRectF(.34 * s, .18 * s, .32 * s, .22 * s)); p.drawEllipse(QRectF(.4 * s, .52 * s, .2 * s, .2 * s))
 
 
+def _gift(p, s):
+    p.drawRoundedRect(QRectF(.16 * s, .4 * s, .68 * s, .46 * s), s * .05, s * .05); p.drawRect(QRectF(.12 * s, .28 * s, .76 * s, .14 * s))
+    p.drawLine(QPointF(.5 * s, .28 * s), QPointF(.5 * s, .86 * s))
+    path = QPainterPath(); path.moveTo(.5 * s, .28 * s); path.cubicTo(.3 * s, .06 * s, .16 * s, .26 * s, .5 * s, .28 * s); p.drawPath(path)
+    path = QPainterPath(); path.moveTo(.5 * s, .28 * s); path.cubicTo(.7 * s, .06 * s, .84 * s, .26 * s, .5 * s, .28 * s); p.drawPath(path)
+
+
+def _list(p, s):
+    for y in (.26, .5, .74):
+        p.drawLine(QPointF(.34 * s, y * s), QPointF(.86 * s, y * s)); p.drawEllipse(QRectF(.14 * s, (y - .04) * s, .08 * s, .08 * s))
+
+
+def _cycle(p, s):
+    path = QPainterPath(); path.arcMoveTo(QRectF(.16 * s, .16 * s, .68 * s, .68 * s), 40); path.arcTo(QRectF(.16 * s, .16 * s, .68 * s, .68 * s), 40, 250); p.drawPath(path)
+    p.drawLine(QPointF(.74 * s, .12 * s), QPointF(.8 * s, .3 * s)); p.drawLine(QPointF(.8 * s, .3 * s), QPointF(.62 * s, .34 * s))
+
+
+def _leave(p, s):
+    p.drawEllipse(QRectF(.54 * s, .12 * s, .26 * s, .26 * s))
+    path = QPainterPath(); path.moveTo(.1 * s, .86 * s); path.cubicTo(.3 * s, .5 * s, .6 * s, .5 * s, .9 * s, .86 * s); p.drawPath(path); p.drawLine(QPointF(.1 * s, .86 * s), QPointF(.9 * s, .86 * s))
+
+
+def _lock(p, s):
+    p.drawRoundedRect(QRectF(.2 * s, .44 * s, .6 * s, .42 * s), s * .06, s * .06)
+    path = QPainterPath(); path.moveTo(.32 * s, .44 * s); path.lineTo(.32 * s, .32 * s); path.arcTo(QRectF(.32 * s, .12 * s, .36 * s, .4 * s), 180, -180); path.lineTo(.68 * s, .44 * s); p.drawPath(path)
+
+
+def _pm(p, s):
+    p.drawLine(QPointF(.18 * s, .3 * s), QPointF(.5 * s, .3 * s)); p.drawLine(QPointF(.34 * s, .14 * s), QPointF(.34 * s, .46 * s)); p.drawLine(QPointF(.5 * s, .74 * s), QPointF(.82 * s, .74 * s))
+    p.drawLine(QPointF(.66 * s, .58 * s), QPointF(.66 * s, .9 * s)) if False else None
+
+
+def _home(p, s):
+    path = QPainterPath(); path.moveTo(.12 * s, .48 * s); path.lineTo(.5 * s, .14 * s); path.lineTo(.88 * s, .48 * s); p.drawPath(path)
+    p.drawRect(QRectF(.24 * s, .46 * s, .52 * s, .4 * s)); p.drawRect(QRectF(.42 * s, .62 * s, .16 * s, .24 * s))
+
+
+ICONS.update({"gift": _gift, "list": _list, "cycle": _cycle, "leave": _leave, "lock": _lock, "home": _home, "pm": _pm})
 ICONS.update({"emp": _emp, "dept": _building, "shift": _clock, "finger": _finger, "chart": _chart, "money": _money, "cal": _cal, "device": _device})
 
 

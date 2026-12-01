@@ -20,33 +20,36 @@ class FakeLic:
 
 
 def test_main_window_and_pages(tmp_path):
-    from datetime import date
+    from datetime import date, datetime
     from types import SimpleNamespace as NS
-    from zkdesk.gui import pages
+    from zkdesk.gui import pages, hr_pages, theme
     pages.SYNC = True
-    qa = QApplication.instance() or QApplication([])
-    from zkdesk.gui import theme; theme.apply(qa)
+    qa = QApplication.instance() or QApplication([]); theme.apply(qa)
     db = Db.sqlite(); schema.create(db); repo = Repo(db, KEY)
-    repo.add_department("المحاسبة"); repo.add_shift("صباحية"); repo.add_employee(code="1", name_ar="أحمد", phone="059", hourly_rate=10)
+    repo.add_department("المحاسبة"); sid = repo.add_shift("صباحية"); sid2 = repo.add_shift("مسائية", "14:00", "22:00")
+    repo.add_employee(code="1", name_ar="أحمد", phone="059", hourly_rate=10)
+    pid = repo.save_pattern(None, "3/3/2", [sid, sid, sid, sid2, sid2, sid2, 0, 0])
     today = date.today().isoformat()
     repo.add_punches(0, [("1", today + " 08:00:00", 0, 0), ("1", today + " 16:00:00", 0, 0)], "manual")
-    w = gui.MainWindow(repo, FakeLic(), {"username": "admin", "full_name": "مدير"})
-    assert w.side.count() == 8
-    emp_page = w.stack.widget(1)
+    repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
+    admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
+    w = gui.MainWindow(repo, FakeLic(), admin)
+    assert len(w.pages) == 13 and w.can("payroll")
+    emp_page = w.page("employees"); w.open("employees")
     assert emp_page.t.rowCount() == 1 and emp_page.t.item(0, 1).text() == "أحمد"
     d = gui.EmployeeDialog(repo, repo.employees()[0]); assert d.name_ar.text() == "أحمد"
-    d.name_ar.setText("أحمد علي"); d.hire.setText("2025-01-01"); d.save(); emp_page.refresh()
-    assert emp_page.t.item(0, 1).text() == "أحمد علي" and repo.employees()[0]["hire_date"] == "2025-01-01"
-    for i in range(w.side.count()):
-        w.side.setCurrentRow(i); qa.processEvents()
-    dash = w.stack.widget(0); assert dash.c[0].big.text() == "1" and dash.c[1].big.text() == "1"
+    d.name_ar.setText("أحمد علي"); d.hire.setText("2025-01-01"); d.otr.setValue(35); d.pat.setCurrentIndex(d.pat.findData(pid)); d.save(); emp_page.refresh()
+    e0 = repo.employees()[0]
+    assert emp_page.t.item(0, 1).text() == "أحمد علي" and e0["hire_date"] == "2025-01-01" and e0["ot_rate"] == 35 and e0["pattern_id"] == pid and e0["pattern_start"]
+    for k in w.pages:
+        w.open(k); qa.processEvents()
+    w.open("home"); assert w.dash.c[0].big.text() == "1" and w.dash.c[1].big.text() == "1"
     # الأجهزة بجهاز وهمي
-    dev = w.stack.widget(4)
-    class U:  # مستخدم جهاز
+    dev = w.page("devices")
+    class U:
         def __init__(s, uid, name): s.user_id, s.name, s.card, s.uid, s.privilege = str(uid), name, 0, uid, 0
     class A_:
         def __init__(s, uid, ts): s.user_id, s.timestamp, s.status, s.punch = str(uid), ts, 0, 0
-    from datetime import datetime
     class Conn:
         def get_users(s): return [U(1, "Ahmed"), U(2, "سارة")]
         def get_attendance(s): return [A_(2, datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)), A_(2, datetime.now().replace(hour=17, minute=0, second=0, microsecond=0))]
@@ -62,12 +65,29 @@ def test_main_window_and_pages(tmp_path):
     repo.save_device(None, "المدخل", "10.0.0.5"); dev.refresh(); dev.t.setCurrentCell(0, 0)
     dev.on_test(); dev.on_collect(); dev.on_pull(); dev.on_time()
     assert "SN123" in repo.devices()[0]["serial"] and len(repo.employees()) == 2
-    assert "✅" in dev.log.toPlainText() and "❌" not in dev.log.toPlainText(), dev.log.toPlainText()
-    rp = w.stack.widget(5); rp.refresh(); assert rp.t.rowCount() == 2
-    rp.e.setCurrentIndex(1); assert rp.t.rowCount() >= 28
-    pp = w.stack.widget(6); pp.refresh(); assert pp.t.rowCount() == 2
+    assert "✅" in dev.log_box.toPlainText() and "❌" not in dev.log_box.toPlainText(), dev.log_box.toPlainText()
+    rp = w.page("reports"); rp.refresh(); assert rp.t.rowCount() == 2
+    rp.e.setCurrentIndex(1); assert rp.t.rowCount() >= 28 and rp.t.columnCount() == 10
+    # الموارد البشرية
+    repo.add_leave(1, "annual", today, today, status="approved", by="admin"); lp = w.page("leaves"); lp.refresh(); assert lp.t.rowCount() == 1
+    repo.add_loan(1, 500, 100, date.today().strftime("%Y-%m")); w.page("loans").refresh(); assert w.page("loans").t.rowCount() == 1
+    repo.add_adjustment(1, date.today().strftime("%Y-%m"), "overtime", 60, 2, "x"); ap = w.page("adjust"); ap.refresh(); assert ap.t.rowCount() == 1
+    pp = w.page("payroll"); pp.refresh(); assert pp.t.rowCount() == 2 and pp.t.columnCount() == 17
     out = str(tmp_path / "r.pdf"); pages.save_pdf(out, "تقرير", pp.HEAD, pp.data); import os; assert os.path.getsize(out) > 500
-    for dlg in (pages.ShiftDialog(), pages.DeviceDialog(repo), pages.HolidaysDialog(repo), pages.ManualPunchDialog(repo)):
+    sl = str(tmp_path / "slip.pdf"); pages.save_slip(sl, date.today().strftime("%Y-%m"), pp.res[0], "شركة"); assert os.path.getsize(sl) > 500
+    up = w.page("users"); up.refresh(); assert up.t.rowCount() == 1
+    w.page("audit").refresh(); w.page("rules").refresh()
+    for dlg in (pages.ShiftDialog(), pages.DeviceDialog(repo), pages.HolidaysDialog(repo), pages.ManualPunchDialog(repo), pages.PatternsDialog(repo), pages.PatternEditor(repo),
+                hr_pages.LeaveDialog(repo, True), hr_pages.LoanDialog(repo), hr_pages.AdjustDialog(repo, date.today().strftime("%Y-%m")), hr_pages.UserDialog(repo), hr_pages.UserDialog(repo, repo.users()[0])):
         assert dlg.windowTitle()
+    # مستخدم محدود الصلاحيات
+    hr_user = {"id": 2, "username": "hr1", "full_name": "موارد", "role": "custom", "perms": "employees,reports"}
+    w2 = gui.MainWindow(repo, FakeLic(), hr_user)
+    assert w2.can("employees") and not w2.can("payroll") and not w2.can("employees.edit")
+    ep = w2.page("employees"); w2.open("employees")
+    adds = [b for b in ep.findChildren(gui.QPushButton) if b.property("perm") == "employees.edit"]
+    assert adds and all(not b.isEnabled() for b in adds)
+    assert not [b for b in w2.page("devices").findChildren(gui.QPushButton) if b.property("perm") == "devices.ops" and b.isEnabled()]
+    assert ep.t.item(0, 7).text() == "—"                                              # الراتب مخفي بلا صلاحية
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None

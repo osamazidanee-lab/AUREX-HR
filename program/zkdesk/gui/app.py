@@ -1,18 +1,20 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
-from PySide6.QtCore import QSize, Qt, QUrl
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security, vault
 from zkapp.config import DATA_DIR
 from .. import schema, sqlsrv
 from ..licensing import Licensing
 from ..repo import Repo
-from . import pages, theme
+from .. import perms
+from . import hr_pages as hr, pages, theme
+from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog
 
-VERSION = "4.1"
+VERSION = "4.2"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DEFAULT_SERVER = r".\SQLEXPRESS"
@@ -87,9 +89,11 @@ class ActivateDialog(QDialog):
 
 
 class LoginDialog(QDialog):
+    MAX_FAILS = 5
+
     def __init__(self, repo_db, first):
         super().__init__()
-        self.db, self.first, self.user = repo_db, first, None
+        self.db, self.first, self.user, self.fails = repo_db, first, None, 0
         self.setWindowTitle("إنشاء حساب المدير" if first else "تسجيل الدخول")
         f = QFormLayout(self); f.addRow(brand_label(190))
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
@@ -100,9 +104,10 @@ class LoginDialog(QDialog):
         f.addRow("اسم المستخدم", self.u); f.addRow("كلمة السر", self.p)
         if first:
             f.addRow("تأكيد كلمة السر", self.p2)
-        bb = ar(bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
 
     def go(self):
+        from datetime import datetime
         u, p = self.u.text().strip().lower(), self.p.text()
         if self.first:
             if p != self.p2.text():
@@ -110,11 +115,24 @@ class LoginDialog(QDialog):
             bad = security.strong_enough(p, u)
             if bad or not u:
                 return msg(self, "خطأ", bad or "اسم المستخدم مطلوب", True)
-            self.db.insert("users", {"username": u, "full_name": self.fn.text().strip(), "pass_hash": security.hash_pw(p), "role": "admin", "perms": "*"})
+            self.db.insert("users", {"username": u, "full_name": self.fn.text().strip(), "pass_hash": security.hash_pw(p), "role": "admin", "perms": "*",
+                                     "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
         r = self.db.one("SELECT * FROM users WHERE username=? AND active=1", (u,))
         if not r or not security.check_pw(p, r["pass_hash"]):
-            return msg(self, "خطأ", "بيانات الدخول غير صحيحة", True)
+            self.fails += 1
+            try:
+                self.db.insert("audit", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": u, "what": "محاولة دخول فاشلة"})
+            except Exception:
+                pass
+            if self.fails >= self.MAX_FAILS:
+                msg(self, "تم القفل", "محاولات كثيرة خاطئة. أُغلق البرنامج.", True); return self.reject()
+            return msg(self, "خطأ", "بيانات الدخول غير صحيحة (المحاولة %d من %d)" % (self.fails, self.MAX_FAILS), True)
         self.user = r
+        try:
+            now = datetime.now().strftime("%Y-%m-%d %H:%M")
+            self.db.x("UPDATE users SET last_login=? WHERE id=?", (now, r["id"])); self.db.insert("audit", {"ts": now + ":00", "usr": u, "what": "تسجيل دخول"})
+        except Exception:
+            pass
         self.accept()
 
 
@@ -140,30 +158,110 @@ class LicensePage(pages.Page):
         w.setTextFormat(Qt.RichText); w.setWordWrap(True); v.addWidget(w); self.v.addWidget(f); self.v.addStretch()
 
 
+# مفتاح القسم: (العنوان، الأيقونة، لونا الشارة، الصلاحية، الوصف)
+SECTIONS = {
+    "employees": ("الموظفون", "emp", "#3b82f6", "#8b5cf6", "employees", "ملفات الموظفين والرواتب"),
+    "departments": ("الأقسام", "dept", "#6366f1", "#d946ef", "departments", "هيكل الشركة"),
+    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#6366f1", "shifts", "دوام ثابت أو تناوب + العطل"),
+    "leaves": ("الإجازات", "leave", "#14b8a6", "#22c55e", "leaves", "طلبات وأرصدة"),
+    "loans": ("السلف والقروض", "money", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
+    "adjust": ("مكافآت وإضافي", "gift", "#ec4899", "#f97316", "adjust", "خصومات وساعات بسعر مستقل"),
+    "devices": ("أجهزة البصمة", "device", "#06b6d4", "#3b82f6", "devices", "اتصال وسحب وإرسال"),
+    "reports": ("الحضور والتقارير", "chart", "#8b5cf6", "#3b82f6", "reports", "تأخير وغياب وساعات"),
+    "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
+    "rules": ("قواعد الرواتب", "settings", "#64748b", "#6366f1", "payroll.rules", "تأمين وضريبة ورصيد"),
+    "users": ("المستخدمون", "shield", "#d946ef", "#6366f1", "users", "الصلاحيات التفصيلية"),
+    "audit": ("سجل التدقيق", "list", "#0ea5e9", "#a78bfa", "audit", "من فعل ماذا"),
+    "license": ("الترخيص", "key", "#f59e0b", "#ec4899", "license", "معلومات الجهاز"),
+}
+GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "reports")),
+          ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "license"))]
+
+
 class MainWindow(QMainWindow):
+    """شاشة رئيسية بأيقونات زجاجية فوق خلفية متحركة؛ كل قسم يفتح بخلفيته اللونية."""
     def __init__(self, repo, lc, user):
         super().__init__()
         self.repo, self.lc, self.user = repo, lc, user
+        self.granted = perms.parse(user)
         self.setWindowTitle("ZK Attendance Pro %s - %s" % (VERSION, user.get("full_name") or user["username"]))
-        self.resize(1280, 800)
-        body = QWidget(); h = QHBoxLayout(body); h.setContentsMargins(14, 14, 14, 14); h.setSpacing(14); self.setCentralWidget(body)
-        self.side, self.stack = QListWidget(), QStackedWidget(); self.side.setObjectName("side"); self.side.setFixedWidth(235); self.side.setIconSize(QSize(26, 26))
-        self.side.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.side.setStyleSheet("QListWidget#side::item { padding: 8px 10px; margin: 2px; }")
-        nav = QVBoxLayout(); nav.addWidget(brand_label(150)); nav.addWidget(self.side, 1)
-        who = QLabel("👤 %s" % (user.get("full_name") or user["username"])); who.setObjectName("hint"); who.setAlignment(Qt.AlignCenter); nav.addWidget(who)
-        h.addWidget(self.stack, 1); h.addLayout(nav)
-        self.pages = [("لوحة التحكم", "dash", pages.DashboardPage(repo, lc)), ("الموظفون", "emp", pages.EmployeesPage(repo, lc)), ("الأقسام", "dept", pages.departments_page(repo, lc)),
-                      ("الورديات والعطل", "shift", pages.shifts_page(repo, lc)), ("أجهزة البصمة", "device", pages.DevicesPage(repo, lc)),
-                      ("الحضور والتقارير", "chart", pages.ReportsPage(repo, lc)), ("الرواتب", "money", pages.PayrollPage(repo, lc)), ("الترخيص", "key", LicensePage(repo, lc))]
-        for name, ic, w in self.pages:
-            self.side.addItem(QListWidgetItem(theme.icon(ic), name)); self.stack.addWidget(w)
-        self.side.currentRowChanged.connect(self.go); self.side.setCurrentRow(0)
+        self.resize(1320, 840)
+        self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
+        root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
+        # شريط علوي
+        self.bar = QFrame(); self.bar.setObjectName("card"); bl = QHBoxLayout(self.bar); bl.setContentsMargins(12, 6, 12, 6)
+        self.back = QPushButton("  الرئيسية"); self.back.setObjectName("back"); self.back.setIcon(theme.icon("home")); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
+        self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
+        self.dock_l = QHBoxLayout(); self.dock_l.setSpacing(6); bl.addLayout(self.dock_l)
+        who = QLabel("👤 %s" % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
+        root.addWidget(self.bar); self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
+        self.sections, self.index, self.pages = {}, {}, {}
+        self.stack.addWidget(self._home_page()); self.index["home"] = 0
+        factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
+                   "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
+                   "reports": lambda: pages.ReportsPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc), "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
+                   "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc)}
+        for key, (title, ic, c1, c2, perm, sub) in SECTIONS.items():
+            w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
+            self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
+            if self.can(perm):
+                b = QPushButton(); b.setObjectName("dock"); b.setIcon(theme.icon(ic)); b.setIconSize(QSize(22, 22)); b.setToolTip(title); b.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(b)
+        self.cur = "home"; self.open("home")
 
-    def go(self, i):
-        self.stack.setCurrentIndex(i)
+    def can(self, key):
+        return perms.can(self.granted, key)
+
+    def page(self, key):
+        return self.pages[key]
+
+    def _home_page(self):
+        from PySide6.QtWidgets import QScrollArea
+        inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(12); v.setContentsMargins(0, 0, 6, 0)
+        hd = QHBoxLayout(); hd.addWidget(brand_label(150))
+        tl = QVBoxLayout(); t = QLabel("مرحباً، %s 👋" % (self.user.get("full_name") or self.user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:26px")
+        s = QLabel("اختر قسماً من الأيقونات — كل قسم له خلفيته الملوّنة المتحركة"); s.setObjectName("hint"); tl.addStretch(); tl.addWidget(t); tl.addWidget(s); tl.addStretch(); hd.addLayout(tl, 1); v.addLayout(hd)
+        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True); v.addWidget(self.dash)
+
+        def group(gname, keys):
+            allowed = [k for k in keys if self.can(SECTIONS[k][4])]
+            if not allowed:
+                return None
+            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(gname); lab.setStyleSheet("font-size:15px;font-weight:700;color:#cfe0ff"); gl.addWidget(lab)
+            row = QHBoxLayout(); row.setSpacing(12)
+            for k in allowed:
+                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, title, ic, c1, c2, sub); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
+            row.addStretch(); gl.addLayout(row); return g
+        gs = [group(n, k) for n, k in GROUPS]
+        if gs[0]:
+            v.addWidget(gs[0])
+        row2 = QHBoxLayout(); row2.setSpacing(12)
+        for g in gs[1:]:
+            if g:
+                row2.addWidget(g)
+        v.addLayout(row2); v.addStretch()
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}")
+        sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}"); return sc
+
+    def open(self, key):
+        if key != "home" and not self.can(SECTIONS[key][4]):
+            return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
+        self.cur = key; self.bg.set_theme(key)
+        self.stack.setCurrentIndex(self.index[key])
         w = self.stack.currentWidget()
-        if hasattr(w, "refresh"):
+        if key == "home":
+            self.back.hide(); self.crumb.setText("ZK Attendance Pro"); self.dash.refresh()
+        else:
+            self.back.show(); self.crumb.setText("  " + SECTIONS[key][0])
+        if hasattr(w, "refresh") and key != "home":
             w.refresh()
+        self._fade(w)
+
+    def _fade(self, w):
+        if pages.SYNC:
+            return
+        eff = QGraphicsOpacityEffect(w); w.setGraphicsEffect(eff)
+        an = QPropertyAnimation(eff, b"opacity", w); an.setDuration(320); an.setStartValue(0.0); an.setEndValue(1.0); an.setEasingCurve(QEasingCurve.OutCubic)
+        an.finished.connect(lambda: w.setGraphicsEffect(None)); w._fade_anim = an; an.start()
 
 
 # ------------------------------------------------------------------ التشغيل

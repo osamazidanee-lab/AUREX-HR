@@ -27,17 +27,27 @@ def is_weekend(d, shift):
     return str(d.weekday()) in str(shift.get("weekend", "")).split(",")
 
 
-def day_row(d, shift, times, holiday=None, today=None):
-    """times: قائمة datetime لبصمات ذلك اليوم."""
+ALL_OFF = {**DEFAULT_SHIFT, "weekend": "0,1,2,3,4,5,6"}
+
+
+def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False):
+    """times: بصمات اليوم (datetime). leave: (kind, paid) لإجازة معتمدة. rest: يوم راحة بنظام التناوب."""
     today = today or date.today()
     sh = {**DEFAULT_SHIFT, **{k: v for k, v in (shift or {}).items() if v is not None}}
+    if rest:
+        sh = ALL_OFF
     times = sorted(times)
     r = {"date": d.isoformat(), "day": DAYS_AR[d.weekday()], "first": "", "last": "", "hours": 0.0, "late": 0, "early": 0, "ot": 0.0,
-         "status": "", "n": len(times), "kind": ""}
+         "status": "", "n": len(times), "kind": "", "shift": (shift or {}).get("name", "") if not rest else "راحة"}
     off = is_weekend(d, sh) or bool(holiday)
     if not times:
-        if holiday:
+        if leave:
+            lab = "إجازة %s" % LEAVE_AR.get(leave[0], "")
+            r.update(status=lab, kind="leave" if leave[1] else "unpaid")
+        elif holiday:
             r.update(status="عطلة رسمية: %s" % holiday, kind="off")
+        elif rest:
+            r.update(status="يوم راحة (تناوب)", kind="off")
         elif is_weekend(d, sh):
             r.update(status="عطلة أسبوعية", kind="off")
         elif d > today:
@@ -64,9 +74,12 @@ def day_row(d, shift, times, holiday=None, today=None):
     return r
 
 
-def month_rows(shift, punches, month, holidays=None, today=None):
-    """punches: [(ts_str)] ضمن الشهر. holidays: {YYYY-MM-DD: name}. يرجع (rows, summary)."""
-    holidays = holidays or {}
+LEAVE_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
+
+
+def month_rows(shift, punches, month, holidays=None, today=None, leaves=None):
+    """shift: dict أو دالة d→dict|None (None = يوم راحة بالتناوب). leaves: {YYYY-MM-DD: (kind, paid)}."""
+    holidays, leaves = holidays or {}, leaves or {}
     by = {}
     for ts in punches:
         t = ts if isinstance(ts, datetime) else datetime.strptime(str(ts)[:19], FMT)
@@ -74,41 +87,70 @@ def month_rows(shift, punches, month, holidays=None, today=None):
     a, b = month_range(month)
     rows, d = [], a
     while d <= b:
-        rows.append(day_row(d, shift, by.get(d, []), holidays.get(d.isoformat()), today)); d += timedelta(days=1)
-    work_days = sum(1 for r in rows if r["kind"] not in ("off",) and not (r["kind"] == "offwork"))
+        sh = shift(d) if callable(shift) else shift
+        rows.append(day_row(d, sh, by.get(d, []), holidays.get(d.isoformat()), today, leaves.get(d.isoformat()), rest=callable(shift) and sh is None)); d += timedelta(days=1)
+    work_days = sum(1 for r in rows if r["kind"] not in ("off", "offwork"))
     s = {"present": sum(1 for r in rows if r["kind"] in ("present", "late", "offwork")), "absent": sum(1 for r in rows if r["kind"] == "absent"),
          "late_days": sum(1 for r in rows if r["late"]), "late_min": sum(r["late"] for r in rows), "early_min": sum(r["early"] for r in rows),
          "hours": round(sum(r["hours"] for r in rows), 2), "ot": round(sum(r["ot"] for r in rows), 2),
-         "incomplete": sum(1 for r in rows if r["kind"] == "incomplete"), "work_days": work_days}
+         "incomplete": sum(1 for r in rows if r["kind"] == "incomplete"), "work_days": work_days,
+         "leave_days": sum(1 for r in rows if r["kind"] == "leave"), "unpaid_days": sum(1 for r in rows if r["kind"] == "unpaid")}
     return rows, s
 
 
-def payroll(emp, shift, s):
-    """راتب شهر واحد. بالساعة: (الساعات العادية × الأجر) + (الإضافي × الأجر × المعامل). شهري: الأساسي − خصم أيام الغياب + الإضافي."""
+def payroll(emp, shift, s, x=None):
+    """راتب شهر. x: بنود إضافية {bonus, deduction, ot_hours, ot_amount, loan, ins_pct, tax_pct}.
+    بالساعة: الساعات العادية × الأجر. شهري: الأساسي − (غياب + إجازة بدون راتب) × الأجر اليومي.
+    الإضافي الآلي (من البصمات): بسعر ساعة الإضافي الخاص بالموظف إن وُجد، وإلا الأجر × معامل الوردية."""
+    x = {"bonus": 0, "deduction": 0, "ot_hours": 0, "ot_amount": 0, "loan": 0, "ins_pct": 0, "tax_pct": 0, **(x or {})}
     sh = {**DEFAULT_SHIFT, **{k: v for k, v in (shift or {}).items() if v is not None}}
     rate, base, allow = float(emp.get("hourly_rate") or 0), float(emp.get("base_salary") or 0), float(emp.get("allowances") or 0)
+    ot_rate = float(emp.get("ot_rate") or 0)
     mult = float(sh["ot_mult"])
     sched_h = max(0.25, (_m(sh["end_t"]) - _m(sh["start_t"]) - int(sh["break_min"])) / 60)
     if emp.get("salary_type") == "monthly":
         wd = max(1, s["work_days"])
         daily = base / wd
         gross = base
-        deduct = round(daily * s["absent"], 2)
-        ot_pay = round(s["ot"] * (daily / sched_h) * mult, 2)
+        deduct_abs = round(daily * (s["absent"] + s.get("unpaid_days", 0)), 2)
+        auto_rate = ot_rate or (daily / sched_h) * mult
     else:
-        normal = max(0.0, s["hours"] - s["ot"])
-        gross = round(normal * rate, 2)
-        deduct = 0.0
-        ot_pay = round(s["ot"] * rate * mult, 2)
-    net = round(gross - deduct + ot_pay + allow, 2)
-    return {"gross": round(gross, 2), "deduct": deduct, "ot_pay": ot_pay, "allow": round(allow, 2), "net": net}
+        gross = round(max(0.0, s["hours"] - s["ot"]) * rate, 2)
+        deduct_abs = 0.0
+        auto_rate = ot_rate or rate * mult
+    ot_auto = round(s["ot"] * auto_rate, 2)
+    taxable_base = gross - deduct_abs + allow
+    ins = round(taxable_base * float(x["ins_pct"]) / 100, 2)
+    tax = round(max(0.0, taxable_base + ot_auto + x["ot_amount"] + x["bonus"] - ins) * float(x["tax_pct"]) / 100, 2)
+    net = round(gross - deduct_abs + allow + ot_auto + x["ot_amount"] + x["bonus"] - x["deduction"] - x["loan"] - ins - tax, 2)
+    return {"gross": round(gross, 2), "deduct": deduct_abs, "ot_pay": ot_auto, "ot_manual": round(x["ot_amount"], 2), "ot_manual_hours": x["ot_hours"], "allow": round(allow, 2),
+            "bonus": round(x["bonus"], 2), "other_deduct": round(x["deduction"], 2), "loan": round(x["loan"], 2), "ins": ins, "tax": tax, "net": net, "ot_rate": round(auto_rate, 2)}
+
+
+def resolver(emp, shifts, patterns, dflt):
+    """دالة d→وردية اليوم (None = راحة) حسب نظام التناوب أو الوردية الثابتة."""
+    pat = patterns.get(emp.get("pattern_id")) if emp.get("pattern_id") else None
+    if pat and emp.get("pattern_start") and pat["cyc"]:
+        try:
+            start = date.fromisoformat(emp["pattern_start"])
+        except ValueError:
+            start = None
+        if start:
+            cyc = pat["cyc"]
+            return lambda d: (None if cyc[(d - start).days % len(cyc)] == 0 else (shifts.get(cyc[(d - start).days % len(cyc)]) or dflt))
+    fixed = shifts.get(emp.get("shift_id")) or dflt
+    return lambda d: fixed
 
 
 def month_all(repo, month, emp_id=None, today=None):
-    """يحسب ملخص كل الموظفين النشطين (أو واحد) لشهر: [{emp, shift, rows, s, pay}]"""
+    """يحسب ملخص كل الموظفين النشطين (أو واحد) لشهر: [{emp, shift, rows, s, pay, x}]"""
     shifts = {s["id"]: s for s in repo.shifts()}
     dflt = next((s for s in shifts.values() if s["active"]), None)
+    pats = {p["id"]: p for p in repo.patterns()}
     hol = {h["day"]: h["name"] for h in repo.holidays()}
+    lm = repo.leave_map()
+    loans = repo.loans(); adj = repo.adjustments(month)
+    ins, tax = repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0)
     a, _ = month_range(month)
     allp = {}
     for p in repo.punches(a.isoformat() + " 00:00:00", next_month_start(month)):
@@ -117,7 +159,17 @@ def month_all(repo, month, emp_id=None, today=None):
     for e in repo.employees():
         if emp_id and e["id"] != emp_id:
             continue
-        sh = shifts.get(e["shift_id"]) or dflt
-        rows, s = month_rows(sh, allp.get(e["code"], []), month, hol, today)
-        out.append({"emp": e, "shift": sh, "rows": rows, "s": s, "pay": payroll(e, sh, s)})
+        fn = resolver(e, shifts, pats, dflt)
+        rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]))
+        rep = next((fn(date.fromisoformat(r["date"])) for r in rows if fn(date.fromisoformat(r["date"])) and r["kind"] in ("present", "late")), None) or fn(a) or dflt
+        mine = [z for z in adj if z["emp_id"] == e["id"]]
+        x = {"bonus": sum(z["amount"] for z in mine if z["kind"] == "bonus"), "deduction": sum(z["amount"] for z in mine if z["kind"] == "deduction"),
+             "ot_hours": sum(z["hours"] for z in mine if z["kind"] == "overtime"), "ot_amount": sum(z["amount"] for z in mine if z["kind"] == "overtime"),
+             "loan": sum(Repo_loan_due(l, month) for l in loans if l["emp_id"] == e["id"]), "ins_pct": ins, "tax_pct": tax}
+        out.append({"emp": e, "shift": rep, "rows": rows, "s": s, "x": x, "pay": payroll(e, rep, s, x)})
     return out
+
+
+def Repo_loan_due(loan, month):
+    from .repo import Repo
+    return Repo.loan_due(loan, month)
