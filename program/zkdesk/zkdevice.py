@@ -1,0 +1,146 @@
+"""التعامل مع أجهزة ZKTeco عبر pyzk (اتصال/سحب حضور/سحب مستخدمين/إرسال موظفين/ضبط الوقت). factory للاختبار."""
+import re, socket, time
+from datetime import datetime
+
+_AR = re.compile("[؀-ۿ]")
+
+
+def _factory(dev):
+    from zk import ZK
+    return ZK(dev["ip"], port=int(dev["port"]), timeout=8, password=int(dev.get("password") or 0), force_udp=False, ommit_ping=True)
+
+
+def _conn(dev, factory=None):
+    return (factory or _factory)(dev).connect()
+
+
+def _bye(c):
+    try:
+        c.enable_device()
+    except Exception:
+        pass
+    try:
+        c.disconnect()
+    except Exception:
+        pass
+
+
+def test(dev, factory=None):
+    """يرجع قائمة خطوات [(الاسم, نجح؟, الرسالة)]."""
+    steps = []
+    t = time.time()
+    if factory is None:
+        try:
+            socket.create_connection((dev["ip"], int(dev["port"])), timeout=4).close()
+            steps.append(("الوصول للشبكة", True, "المنفذ %s على %s مفتوح (%d ms)" % (dev["port"], dev["ip"], (time.time() - t) * 1000)))
+        except Exception as e:
+            steps.append(("الوصول للشبكة", False, "لا يمكن الوصول إلى %s:%s (%s). تحقق من الـ IP والكابل وأن الجهاز على نفس الشبكة." % (dev["ip"], dev["port"], e.__class__.__name__)))
+            return steps
+    c = None
+    try:
+        c = _conn(dev, factory)
+        steps.append(("الاتصال بالجهاز", True, "تم الاتصال بنجاح"))
+        info = []
+        for label, fn in (("الاسم", "get_device_name"), ("السيريال", "get_serialnumber"), ("الفيرموير", "get_firmware_version")):
+            try:
+                info.append("%s: %s" % (label, getattr(c, fn)()))
+            except Exception:
+                pass
+        steps.append(("معلومات الجهاز", bool(info), " | ".join(info) or "تعذّرت قراءة المعلومات"))
+        try:
+            dt = c.get_time(); diff = int(abs((datetime.now() - dt).total_seconds()))
+            steps.append(("ساعة الجهاز", diff < 120, "فرق %d ثانية عن الكمبيوتر%s" % (diff, "" if diff < 120 else " — اضغط «ضبط الوقت»")))
+        except Exception as e:
+            steps.append(("ساعة الجهاز", False, "تعذّرت قراءة الوقت: %s" % e))
+    except Exception as e:
+        hint = " (غالباً كلمة سر الاتصال خاطئة)" if "uth" in str(e) else ""
+        steps.append(("الاتصال بالجهاز", False, "فشل: %s%s" % (e, hint)))
+    finally:
+        if c:
+            _bye(c)
+    return steps
+
+
+def upsert_users(repo, users, overwrite=False, max_emp=0):
+    new = upd = skipped = 0
+    have = {e["code"]: e for e in repo.employees(active_only=False)}
+    for u in users:
+        code = str(u.user_id).strip()
+        if not code:
+            continue
+        nm = (u.name or "").strip()
+        col = "name_ar" if _AR.search(nm) else "name_en"
+        card = str(u.card) if getattr(u, "card", 0) else ""
+        e = have.get(code)
+        if e is None:
+            if max_emp and len(have) >= max_emp:
+                skipped += 1; continue
+            eid = repo.add_employee(code=code, **{col: nm}, card_no=card, device_uid=int(u.uid or 0))
+            have[code] = {"id": eid, "code": code}; new += 1
+        else:
+            kw = {"device_uid": int(u.uid or 0)}
+            if nm and (overwrite or not e.get(col)):
+                kw[col] = nm
+            if card and (overwrite or not e.get("card_no")):
+                kw["card_no"] = card
+            repo.update_employee(e["id"], **kw); upd += 1
+    return new, upd, skipped
+
+
+def collect(repo, dev, max_emp=0, factory=None):
+    """سحب سجلات الحضور والمستخدمين وحفظها."""
+    t0 = time.time(); c = None
+    try:
+        c = _conn(dev, factory)
+        users = c.get_users() or []
+        atts = c.get_attendance() or []
+        try:
+            serial = c.get_serialnumber() or ""
+        except Exception:
+            serial = ""
+    finally:
+        if c:
+            _bye(c)
+    rows = [(str(a.user_id), a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch) for a in atts if getattr(a, "timestamp", None)]
+    new = repo.add_punches(dev["id"], rows)
+    nu, uu, sk = upsert_users(repo, users, False, max_emp)
+    repo.mark_synced(dev["id"], serial)
+    return {"new": new, "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": round(time.time() - t0, 1)}
+
+
+def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
+    c = None
+    try:
+        c = _conn(dev, factory); users = c.get_users() or []
+    finally:
+        if c:
+            _bye(c)
+    new, upd, sk = upsert_users(repo, users, overwrite, max_emp)
+    return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
+
+
+def push_users(repo, dev, factory=None):
+    """يرسل الموظفين النشطين (رقم+اسم+بطاقة). البصمات نفسها تُسجَّل على الجهاز مباشرة."""
+    emps, sent, skipped, c = repo.employees(), 0, [], None
+    try:
+        c = _conn(dev, factory)
+        for e in emps:
+            uid = int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() else 0)
+            if not (0 < uid <= 65535):
+                skipped.append(e["code"]); continue
+            card = int(e["card_no"]) if str(e.get("card_no", "")).isdigit() else 0
+            c.set_user(uid=uid, name=(e.get("name_en") or e.get("name_ar") or e["code"])[:24], privilege=0, password="", group_id="", user_id=e["code"], card=card)
+            sent += 1
+    finally:
+        if c:
+            _bye(c)
+    return {"sent": sent, "skipped": skipped}
+
+
+def set_time(dev, factory=None):
+    c = None
+    try:
+        c = _conn(dev, factory); c.set_time(datetime.now())
+    finally:
+        if c:
+            _bye(c)

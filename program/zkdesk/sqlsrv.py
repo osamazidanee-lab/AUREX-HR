@@ -65,6 +65,23 @@ class Db:
             self.raw.commit()
             return n
 
+    def many(self, sql, rows):
+        """تنفيذ مجموعة صفوف دفعة واحدة (ذرّي)."""
+        rows = [tuple(r) for r in rows]
+        if not rows:
+            return 0
+        with self.lock:
+            cur = self.raw.cursor()
+            try:
+                if self.kind == "mssql":
+                    cur.fast_executemany = True
+                cur.executemany(sql, rows)
+                self.raw.commit()
+            except Exception:
+                self.raw.rollback()
+                raise
+            return len(rows)
+
     def insert(self, table, data):
         cols = list(data)
         marks = ",".join("?" * len(cols))

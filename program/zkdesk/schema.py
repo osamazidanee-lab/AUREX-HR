@@ -25,6 +25,15 @@ MSSQL = [
         hourly_rate NVARCHAR(200) NOT NULL DEFAULT '', base_salary NVARCHAR(200) NOT NULL DEFAULT '', allowances NVARCHAR(200) NOT NULL DEFAULT '',
         auth_methods NVARCHAR(100) NOT NULL DEFAULT 'finger,palm,password,card,face', card_no NVARCHAR(40) NOT NULL DEFAULT '',
         device_uid INT NOT NULL DEFAULT 0, notes NVARCHAR(MAX) NOT NULL DEFAULT '', active BIT NOT NULL DEFAULT 1)""",
+    """IF OBJECT_ID('devices') IS NULL CREATE TABLE devices(
+        id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, ip NVARCHAR(60) NOT NULL, port INT NOT NULL DEFAULT 4370,
+        password INT NOT NULL DEFAULT 0, serial NVARCHAR(60) NOT NULL DEFAULT '', last_sync NVARCHAR(20) NOT NULL DEFAULT '', active BIT NOT NULL DEFAULT 1)""",
+    """IF OBJECT_ID('punches') IS NULL CREATE TABLE punches(
+        id INT IDENTITY PRIMARY KEY, device_id INT NOT NULL DEFAULT 0, code NVARCHAR(30) NOT NULL, ts NVARCHAR(19) NOT NULL,
+        status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(10) NOT NULL DEFAULT 'sync')""",
+    """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ux_punch') CREATE UNIQUE INDEX ux_punch ON punches(device_id, code, ts)""",
+    """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_punch_ts') CREATE INDEX ix_punch_ts ON punches(ts)""",
+    """IF OBJECT_ID('holidays') IS NULL CREATE TABLE holidays(id INT IDENTITY PRIMARY KEY, day NVARCHAR(10) NOT NULL UNIQUE, name NVARCHAR(120) NOT NULL DEFAULT '')""",
 ]
 
 SQLITE = [
@@ -41,9 +50,16 @@ SQLITE = [
         email TEXT NOT NULL DEFAULT '', hourly_rate TEXT NOT NULL DEFAULT '', base_salary TEXT NOT NULL DEFAULT '', allowances TEXT NOT NULL DEFAULT '',
         auth_methods TEXT NOT NULL DEFAULT 'finger,palm,password,card,face', card_no TEXT NOT NULL DEFAULT '', device_uid INTEGER NOT NULL DEFAULT 0,
         notes TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, ip TEXT NOT NULL, port INTEGER NOT NULL DEFAULT 4370,
+        password INTEGER NOT NULL DEFAULT 0, serial TEXT NOT NULL DEFAULT '', last_sync TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS punches(id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER NOT NULL DEFAULT 0, code TEXT NOT NULL, ts TEXT NOT NULL,
+        status INTEGER NOT NULL DEFAULT 0, punch INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'sync')""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_punch ON punches(device_id, code, ts)",
+    "CREATE INDEX IF NOT EXISTS ix_punch_ts ON punches(ts)",
+    """CREATE TABLE IF NOT EXISTS holidays(id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '')""",
 ]
 
-VERSION = 1
+VERSION = 2
 
 
 def create(db):

@@ -1,15 +1,18 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow,
-                               QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-                               QAbstractItemView, QComboBox, QDoubleSpinBox)
+from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security, vault
 from zkapp.config import DATA_DIR
 from .. import schema, sqlsrv
 from ..licensing import Licensing
 from ..repo import Repo
+from . import pages, theme
+from .pages import EmployeeDialog
+
+VERSION = "4.1"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DEFAULT_SERVER = r".\SQLEXPRESS"
@@ -33,8 +36,8 @@ class DbCodeDialog(QDialog):
     def __init__(self, first_time):
         super().__init__()
         self.setWindowTitle("ZK Attendance Pro - كود قاعدة البيانات")
-        self.resize(520, 380)
-        v = QVBoxLayout(self)
+        self.resize(560, 520)
+        v = QVBoxLayout(self); v.addWidget(brand_label(190))
         v.addWidget(QLabel("رقم هذا الجهاز:  <b>%s</b> &nbsp;&nbsp; بصمة مفتاح البرنامج: <b>%s</b>" % (lic.machine_id(), lf.pub_key_id(lic._pub()) if lic._pub() else "—")))
         v.addWidget(QLabel("الصق كود قاعدة البيانات الذي أرسله لك المالك:"))
         self.code = QPlainTextEdit(); v.addWidget(self.code)
@@ -66,9 +69,9 @@ class ActivateDialog(QDialog):
         super().__init__()
         self.lc = lc
         self.setWindowTitle("تفعيل البرنامج")
-        self.resize(520, 340)
-        v = QVBoxLayout(self)
-        v.addWidget(QLabel("رقم الجهاز:  <b>%s</b>" % lic.machine_id()))
+        self.resize(560, 480)
+        v = QVBoxLayout(self); v.addWidget(brand_label(190))
+        v.addWidget(QLabel("رقم الجهاز:  <b>%s</b> &nbsp; بصمة مفتاح البرنامج: <b>%s</b>" % (lic.machine_id(), lf.pub_key_id(lic._pub()) if lic._pub() else "—")))
         if reason:
             v.addWidget(QLabel("<span style='color:#b00'>%s</span>" % reason))
         v.addWidget(QLabel("الصق كود التفعيل (أو رسالة الأكواد كاملة):"))
@@ -88,7 +91,7 @@ class LoginDialog(QDialog):
         super().__init__()
         self.db, self.first, self.user = repo_db, first, None
         self.setWindowTitle("إنشاء حساب المدير" if first else "تسجيل الدخول")
-        f = QFormLayout(self)
+        f = QFormLayout(self); f.addRow(brand_label(190))
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         for w in (self.p, self.p2):
             w.setEchoMode(QLineEdit.Password)
@@ -115,156 +118,51 @@ class LoginDialog(QDialog):
         self.accept()
 
 
-class EmployeeDialog(QDialog):
-    def __init__(self, repo, emp=None):
-        super().__init__()
-        self.repo, self.emp = repo, emp
-        self.setWindowTitle("موظف")
-        f = QFormLayout(self)
-        e = emp or {}
-        self.code, self.name_ar, self.name_en, self.job, self.phone = (QLineEdit(str(e.get(k, ""))) for k in ("code", "name_ar", "name_en", "job_title", "phone"))
-        self.code.setEnabled(emp is None)
-        self.dept, self.shift = QComboBox(), QComboBox()
-        self.dept.addItem("— بلا قسم —", None); [self.dept.addItem(d["name_ar"], d["id"]) for d in repo.departments()]
-        self.shift.addItem("— بلا وردية —", None); [self.shift.addItem(s["name"], s["id"]) for s in repo.shifts()]
-        for cb, key in ((self.dept, "dept_id"), (self.shift, "shift_id")):
-            i = cb.findData(e.get(key)); cb.setCurrentIndex(max(i, 0))
-        self.stype = QComboBox(); self.stype.addItem("بالساعة", "hourly"); self.stype.addItem("شهري", "monthly")
-        self.stype.setCurrentIndex(0 if e.get("salary_type", "hourly") == "hourly" else 1)
-        self.rate, self.base = QDoubleSpinBox(), QDoubleSpinBox()
-        for w, k in ((self.rate, "hourly_rate"), (self.base, "base_salary")):
-            w.setMaximum(10 ** 7); w.setValue(float(e.get(k, 0) or 0))
-        for lbl, w in (("رقم الموظف", self.code), ("الاسم بالعربي", self.name_ar), ("الاسم بالإنجليزي", self.name_en), ("المسمى الوظيفي", self.job),
-                       ("الهاتف", self.phone), ("القسم", self.dept), ("الوردية", self.shift), ("نوع الراتب", self.stype),
-                       ("أجر الساعة", self.rate), ("الراتب الأساسي", self.base)):
-            f.addRow(lbl, w)
-        bb = ar(bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
-
-    def save(self):
-        d = dict(name_ar=self.name_ar.text().strip(), name_en=self.name_en.text().strip(), job_title=self.job.text().strip(), phone=self.phone.text().strip(),
-                 dept_id=self.dept.currentData(), shift_id=self.shift.currentData(), salary_type=self.stype.currentData(),
-                 hourly_rate=self.rate.value(), base_salary=self.base.value())
-        try:
-            if self.emp:
-                self.repo.update_employee(self.emp["id"], **d)
-            else:
-                self.repo.add_employee(code=self.code.text(), **d)
-        except ValueError as ex:
-            return msg(self, "خطأ", str(ex), True)
-        self.accept()
+def brand_label(width=150):
+    import base64
+    from PySide6.QtGui import QPixmap
+    from zkapp import brand
+    pm = QPixmap(); pm.loadFromData(brand.LOGO_JPG)
+    l = QLabel(); l.setPixmap(pm.scaledToWidth(width, Qt.SmoothTransformation)); l.setAlignment(Qt.AlignCenter)
+    l.setStyleSheet("background:white;border-radius:14px;padding:6px"); return l
 
 
-# ------------------------------------------------------------------ صفحات
-class TablePage(QWidget):
-    """صفحة جدول عامة: أعمدة + صفوف + أزرار."""
-    def __init__(self, headers, loader, add=None, edit=None, delete=None):
-        super().__init__()
-        self.loader, self.add, self.edit, self.delete = loader, add, edit, delete
-        v = QVBoxLayout(self)
-        row = QHBoxLayout()
-        for text, fn in (("إضافة", self.on_add), ("تعديل", self.on_edit), ("حذف", self.on_del), ("تحديث", self.refresh)):
-            if text in ("إضافة", "تعديل", "حذف") and not {"إضافة": add, "تعديل": edit, "حذف": delete}[text]:
-                continue
-            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
-        row.addStretch(); v.addLayout(row)
-        self.t = QTableWidget(0, len(headers)); self.t.setHorizontalHeaderLabels(headers)
-        self.t.setEditTriggers(QAbstractItemView.NoEditTriggers); self.t.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.t.horizontalHeader().setStretchLastSection(True); v.addWidget(self.t)
-        self.rows = []
-        self.refresh()
-
-    def refresh(self):
-        self.rows = self.loader()
-        self.t.setRowCount(len(self.rows))
-        for i, (rid, cells, _) in enumerate(self.rows):
-            for j, c in enumerate(cells):
-                self.t.setItem(i, j, QTableWidgetItem(str(c)))
-
-    def cur(self):
-        r = self.t.currentRow()
-        return self.rows[r] if 0 <= r < len(self.rows) else None
-
-    def on_add(self):
-        if self.add and self.add():
-            self.refresh()
-
-    def on_edit(self):
-        c = self.cur()
-        if c and self.edit and self.edit(c[2]):
-            self.refresh()
-
-    def on_del(self):
-        c = self.cur()
-        if c and self.delete and QMessageBox.question(self, "حذف", "حذف السجل المحدد؟") == QMessageBox.Yes:
-            self.delete(c[0]); self.refresh()
+class LicensePage(pages.Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "الترخيص", "معلومات ترخيص هذا الجهاز")
+        i = lc.info or {}
+        feats = "، ".join(dict(lf.FEATURES).get(k, k) for k in i.get("features", [])) or "—"
+        mx = lc.limits()
+        f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
+        w = QLabel("<table cellpadding='6'><tr><td>رقم الجهاز</td><td><b>%s</b></td></tr><tr><td>المرخّص له</td><td><b>%s</b></td></tr><tr><td>الانتهاء</td><td>%s</td></tr>"
+                   "<tr><td>الميزات</td><td>%s</td></tr><tr><td>حد الموظفين / الأجهزة</td><td>%s / %s</td></tr><tr><td>بصمة مفتاح البرنامج</td><td><b>%s</b></td></tr></table>" %
+                   (lic.machine_id(), i.get("name", ""), i.get("exp") or "دائم", feats, mx[0] or "بلا حد", mx[1] or "بلا حد", lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
+        w.setTextFormat(Qt.RichText); w.setWordWrap(True); v.addWidget(w); self.v.addWidget(f); self.v.addStretch()
 
 
 class MainWindow(QMainWindow):
     def __init__(self, repo, lc, user):
         super().__init__()
         self.repo, self.lc, self.user = repo, lc, user
-        self.setWindowTitle("ZK Attendance Pro 4 - %s" % (user.get("full_name") or user["username"]))
-        self.resize(1180, 740)
-        body = QWidget(); h = QHBoxLayout(body); self.setCentralWidget(body)
-        self.side, self.stack = QListWidget(), QStackedWidget()
-        self.side.setFixedWidth(210); h.addWidget(self.stack, 1); h.addWidget(self.side)
-        pages = [("الموظفون", self.employees_page()), ("الأقسام", self.departments_page()), ("الورديات", self.shifts_page()),
-                 ("الأجهزة والبصمات", self.soon("المرحلة 2")), ("التقارير", self.soon("المرحلة 2")), ("الرواتب", self.soon("المرحلة 3")), ("الترخيص", self.license_page())]
-        for name, w in pages:
-            self.side.addItem(name); self.stack.addWidget(w)
-        self.side.currentRowChanged.connect(self.stack.setCurrentIndex); self.side.setCurrentRow(0)
+        self.setWindowTitle("ZK Attendance Pro %s - %s" % (VERSION, user.get("full_name") or user["username"]))
+        self.resize(1280, 800)
+        body = QWidget(); h = QHBoxLayout(body); h.setContentsMargins(14, 14, 14, 14); h.setSpacing(14); self.setCentralWidget(body)
+        self.side, self.stack = QListWidget(), QStackedWidget(); self.side.setObjectName("side"); self.side.setFixedWidth(235); self.side.setIconSize(QSize(26, 26))
+        nav = QVBoxLayout(); nav.addWidget(brand_label(170)); nav.addWidget(self.side, 1)
+        who = QLabel("👤 %s" % (user.get("full_name") or user["username"])); who.setObjectName("hint"); who.setAlignment(Qt.AlignCenter); nav.addWidget(who)
+        h.addWidget(self.stack, 1); h.addLayout(nav)
+        self.pages = [("لوحة التحكم", "dash", pages.DashboardPage(repo, lc)), ("الموظفون", "emp", pages.EmployeesPage(repo, lc)), ("الأقسام", "dept", pages.departments_page(repo, lc)),
+                      ("الورديات والعطل", "shift", pages.shifts_page(repo, lc)), ("أجهزة البصمة", "device", pages.DevicesPage(repo, lc)),
+                      ("الحضور والتقارير", "chart", pages.ReportsPage(repo, lc)), ("الرواتب", "money", pages.PayrollPage(repo, lc)), ("الترخيص", "key", LicensePage(repo, lc))]
+        for name, ic, w in self.pages:
+            self.side.addItem(QListWidgetItem(theme.icon(ic), name)); self.stack.addWidget(w)
+        self.side.currentRowChanged.connect(self.go); self.side.setCurrentRow(0)
 
-    def soon(self, when):
-        w = QLabel("قيد الإنشاء (%s)" % when); w.setAlignment(Qt.AlignCenter); return w
-
-    def employees_page(self):
-        r = self.repo
-
-        def load():
-            names = {d["id"]: d["name_ar"] for d in r.departments()}
-            return [(e["id"], [e["code"], e["name"], names.get(e["dept_id"], ""), e["job_title"], e["phone"]], e) for e in r.employees()]
-
-        def add():
-            mx = self.lc.limits()[0]
-            if mx and len(r.employees()) >= mx:
-                msg(self, "الحد الأقصى", "بلغت حد الموظفين في ترخيصك (%d)" % mx, True); return False
-            return EmployeeDialog(r).exec() == QDialog.Accepted
-        return TablePage(["الرقم", "الاسم", "القسم", "المسمى", "الهاتف"], load, add, lambda e: EmployeeDialog(r, e).exec() == QDialog.Accepted, r.delete_employee)
-
-    def departments_page(self):
-        r = self.repo
-
-        def add():
-            from PySide6.QtWidgets import QInputDialog
-            n, ok = QInputDialog.getText(self, "قسم جديد", "اسم القسم:")
-            if ok:
-                try:
-                    r.add_department(n); return True
-                except Exception as ex:
-                    msg(self, "خطأ", str(ex), True)
-            return False
-        return TablePage(["القسم", "الاسم الإنجليزي", "المدير"], lambda: [(d["id"], [d["name_ar"], d["name_en"], d["manager"]], d) for d in r.departments()], add, None, r.delete_department)
-
-    def shifts_page(self):
-        r = self.repo
-
-        def add():
-            from PySide6.QtWidgets import QInputDialog
-            n, ok = QInputDialog.getText(self, "وردية جديدة", "اسم الوردية (08:00-16:00 افتراضياً):")
-            if ok:
-                try:
-                    r.add_shift(n); return True
-                except Exception as ex:
-                    msg(self, "خطأ", str(ex), True)
-            return False
-        return TablePage(["الوردية", "من", "إلى", "سماح (د)", "عطلة"], lambda: [(s["id"], [s["name"], s["start_t"], s["end_t"], s["grace_min"], s["weekend"]], s) for s in r.shifts()], add)
-
-    def license_page(self):
-        i = self.lc.info or {}
-        feats = "، ".join(dict(lf.FEATURES).get(k, k) for k in i.get("features", []))
-        w = QLabel("<h3>الترخيص</h3><p>رقم الجهاز: <b>%s</b></p><p>المرخّص له: <b>%s</b></p><p>الانتهاء: %s</p><p>الميزات: %s</p>" %
-                   (lic.machine_id(), i.get("name", ""), i.get("exp") or "دائم", feats))
-        w.setAlignment(Qt.AlignTop | Qt.AlignRight); w.setWordWrap(True); return w
+    def go(self, i):
+        self.stack.setCurrentIndex(i)
+        w = self.stack.currentWidget()
+        if hasattr(w, "refresh"):
+            w.refresh()
 
 
 # ------------------------------------------------------------------ التشغيل
@@ -296,7 +194,7 @@ def start_db(app):
 
 def main():
     app = QApplication(sys.argv)
-    app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10))
+    app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
     got = start_db(app)
     if not got:
         return 1
