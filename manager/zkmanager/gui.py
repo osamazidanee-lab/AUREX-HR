@@ -5,10 +5,11 @@ from datetime import date, datetime
 from PySide6.QtCore import QEvent, QObject, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QGuiApplication, QIcon, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
+                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QTextBrowser,
                                QPushButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QMenu)
 from zkapp import licformat as lf
-from . import mailer, store, telegram_bot, theme
+from . import guide, mailer, store, telegram_bot, theme
+from .widgets import AnimatedBackground, Clock, GlassTile, stat_card
 from .telegram_bot import add_months
 
 IDLE_LOCK = 15 * 60
@@ -240,23 +241,54 @@ class CodesDialog(QDialog):
 
 
 # ------------------------------------------------------------------ الصفحات
-class Dashboard(QWidget):
-    def __init__(self):
+class HomePage(QWidget):
+    """الشاشة الرئيسية: ترحيب، بطاقات الحالة، بلاطات الأقسام، المتابعة والنشاط."""
+    TILES = [("new", "ترخيص جديد", "new", "#10b981", "#06b6d4", "إصدار كود تفعيل"), ("customers", "العملاء", "customers", "#3b82f6", "#8b5cf6", "التراخيص والتجديد"),
+             ("tg", "تيليجرام", "telegram", "#0ea5e9", "#6366f1", "طلبات وموافقة"), ("settings", "الإعدادات والنسخ", "settings", "#64748b", "#6366f1", "ملف .zkvault"),
+             ("guide", "دليل الاستخدام", "list", "#ec4899", "#f59e0b", "شرح خطوة بخطوة")]
+
+    def __init__(self, win):
         super().__init__()
-        v = QVBoxLayout(self); self.stats = QLabel(); self.stats.setTextFormat(Qt.RichText); v.addWidget(self.stats)
-        self.log = QListWidget(); v.addWidget(QLabel("<b>آخر النشاطات</b>")); v.addWidget(self.log)
-        self.soon = QListWidget(); v.addWidget(QLabel("<b>تحتاج متابعة (تنتهي خلال 30 يوماً أو منتهية)</b>")); v.addWidget(self.soon)
+        self.win = win
+        v = QVBoxLayout(self); v.setSpacing(12)
+        t = QLabel("مرحباً بك في مركز التراخيص 👋"); t.setObjectName("title"); t.setStyleSheet("font-size:26px"); v.addWidget(t)
+        self.sub = QLabel(); self.sub.setObjectName("hint"); v.addWidget(self.sub)
+        row = QHBoxLayout(); self.cards = [stat_card(0, c, col) for c, col in (("إجمالي التراخيص", "#4f46e5"), ("سارية", "#16a34a"), ("قريبة الانتهاء", "#ca8a04"), ("منتهية", "#dc2626"), ("طلبات معلّقة", "#0ea5e9"))]
+        [row.addWidget(c) for c in self.cards]; v.addLayout(row)
+        g = QFrame(); g.setObjectName("card"); gl = QHBoxLayout(g); gl.setSpacing(12)
+        for key, title, ic, c1, c2, sub in self.TILES:
+            tile = GlassTile(key, title, ic, c1, c2, sub); tile.clicked.connect(lambda _=False, k=key: self.win.open(k)); gl.addWidget(tile)
+        v.addWidget(g)
+        lr = QHBoxLayout()
+        l1, l2 = QVBoxLayout(), QVBoxLayout(); self.soon, self.log = QListWidget(), QListWidget()
+        l1.addWidget(QLabel("<b>⏳ تحتاج متابعة (تنتهي خلال 30 يوماً أو منتهية)</b>")); l1.addWidget(self.soon); l2.addWidget(QLabel("<b>🕘 آخر النشاطات</b>")); l2.addWidget(self.log)
+        lr.addLayout(l1, 1); lr.addLayout(l2, 1); v.addLayout(lr, 1)
 
     def refresh(self):
         cs = store_v.customers(); st = [store_v.status(c) for c in cs]
         n = lambda k: sum(1 for s in st if s == k)
-        self.stats.setText("<h2>🛡️ لوحة التحكم</h2><p style='color:#a5d8ff'>بصمة المفتاح: <b>%s</b></p><p>" % lf.key_id(store_v.public_text()) + "إجمالي التراخيص: <b>%d</b> &nbsp;|&nbsp; سارية: <b>%d</b> &nbsp;|&nbsp; قريبة الانتهاء: <b>%d</b> &nbsp;|&nbsp; منتهية: <b>%d</b></p>" % (
-            len(cs), n("active") + n("soon"), n("soon"), n("expired")))
+        vals = (len(cs), n("active") + n("soon"), n("soon"), n("expired"), len(BOT.pending) if BOT else 0)
+        for c, x in zip(self.cards, vals):
+            c.big.setText(str(x))
+        self.sub.setText("بصمة المفتاح: %s   •   كل كود تفعيل يعمل مرة واحدة على جهاز واحد" % lf.key_id(store_v.public_text()))
         self.log.clear(); [self.log.addItem("%s — %s" % (e["ts"], e["what"])) for e in reversed(store_v.reg["log"][-12:])]
         self.soon.clear()
         for c, s in zip(cs, st):
             if s in ("soon", "expired"):
                 self.soon.addItem("%s — %s (%s)" % (c["customer"], STL[s], c["exp"]))
+
+
+class GuidePage(QWidget):
+    def __init__(self):
+        super().__init__()
+        h = QHBoxLayout(self); self.lst = QListWidget(); self.lst.setObjectName("side"); self.lst.setMaximumWidth(250); self.tb = QTextBrowser()
+        for t, _ in guide.TOPICS:
+            self.lst.addItem(t)
+        self.lst.currentRowChanged.connect(self.show_topic); h.addWidget(self.lst); h.addWidget(self.tb, 1); self.lst.setCurrentRow(0)
+
+    def show_topic(self, i):
+        if 0 <= i < len(guide.TOPICS):
+            self.tb.setHtml("<body dir='rtl' style='font-size:11pt'>%s</body>" % guide.TOPICS[i][1])
 
 
 class Customers(QWidget):
@@ -522,20 +554,36 @@ class ActivityFilter(QObject):
 
 
 class MainWindow(QMainWindow):
+    """مركز قيادة: شاشة رئيسية ببلاطات زجاجية فوق خلفية بيضاء متحركة؛ كل قسم يُفتح بلمسة لونه."""
+    NAV = [("new", "ترخيص جديد", "new", "#10b981", "#06b6d4"), ("customers", "العملاء والتراخيص", "customers", "#3b82f6", "#8b5cf6"), ("tg", "تيليجرام", "telegram", "#0ea5e9", "#6366f1"),
+           ("settings", "الإعدادات والنسخ", "settings", "#64748b", "#6366f1"), ("guide", "دليل الاستخدام", "list", "#ec4899", "#f59e0b")]
+
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ZK License Manager - مدير التراخيص"); self.resize(1100, 740)
+        self.setWindowTitle("ZK License Manager - مركز التراخيص"); self.resize(1180, 780)
         self.last, self.quitting = time.time(), False
-        body = QWidget(); h = QHBoxLayout(body); self.setCentralWidget(body)
-        self.side, self.stack = QListWidget(), QStackedWidget(); self.side.setObjectName("side"); self.side.setFixedWidth(230); self.side.setIconSize(QSize(26, 26)); h.addWidget(self.stack, 1); h.addWidget(self.side)
-        self.dash, self.form, self.cust, self.dbp, self.tg, self.set = Dashboard(), LicenseForm(self.issued), Customers(self), DbCodePage(), TelegramPage(self), SettingsPage()
-        self.pages = [("لوحة التحكم", self.dash), ("ترخيص جديد", self.form), ("العملاء والتراخيص", self.cust), ("كود قاعدة البيانات", self.dbp), ("تيليجرام (رد تلقائي)", self.tg), ("الإعدادات والنسخ", self.set)]
-        for (n, w), ic in zip(self.pages, ("dash", "new", "customers", "db", "telegram", "settings")):
-            it = QListWidgetItem(theme.icon(ic), n); self.side.addItem(it); self.stack.addWidget(w)
-        self.side.setStyleSheet("QListWidget#side { font-size: 14px; }")
-        self.keybar = QLabel(); self.keybar.setAlignment(Qt.AlignCenter); self.keybar.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.statusBar().addPermanentWidget(self.keybar); self.statusBar().setStyleSheet("background: rgba(255,255,255,0.08); color: #cfe0ff;")
-        self.side.currentRowChanged.connect(self.go); self.side.setCurrentRow(0)
+        self.bg = AnimatedBackground(theme_name="home"); self.setCentralWidget(self.bg)
+        root = QVBoxLayout(self.bg); root.setContentsMargins(16, 12, 16, 8); root.setSpacing(10)
+        bar = QFrame(); bar.setObjectName("card"); bl = QHBoxLayout(bar); bl.setContentsMargins(12, 6, 12, 6)
+        self.back = QPushButton("  الرئيسية"); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 26)); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
+        self.crumb = QLabel("ZK License Manager"); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
+        self.dock = QHBoxLayout(); self.dock.setSpacing(6); bl.addLayout(self.dock)
+        self.botlbl = QLabel(); self.botlbl.setObjectName("hint"); bl.addWidget(self.botlbl)
+        self.clock = Clock(); bl.addWidget(self.clock)
+        root.addWidget(bar)
+        self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
+        self.home = HomePage(self)
+        self.form, self.cust, self.tg, self.set, self.gd = LicenseForm(self.issued), Customers(self), TelegramPage(self), SettingsPage(), GuidePage()
+        self.pages = {"home": self.home, "new": self.form, "customers": self.cust, "tg": self.tg, "settings": self.set, "guide": self.gd}
+        self.titles = {k: t for k, t, *_ in self.NAV}; self.titles["home"] = "ZK License Manager"
+        self.index = {}
+        for k, w in self.pages.items():
+            self.index[k] = self.stack.addWidget(w)
+        for k, title, ic, c1, c2 in self.NAV:
+            b = QPushButton(); b.setObjectName("dock"); b.setIcon(theme.badge(ic, c1, c2, 36)); b.setIconSize(QSize(34, 34)); b.setToolTip(title); b.clicked.connect(lambda _=False, kk=k: self.open(kk)); self.dock.addWidget(b)
+        self.keybar = QLabel(); self.keybar.setAlignment(Qt.AlignCenter); self.keybar.setTextInteractionFlags(Qt.TextSelectableByMouse); self.keybar.setObjectName("hint")
+        self.statusBar().addPermanentWidget(self.keybar); self.statusBar().setStyleSheet("background: rgba(255,255,255,0.8); color: #475569;")
+        self.cur = "home"; self.open("home")
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(self.windowIcon() if not self.windowIcon().isNull() else QApplication.windowIcon(), self)
@@ -545,8 +593,10 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(5000)
         self.flt = ActivityFilter(self); QApplication.instance().installEventFilter(self.flt)
 
-    def go(self, i):
-        self.stack.setCurrentIndex(i); self.refresh_all()
+    def open(self, key):
+        self.cur = key; self.bg.set_theme(key); self.stack.setCurrentIndex(self.index[key])
+        self.back.setVisible(key != "home"); self.crumb.setText("  " + self.titles[key] if key != "home" else "ZK License Manager")
+        self.refresh_all()
 
     def refresh_all(self):
         if not store_v.unlocked:
@@ -556,15 +606,17 @@ class MainWindow(QMainWindow):
         if getattr(store_v, "backup_error", ""):
             warn = "   —   ⚠️ تعذّر حفظ النسخة التلقائية: " + store_v.backup_error[:60]
         self.keybar.setText("🔑 بصمة مفتاحك: %s   —   يجب أن تظهر نفس البصمة في برنامج العميل%s" % (lf.key_id(store_v.public_text()), warn))
+        on = bool(BOT and BOT.on)
+        self.botlbl.setText("● البوت يعمل" if on else "○ البوت متوقف"); self.botlbl.setStyleSheet("color:%s" % ("#16a34a" if on else "#94a3b8"))
         w = self.stack.currentWidget()
         if hasattr(w, "refresh"):
             w.refresh()
 
     def open_form(self, c=None, prefill=None):
-        self.form.load(c, prefill); self.side.setCurrentRow(1)
+        self.form.load(c, prefill); self.open("new")
 
     def issued(self, c):
-        CodesDialog(c, self).exec(); self.form.load(None); self.side.setCurrentRow(2)
+        CodesDialog(c, self).exec(); self.form.load(None); self.open("customers")
 
     def tick(self):
         if not store_v.unlocked:

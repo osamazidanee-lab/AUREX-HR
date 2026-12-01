@@ -29,9 +29,9 @@ if mode == "manager":
     for n, m, d, p in data:
         V.issue(None, n, m, date.today() + timedelta(days=d), lf.PRESETS[p][1], 100, 5, phone="059000000", email="info@example.com")
     w = gui.MainWindow(); w.resize(1180, 760)
-    names = ["01_dashboard", "02_new_license", "03_customers", "04_db_code", "05_telegram", "06_settings"]
-    for i, n in enumerate(names):
-        w.side.setCurrentRow(i); snap(w, n, (1180, 760))
+    gui.BOT.pending["B43C-6AA1-8763"] = {"mid": "B43C-6AA1-8763", "chat": 1, "name": "x", "user": "u", "ts": ""}
+    for k, n in (("home", "01_home"), ("new", "02_new_license"), ("customers", "03_customers"), ("tg", "05_telegram"), ("settings", "06_settings"), ("guide", "08_guide")):
+        w.open(k); w.bg.cur = list(w.bg.tgt); snap(w, n, (1180, 760))
     snap(gui.CodesDialog(V.customers()[0]), "07_codes_dialog", (680, 600))
     snap(gui.PasswordDialog(first=True), "00_first_run_password", (460, 240))
 else:

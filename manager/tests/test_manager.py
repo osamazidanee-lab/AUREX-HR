@@ -112,13 +112,16 @@ def test_gui_smoke(vault):
     qa = QApplication.instance() or QApplication([])
     gui.store_v = vault; gui.BOT = tb.Bot(vault, fake_factory([]))
     w = gui.MainWindow()
-    for i in range(w.side.count()):
-        w.side.setCurrentRow(i)
+    assert set(w.pages) == {"home", "new", "customers", "tg", "settings", "guide"}
+    for k in w.pages:
+        w.open(k)
+    w.open("home"); assert w.home.cards[0].big.text() == str(len(vault.customers())) and "KEY-" in w.home.sub.text()
+    w.open("guide"); assert w.gd.tb.toPlainText().strip() and ":" in w.clock.t.text()
     f = w.form
     f.paste.setPlainText(lf.build_request("عميل واجهة", "059", "c@x.com", "1111-2222-3333")); f.read_request()
     assert f.mid.text() == "1111-2222-3333" and f.customer.text() == "عميل واجهة"
     c = vault.issue(None, f.customer.text(), f.mid.text(), f.expiry(), [k for k, cb in f.feats.items() if cb.isChecked()], 65535, 255, email=f.email.text())
-    w.side.setCurrentRow(2); assert any(r["customer"] == "عميل واجهة" for r in w.cust.rows)
+    w.open("customers"); assert any(r["customer"] == "عميل واجهة" for r in w.cust.rows)
     w.cust.q.setText("واجهة"); assert len(w.cust.rows) == 1
     w.form.load(c); assert w.form.mid.isReadOnly() and w.form.max_emp.value() == 0
     dlg = gui.CodesDialog(c); assert c["activation"] in dlg.body()
