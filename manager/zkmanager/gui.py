@@ -59,7 +59,27 @@ class PasswordDialog(QDialog):
         if first:
             f.addRow("تأكيد كلمة السر", self.p2)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
+        if first:
+            rb = QPushButton("♻️ استرجاع من ملف نسخة (.zkvault) — نقل من جهاز آخر"); rb.clicked.connect(self.restore_file); f.addRow(rb)
+            last = store.list_backups()
+            if last:
+                lb = QLabel("وُجدت نسخ سابقة في %s (آخرها %s). الأفضل استرجاعها بدل إنشاء مفتاح جديد." % (store.backup_dir(), last[0][1])); lb.setWordWrap(True); lb.setStyleSheet("color:#ffb36b"); f.addRow(lb)
         self.fails, self.block = 0, 0.0
+
+    def restore_file(self):
+        p, _ = QFileDialog.getOpenFileName(self, "اختر ملف النسخة", store.backup_dir(), "ZK vault (*.zkvault *.zkmbackup)")
+        if not p:
+            return
+        pw = self.p.text()
+        if not pw:
+            return say(self, "اكتب كلمة سر تلك النسخة (كلمة سر المالك القديمة) في خانة كلمة السر ثم أعد الضغط.", True)
+        try:
+            store_v.import_backup(open(p, "rb").read(), pw)
+        except store.BadPassword:
+            return say(self, "كلمة السر غير صحيحة لهذه النسخة", True)
+        except Exception:
+            return say(self, "ملف النسخة غير صالح", True)
+        self.restored = True; self.accept()
 
     def go(self):
         pw = self.p.text()
@@ -67,7 +87,13 @@ class PasswordDialog(QDialog):
             if self.first:
                 if pw != self.p2.text():
                     return say(self, "كلمتا السر غير متطابقتين", True)
-                store_v.create(pw)
+                try:
+                    store_v.create(pw)
+                except store.BackupsExist:
+                    if not ask(self, "⚠️ وُجدت نسخ احتياطية سابقة لمفتاحك.\nإنشاء مفتاح جديد يبطل كل أكواد العملاء الحالية وكل البرامج المثبّتة عندهم.\n\nالأفضل الإلغاء واستعمال «استرجاع من ملف نسخة». هل تريد فعلاً إنشاء مفتاح جديد؟") or \
+                       not ask(self, "تأكيد أخير: سيتوقف تفعيل كل عملائك الحاليين. متابعة؟"):
+                        return
+                    store_v.create(pw, force=True)
             else:
                 if time.time() < self.block:
                     return say(self, "محاولات كثيرة. انتظر %d ثانية." % (self.block - time.time()), True)
@@ -418,7 +444,7 @@ class SettingsPage(QWidget):
         r = QHBoxLayout(); b1 = QPushButton("حفظ"); b1.clicked.connect(self.save_mail); b2 = QPushButton("إرسال رسالة اختبار إلى بريدي"); b2.clicked.connect(self.test_mail)
         r.addWidget(b1); r.addWidget(b2); f.addRow(r); v.addWidget(g2)
         g3 = QGroupBox("كلمة السر والنسخ الاحتياطي"); r2 = QHBoxLayout(g3)
-        for text, fn in (("تغيير كلمة السر", self.chpw), ("تنزيل نسخة احتياطية", self.backup), ("استعادة نسخة", self.restore)):
+        for text, fn in (("تغيير كلمة السر", self.chpw), ("تنزيل نسخة احتياطية", self.backup), ("استعادة نسخة", self.restore), ("📁 مجلد النسخ التلقائية", self.pick_dir)):
             b = QPushButton(text); b.clicked.connect(fn); r2.addWidget(b)
         v.addWidget(g3); v.addStretch(); self.loaded = False
 
@@ -458,13 +484,19 @@ class SettingsPage(QWidget):
             except ValueError as e:
                 say(self, str(e), True)
 
+    def pick_dir(self):
+        d = QFileDialog.getExistingDirectory(self, "اختر مجلد النسخ التلقائية (فلاش أو مجلد سحابة)", store.backup_dir())
+        if d:
+            store.set_backup_dir(d); p = store_v.auto_backup()
+            say(self, "المجلد الجديد: %s\n%s" % (d, "وتم حفظ نسخة فيه الآن." if p else "تعذّر الحفظ فيه: %s" % getattr(store_v, "backup_error", "")), not p)
+
     def backup(self):
-        p, _ = QFileDialog.getSaveFileName(self, "نسخة احتياطية", "ZKLicenseManager_%s.zkmbackup" % datetime.now().strftime("%Y%m%d_%H%M"), "ZKM backup (*.zkmbackup)")
+        p, _ = QFileDialog.getSaveFileName(self, "نسخة احتياطية", os.path.join(store.backup_dir(), "ZKM-manual-%s.zkvault" % datetime.now().strftime("%Y%m%d_%H%M")), "ZK vault (*.zkvault)")
         if p:
             open(p, "wb").write(store_v.export_backup()); say(self, "تم حفظ النسخة. احفظها خارج هذا الجهاز.")
 
     def restore(self):
-        p, _ = QFileDialog.getOpenFileName(self, "استعادة نسخة", "", "ZKM backup (*.zkmbackup)")
+        p, _ = QFileDialog.getOpenFileName(self, "استعادة نسخة", store.backup_dir(), "ZK vault (*.zkvault *.zkmbackup)")
         if not p or not ask(self, "سيتم استبدال المفتاح والسجل الحاليين. متابعة؟"):
             return
         d = QDialog(self); f = QFormLayout(d); pw = QLineEdit(); pw.setEchoMode(QLineEdit.Password); f.addRow("كلمة سر تلك النسخة", pw)
@@ -519,7 +551,11 @@ class MainWindow(QMainWindow):
     def refresh_all(self):
         if not store_v.unlocked:
             return
-        self.keybar.setText("🔑 بصمة مفتاحك: %s   —   يجب أن تظهر نفس البصمة في برنامج العميل" % lf.key_id(store_v.public_text()))
+        age = store.backup_age_days()
+        warn = "" if (age is not None and age <= 7) else "   —   ⚠️ لا توجد نسخة خارج الجهاز منذ أكثر من 7 أيام: انسخ مجلد النسخ إلى فلاش/سحابة"
+        if getattr(store_v, "backup_error", ""):
+            warn = "   —   ⚠️ تعذّر حفظ النسخة التلقائية: " + store_v.backup_error[:60]
+        self.keybar.setText("🔑 بصمة مفتاحك: %s   —   يجب أن تظهر نفس البصمة في برنامج العميل%s" % (lf.key_id(store_v.public_text()), warn))
         w = self.stack.currentWidget()
         if hasattr(w, "refresh"):
             w.refresh()
@@ -582,8 +618,10 @@ def main():
     d = PasswordDialog(first=first)
     if d.exec() != QDialog.Accepted:
         return 1
-    if first:
-        say(None, "تم إنشاء مفتاحك الخاص. احفظ نسخة احتياطية من «الإعدادات والنسخ» الآن.")
+    if first and getattr(d, "restored", False):
+        say(None, "تم استرجاع مفتاحك وعملائك من النسخة. كل شيء كما كان.")
+    elif first:
+        say(None, "تم إنشاء مفتاحك الخاص. تُحفظ نسخة .zkvault تلقائياً بعد كل تغيير في:\n%s\nانسخها أيضاً إلى فلاش أو سحابة." % store.backup_dir())
     store_v.write_build_config()
     if store_v.tg().get("enabled") and store_v.tg().get("token"):
         BOT.start()

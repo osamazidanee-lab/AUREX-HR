@@ -26,6 +26,10 @@ class BadPassword(Exception):
     pass
 
 
+class BackupsExist(Exception):
+    """يوجد نسخ احتياطية سابقة لكن لا يوجد مفتاح: إنشاء مفتاح جديد يبطل كل أكواد العملاء."""
+
+
 class Locked(Exception):
     pass
 
@@ -96,9 +100,11 @@ class Vault:
             raise Locked()
 
     # ---------------------------------------------------------- إنشاء / فتح
-    def create(self, pw):
+    def create(self, pw, force=False):
         if initialized():
             raise RuntimeError("المدير مُهيّأ مسبقاً")
+        if not force and list_backups():
+            raise BackupsExist()
         if len(pw) < MIN_PW:
             raise ValueError("كلمة السر لا تقل عن %d أحرف" % MIN_PW)
         salt = os.urandom(16)
@@ -131,6 +137,7 @@ class Vault:
     def _save_reg(self):
         with self.mu:
             self._save_reg_unlocked()
+        self.auto_backup()
 
     def _save_reg_unlocked(self):
         _atomic(REGFILE, _enc(_sub(self.master, b"registry"), json.dumps(self.reg, ensure_ascii=False).encode("utf-8"), b"registry"))
@@ -153,6 +160,28 @@ class Vault:
         self._need()
         return json.dumps({"zkm_backup": 1, "meta": _b64(open(META, "rb").read()), "key": _b64(open(KEYFILE, "rb").read()),
                            "reg": _b64(open(REGFILE, "rb").read())}).encode()
+
+    def auto_backup(self, keep=20):
+        """ملف .zkvault جديد بعد كل تغيير في مجلد النسخ (آخر `keep` ملفاً). لا يوقف العمل إن فشل الحفظ."""
+        if not self.unlocked:
+            return None
+        try:
+            d = backup_dir()
+            path = os.path.join(d, "ZKM-%s.zkvault" % datetime.now().strftime("%Y%m%d-%H%M%S"))
+            n = 1
+            while os.path.exists(path):
+                n += 1; path = os.path.join(d, "ZKM-%s-%d.zkvault" % (datetime.now().strftime("%Y%m%d-%H%M%S"), n))
+            _atomic(path, self.export_backup())
+            for old in [x[3] for x in list_backups()][keep:]:
+                try:
+                    os.remove(old)
+                except OSError:
+                    pass
+            self.backup_error = ""
+            return path
+        except Exception as e:
+            self.backup_error = str(e)
+            return None
 
     def import_backup(self, blob, pw):
         d = json.loads(blob)
@@ -286,3 +315,49 @@ class Vault:
 
 def public_key_path():
     return PUBFILE
+
+
+# ---------------------------------------------------------- مجلد النسخ الاحتياطية (الملف .zkvault هو الأساس)
+BACKUPCFG = os.path.join(DATA_DIR, "backup_dir.txt")
+
+
+def backup_dir():
+    d = os.environ.get("ZKM_BACKUP_DIR")
+    if not d:
+        try:
+            d = open(BACKUPCFG, encoding="utf-8").read().strip()
+        except OSError:
+            d = ""
+    if not d:
+        d = os.path.join(DATA_DIR, "backups") if os.environ.get("ZKM_DATA_DIR") else os.path.join(os.path.expanduser("~"), "Documents", "ZKManagerBackups")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def set_backup_dir(d):
+    os.makedirs(d, exist_ok=True)
+    open(BACKUPCFG, "w", encoding="utf-8").write(d)
+
+
+def list_backups():
+    """[(اسم، تاريخ، حجم KB، مسار)] الأحدث أولاً. يقبل .zkvault وملفات .zkmbackup القديمة."""
+    out = []
+    try:
+        d = backup_dir()
+        for x in os.listdir(d):
+            if x.endswith((".zkvault", ".zkmbackup")):
+                fp = os.path.join(d, x); st = os.stat(fp)
+                out.append((x, datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"), max(1, st.st_size // 1024), fp, st.st_mtime))
+    except OSError:
+        pass
+    out.sort(key=lambda r: r[4], reverse=True)
+    return [r[:4] for r in out]
+
+
+def backup_age_days():
+    """أيام منذ آخر نسخة (None = لا توجد نسخ)."""
+    try:
+        t = max(os.stat(r[3]).st_mtime for r in list_backups())
+    except ValueError:
+        return None
+    return (time.time() - t) / 86400

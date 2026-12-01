@@ -139,3 +139,30 @@ def test_telegram_paste_robust_and_keyid():
     with pytest.raises(lf.LicError) as e:
         lf.parse_activation(body, k2.public_key(), mid)
     assert "مفتاح" in str(e.value) and "KEY-" in str(e.value)
+
+
+def test_vault_file_is_the_base(tmp_path, monkeypatch):
+    """.zkvault تلقائي بعد كل تغيير؛ النقل لجهاز جديد = استرجاع الملف بنفس المفتاح والعملاء؛ ولا مفتاح جديد بصمت."""
+    import importlib
+    monkeypatch.setenv("ZKM_BACKUP_DIR", str(tmp_path / "bk"))
+    assert store.list_backups() == [] and store.backup_age_days() is None
+    v = store.Vault(); monkeypatch.setattr(store, "META", str(tmp_path / "m.json")); monkeypatch.setattr(store, "KEYFILE", str(tmp_path / "k.enc"))
+    monkeypatch.setattr(store, "REGFILE", str(tmp_path / "r.enc")); monkeypatch.setattr(store, "PUBFILE", str(tmp_path / "p.txt"))
+    v.create(PW)
+    c = v.issue(None, "عميل نقل", MID, None, list(lf.FKEYS), 5, 1)
+    bks = store.list_backups(); assert len(bks) >= 2 and store.backup_age_days() < 0.01
+    pub = v.public_text(); act = c["activation"]
+    # جهاز جديد: مجلد بيانات فارغ، فيه نسخ سابقة -> رفض إنشاء مفتاح جديد
+    for n in ("META", "KEYFILE", "REGFILE", "PUBFILE"):
+        os.remove(getattr(store, n))
+    import pytest
+    with pytest.raises(store.BackupsExist):
+        store.Vault().create(PW)
+    v2 = store.Vault(); v2.import_backup(open(bks[0][3], "rb").read(), PW)
+    assert v2.public_text() == pub and [x["customer"] for x in v2.customers()] == ["عميل نقل"]
+    lf.parse_activation(act, v2.priv.public_key(), MID)                  # نفس المفتاح: الأكواد القديمة ما زالت صالحة
+    with pytest.raises(store.BadPassword):
+        store.Vault().import_backup(open(bks[0][3], "rb").read(), "wrong-password-xx")
+    for i in range(25):
+        v2.auto_backup()
+    assert len(store.list_backups()) == 20
