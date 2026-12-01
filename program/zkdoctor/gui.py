@@ -76,7 +76,8 @@ class Main(QMainWindow):
         self.ip = QLineEdit(); self.ip.setPlaceholderText("عنوان جهاز البصمة  192.168.1.201:4370"); self.ip.setLayoutDirection(Qt.LeftToRight); self.ip.setFixedWidth(250); bar.addWidget(self.ip)
         bt = QPushButton("📡 اختبار جهاز"); bt.clicked.connect(self.test_dev); bar.addWidget(bt); root.addLayout(bar)
         self.sc = QScrollArea(); self.sc.setWidgetResizable(True); self.box = QWidget(); self.lv = QVBoxLayout(self.box); self.lv.setSpacing(8); self.lv.addStretch(); self.sc.setWidget(self.box); root.addWidget(self.sc, 1)
-        ft = QLabel("Osama Zidan - IT & Communication Technology  •  الإصلاحات تنقل الملفات إلى مجلد quarantine ولا تحذفها، فيمكن التراجع عنها."); ft.setObjectName("hint"); ft.setAlignment(Qt.AlignCenter); root.addWidget(ft)
+        ft = QLabel("الإصلاحات تنقل الملفات إلى مجلد quarantine ولا تحذفها — يمكن التراجع عنها"); ft.setObjectName("hint"); ft.setAlignment(Qt.AlignCenter); root.addWidget(ft)
+        by = QLabel("Osama Zidan - IT & Communication Technology"); by.setObjectName("hint"); by.setAlignment(Qt.AlignCenter); by.setLayoutDirection(Qt.LeftToRight); root.addWidget(by)
 
     # ---- الفحص
     def scan(self):

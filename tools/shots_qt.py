@@ -43,7 +43,7 @@ elif mode == "doctor":
     open(os.path.join(x.app_dir, "conn.json"), "w").write("{broken"); open(os.path.join(x.backups, "ZK-auto-1.zkbak"), "wb").write(C.MAGIC + b"x" * 90); open(os.path.join(x.backups, "ZK-old.zkbak"), "wb").write(b"junk")
     x.tcp = lambda h, p, t=4: None; x.windows = True
     x.services = lambda: [("MSSQL$SQLEXPRESS", "STOPPED")]
-    w = dg.Main(x); w._show(C.run_all(x)); w.bg.cur = list(w.bg.tgt); snap(w, "01_doctor_problems", (1000, 760))
+    w = dg.Main(x); w._show(C.run_all(x)); w.bg.cur = list(w.bg.tgt); w.ring.shown = w.ring.v; snap(w, "01_doctor_problems", (1000, 760))
     for c in list(C.run_all(x)):
         if c.fix and not c.fix.startswith("start_sql"): C.apply_fix(c.fix, x)
     x.services = lambda: [("MSSQL$SQLEXPRESS", "RUNNING")]; w._show(C.run_all(x)); w.ring.shown = w.ring.v; snap(w, "02_doctor_after_fix", (1000, 760))
