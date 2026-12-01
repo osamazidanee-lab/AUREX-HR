@@ -64,10 +64,10 @@ else:
         for i in range(1, 7):
             if random.random() < 0.08 and back: continue
             inn = datetime(d.year, d.month, d.day, 8, 0) + timedelta(minutes=random.choice([-10, -3, 0, 4, 9, 25, 40]))
-            out = datetime(d.year, d.month, d.day, 16, 0) + timedelta(minutes=random.choice([-30, 0, 5, 20, 60, 90]))
-            if back == 0 and out > datetime.now(): out = None
+            outt = datetime(d.year, d.month, d.day, 16, 0) + timedelta(minutes=random.choice([-30, 0, 5, 20, 60, 90]))
+            if back == 0 and outt > datetime.now(): outt = None
             rows.append((str(i), inn.strftime("%Y-%m-%d %H:%M:%S"), 0, 0))
-            if out: rows.append((str(i), out.strftime("%Y-%m-%d %H:%M:%S"), 0, 1))
+            if outt: rows.append((str(i), outt.strftime("%Y-%m-%d %H:%M:%S"), 0, 1))
     repo.add_punches(1, rows)
     w = gui.MainWindow(repo, FakeLic(), {"username": "admin", "full_name": "أسامة زيدان"}); w.resize(1280, 800)
     for i, n in enumerate(("dashboard", "employees", "departments", "shifts", "devices", "reports", "payroll", "license")):
