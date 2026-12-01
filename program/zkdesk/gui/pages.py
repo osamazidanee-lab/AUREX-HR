@@ -655,7 +655,7 @@ class PayrollPage(Page):
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.total = QLabel(""); top.addWidget(self.total)
         top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
-        self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(True); self.v.addWidget(self.t, 1); self.data = []; self.res = []; self.refresh()
+        self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.v.addWidget(self.t, 1); self.data = []; self.res = []; self.refresh()
 
     def refresh(self):
         self.res = A.month_all(self.repo, self.m.currentText())
