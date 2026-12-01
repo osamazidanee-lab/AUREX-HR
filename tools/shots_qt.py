@@ -108,6 +108,7 @@ else:
     snap(hr_pages.AdjustDialog(repo, cur), "33_adjust_dialog", (460, 380))
     snap(hr_pages.LeaveDialog(repo, True), "34_leave_dialog", (440, 340))
     snap(pages.ShiftDialog(repo.shifts()[1]), "35_shift_dialog", (440, 520))
+    dd = pages.DeviceDialog(repo, repo.devices()[0]); dd.res.setText("✅ <b>الوصول للشبكة</b>: المنفذ 4370 على 192.168.1.201 مفتوح (12 ms)<br>✅ <b>الاتصال بالجهاز</b>: تم الاتصال بنجاح<br>✅ <b>معلومات الجهاز</b>: الاسم: F18 | السيريال: CKPA2133700012<br>✅ <b>ساعة الجهاز</b>: فرق 2 ثانية"); snap(dd, "36_device_dialog", (460, 380))
     snap(gui.UnlockDialog(True), "40_unlock_first"); snap(gui.UnlockDialog(False), "40b_unlock"); snap(gui.ActivateDialog(type("L", (), {})()), "42_activate"); snap(gui.BackupPwDialog(), "43_backup_pw")
     snap(gui.LoginDialog(db, False), "41_login_dialog")
     # متحرك: إطارات للخلفية
