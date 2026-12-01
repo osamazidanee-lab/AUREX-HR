@@ -37,7 +37,7 @@ if errorlevel 1 goto fail
 
 echo.
 echo [1/3] Building ZK License Manager ...
-%PY% -m PyInstaller --noconfirm --clean --onefile --noconsole --name ZKLicenseManager --icon assets\manager.ico --distpath dist_manager --workpath build_manager --specpath build_manager run_manager.py
+%PY% -m PyInstaller --noconfirm --clean --onefile --noconsole --name ZKLicenseManager --icon assets\manager.ico --distpath dist_manager --workpath build_manager run_manager.py
 if errorlevel 1 goto fail
 if not exist "dist_manager\ZKLicenseManager.exe" goto fail
 
