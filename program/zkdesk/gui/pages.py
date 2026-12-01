@@ -9,10 +9,15 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
 from .. import attendance as A, export, zkdevice
 
 SYNC = False            # الاختبارات تضبطه True لتنفيذ العمليات الطويلة بدون خيوط
-STATUS_COL = {"leave": "#7CF5E0", "unpaid": "#FFB36B", "present": "#7CF5B1", "late": "#FFD27C", "absent": "#FF8FA3", "off": "#9fb4e8", "incomplete": "#FFB36B", "offwork": "#a5d8ff", "pending": "#cfe0ff"}
+STATUS_COL = {"leave": "#0d9488", "unpaid": "#d97706", "present": "#16a34a", "late": "#ca8a04", "absent": "#dc2626", "off": "#64748b", "incomplete": "#d97706", "offwork": "#2563eb", "pending": "#475569"}
+
+
+LAST_MSG = []
 
 
 def say(parent, text, error=False, title="ZK Attendance Pro"):
+    if SYNC:                                  # اختبارات: بلا نوافذ حاجبة
+        LAST_MSG.append((title, text, error)); return
     (QMessageBox.warning if error else QMessageBox.information)(parent, title, text)
 
 
@@ -46,7 +51,7 @@ def fill(t, rows, colors=None):
             t.setItem(i, j, it)
 
 
-def card(big="0", cap="", accent="#8fb4ff"):
+def card(big="0", cap="", accent="#4f46e5"):
     f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
     b = QLabel(str(big)); b.setObjectName("big"); b.setAlignment(Qt.AlignCenter); b.setStyleSheet("color:%s" % accent)
     c = QLabel(cap); c.setObjectName("cap"); c.setAlignment(Qt.AlignCenter)
@@ -179,8 +184,8 @@ class DashboardPage(Page):
         self.compact = compact
         if compact:
             self.v.itemAt(0).widget().hide()
-        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("الموظفون النشطون", "#a5d8ff"), ("حضروا اليوم", "#7CF5B1"), ("متأخرون اليوم", "#FFD27C"),
-                                                              ("لم يبصموا بعد", "#FF8FA3"), ("في إجازة اليوم", "#7CF5E0"), ("الأجهزة", "#d0b0ff"))]
+        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("الموظفون النشطون", "#2563eb"), ("حضروا اليوم", "#16a34a"), ("متأخرون اليوم", "#ca8a04"),
+                                                              ("لم يبصموا بعد", "#dc2626"), ("في إجازة اليوم", "#0d9488"), ("الأجهزة", "#7c3aed"))]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         if not compact:
             row = QHBoxLayout()
@@ -323,7 +328,7 @@ class EmployeesPage(Page):
                      if (not did or e["dept_id"] == did) and (not q or q in (e["code"] + e["name_ar"] + e["name_en"] + e["phone"] + e["job_title"]).lower())]
         data = [(e["code"], e["name_ar"], e["name_en"], dn.get(e["dept_id"], ""), e["job_title"], sn.get(e["shift_id"], ""), e["phone"],
                  ("—" if not self.can("employees.salary") else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))), "نشط" if e["active"] else "معطّل") for e in self.rows]
-        fill(self.t, data, [None if e["active"] else "#9aa8c7" for e in self.rows]); self.count.setText("%d موظف" % len(self.rows))
+        fill(self.t, data, [None if e["active"] else "#94a3b8" for e in self.rows]); self.count.setText("%d موظف" % len(self.rows))
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
@@ -613,7 +618,7 @@ class ReportsPage(Page):
         super().__init__(repo, lc, "الحضور والتقارير", "اختر الشهر وموظفاً (أو الكل) — تأخير، غياب، ساعات، إضافي، وتصدير Excel / PDF")
         top = QHBoxLayout(); self.m, self.e = QComboBox(), QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh); self.e.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1); top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual")); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
-        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#7CF5B1"), ("أيام غياب", "#FF8FA3"), ("أيام تأخير", "#FFD27C"), ("ساعات العمل", "#a5d8ff"), ("ساعات إضافية", "#d0b0ff"))]
+        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#7c3aed"))]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         self.t = make_table(self.SUM_H); self.v.addWidget(self.t, 1); self.cur_rows = ([], []); self._fill_emps(); self.refresh()
 
@@ -759,7 +764,7 @@ class PatternEditor(QDialog):
 
     def draw(self):
         sn = {s["id"]: s["name"] for s in self.repo.shifts()}
-        fill(self.t, [(str(i + 1), "راحة" if c == 0 else sn.get(c, "؟")) for i, c in enumerate(self.cyc)], ["#9fb4e8" if c == 0 else None for c in self.cyc])
+        fill(self.t, [(str(i + 1), "راحة" if c == 0 else sn.get(c, "؟")) for i, c in enumerate(self.cyc)], ["#64748b" if c == 0 else None for c in self.cyc])
 
     def add_day(self):
         self.cyc.append(self.a.currentData() or 0); self.draw()

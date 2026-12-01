@@ -38,13 +38,15 @@ def texts(sent, chat):
 
 def test_codes_roundtrip(vault):
     c = vault.issue(None, "شركة", MID, None, list(lf.FKEYS), 10, 2, email="a@b.c")
-    body = lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["dbcode"], c["activation"])
+    body = lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["activation"])
     pub = vault.priv.public_key()
-    lf.verify_dbcode(lf.extract_code(body, lf.TAG_DB), pub, MID)
+    assert "[ZK-DB]" not in body
     info = lf.parse_activation(lf.extract_code(body, lf.TAG_ACT), pub, MID)
     assert info["max_emp"] == 10
     with pytest.raises(lf.LicError):
-        lf.verify_dbcode(lf.extract_code(body, lf.TAG_DB), pub, "0000-0000-0000")      # جهاز آخر
+        lf.parse_activation(body, pub, "0000-0000-0000")      # جهاز آخر
+    c2 = vault.issue(None, "شركة", MID, None, list(lf.FKEYS), 10, 2)
+    assert c2["serial"] != c["serial"] and c2["activation"] != c["activation"]      # كل إصدار له رقم تسلسلي جديد
 
 
 def test_build_config_has_key_and_bot(vault):
@@ -66,9 +68,10 @@ def test_bot_flow(vault):
     assert M2 in bot.pending                                              # غير المالك لا يوافق
     bot.handle({"update_id": 3, "callback_query": {"id": "y", "data": "ok:010203040506", "message": {"chat": {"id": 111}}}})
     assert M2 not in bot.pending and any(c["mid"] == M2 for c in vault.customers())
-    body = "\n".join(texts(sent, 222)); assert "[ZK-ACT]" in body and "[ZK-DB]" in body
-    pub = vault.priv.public_key(); lf.verify_dbcode(lf.extract_code(body, lf.TAG_DB), pub, M2); lf.parse_activation(lf.extract_code(body, lf.TAG_ACT), pub, M2)
-    n = len(texts(sent, 222)); msg(bot, 222, "/start 010203040506"); assert "[ZK-ACT]" in "\n".join(texts(sent, 222)[n:])   # إعادة إرسال
+    body = "\n".join(texts(sent, 222)); assert "[ZK-ACT]" in body and "[ZK-DB]" not in body
+    pub = vault.priv.public_key(); lf.parse_activation(lf.extract_code(body, lf.TAG_ACT), pub, M2)
+    n = len(texts(sent, 222)); msg(bot, 222, "/start 010203040506")      # لا يُعاد إرسال الكود القديم: طلب جديد يحتاج موافقة المالك
+    assert "[ZK-ACT]" not in "\n".join(texts(sent, 222)[n:])
     msg(bot, 333, "/start 0A0B0C0D0E0F"); msg(bot, 333, "مؤسسة")
     bot.handle({"update_id": 4, "callback_query": {"id": "z", "data": "no:0A0B0C0D0E0F", "message": {"chat": {"id": 111}}}})
     assert not any(c["mid"] == "0A0B-0C0D-0E0F" for c in vault.customers())
@@ -78,12 +81,13 @@ def test_bot_flow(vault):
     assert any("كثيرة" in t for t in texts(sent, 666))
 
 
-def test_bot_auto_mode(vault):
+def test_bot_never_auto_issues(vault):
+    """حتى لو بقي mode=auto في إعدادات قديمة: لا يصدر البوت شيئاً بدون موافقة المالك."""
     sent = []; bot = tb.Bot(vault, fake_factory(sent)); bot.api = fake_factory(sent)("good")
     vault.save_tg(mode="auto", months=6, preset="basic")
     msg(bot, 777, "/start 99AABBCCDDEE"); msg(bot, 777, "متجر")
-    c = [x for x in vault.customers() if x["mid"] == "99AA-BBCC-DDEE"]
-    assert len(c) == 1 and c[0]["features"] == lf.PRESETS["basic"][1] and "[ZK-ACT]" in "\n".join(texts(sent, 777))
+    assert not [x for x in vault.customers() if x["mid"] == "99AA-BBCC-DDEE"]
+    assert "[ZK-ACT]" not in "\n".join(texts(sent, 777))
     vault.save_tg(mode="ask", months=12, preset="full")
 
 
@@ -124,12 +128,11 @@ def test_telegram_paste_robust_and_keyid():
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K
     k, k2 = K.generate(), K.generate()
     pub, mid = k.public_key(), "B43C-6AA1-8763"
-    a, d = lf.make_activation(k, mid, None, ["hr"], 0, 0, "Test"), lf.make_dbcode(k, mid)
-    body = lf.codes_email_body("x", mid, None, d, a, lf.pub_key_id(pub))
+    a = lf.make_activation(k, mid, None, ["hr"], 0, 0, "Test")
+    body = lf.codes_email_body("x", mid, None, a, lf.pub_key_id(pub))
     for noise in ("", "‏", "​", "﻿"):
         t = body.replace("\n", "\n" + noise)
         assert lf.parse_activation(t, pub, mid)["mid"] == mid
-        assert len(lf.verify_dbcode(t, pub, mid)) == 64
     assert lf.parse_activation("[ZK-ACT] " + a + "\nThanks Osama", pub, mid)["mid"] == mid
     assert lf.parse_activation("`" + a.lower() + "`", pub, mid)["mid"] == mid
     import pytest

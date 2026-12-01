@@ -1,22 +1,23 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QUrl
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFont
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
-from zkapp import license as lic, licformat as lf, security, vault
+from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
-from .. import schema, sqlsrv
+from .. import backup, crypto, dbpass, schema, sqlsrv
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import hr_pages as hr, pages, theme
+from . import hr_pages as hr, pages, sys_pages, theme
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog
 
-VERSION = "4.2"
+VERSION = "5.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
+DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
 DEFAULT_SERVER = r".\SQLEXPRESS"
 
 
@@ -34,30 +35,58 @@ def msg(parent, title, text, error=False):
 
 
 # ------------------------------------------------------------------ مربعات حوار
-class DbCodeDialog(QDialog):
-    def __init__(self, first_time):
+class UnlockDialog(QDialog):
+    """فتح قاعدة البيانات بكلمة السر. أول مرة: تحديد كلمة السر (وخادم SQL Server)."""
+    MAX_FAILS = 5
+
+    def __init__(self, first, db_path=None):
         super().__init__()
-        self.setWindowTitle("ZK Attendance Pro - كود قاعدة البيانات")
+        self.first, self.fails = first, 0
+        self.setWindowTitle("ZK Attendance Pro - " + ("إنشاء قاعدة البيانات" if first else "فتح قاعدة البيانات"))
+        self.resize(480, 300)
+        v = QVBoxLayout(self); v.addWidget(brand_label(200))
+        v.addWidget(QLabel(("هذا أول تشغيل: اختر <b>كلمة سر لقاعدة البيانات</b>. ستُطلب عند كل فتح للبرنامج، ولا يمكن استرجاعها إن نُسيت." if first
+                            else "أدخل كلمة سر قاعدة البيانات لفتح البرنامج.")))
+        f = QFormLayout(); self.pw, self.pw2, self.server = QLineEdit(), QLineEdit(), QLineEdit(DEFAULT_SERVER)
+        for w in (self.pw, self.pw2):
+            w.setEchoMode(QLineEdit.Password)
+        f.addRow("كلمة سر قاعدة البيانات", self.pw)
+        if first:
+            f.addRow("تأكيد كلمة السر", self.pw2); f.addRow("خادم SQL Server", self.server)
+        v.addLayout(f)
+        self.err = QLabel(""); self.err.setStyleSheet("color:#dc2626"); v.addWidget(self.err)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+        self.pw.setFocus()
+
+
+class ActivateDialog(QDialog):
+    """كود تفعيل واحد: يُلصق من الحافظة (أو الرسالة كاملة) ويعمل مرة واحدة."""
+    def __init__(self, lc, reason=""):
+        super().__init__()
+        self.lc = lc
+        self.setWindowTitle("تفعيل البرنامج")
         self.resize(560, 520)
-        v = QVBoxLayout(self); v.addWidget(brand_label(190))
-        v.addWidget(QLabel("رقم هذا الجهاز:  <b>%s</b> &nbsp;&nbsp; بصمة مفتاح البرنامج: <b>%s</b>" % (lic.machine_id(), lf.pub_key_id(lic._pub()) if lic._pub() else "—")))
-        v.addWidget(QLabel("الصق كود قاعدة البيانات الذي أرسله لك المالك:"))
-        self.code = QPlainTextEdit(); v.addWidget(self.code)
-        self.server = QLineEdit(DEFAULT_SERVER)
-        if first_time:
-            f = QFormLayout(); f.addRow("خادم SQL Server", self.server); v.addLayout(f)
-        row = QHBoxLayout()
-        for text, fn in (("طلب الأكواد بالبريد", self.mail), ("طلب عبر تيليجرام", self.tg)):
-            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
-        v.addLayout(row)
-        bb = ar(bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+        v = QVBoxLayout(self); v.addWidget(brand_label(200))
+        row = QHBoxLayout(); self.mid = QLabel("رقم الجهاز:  <b>%s</b>" % lic.machine_id()); self.mid.setTextInteractionFlags(Qt.TextSelectableByMouse); row.addWidget(self.mid, 1)
+        cp = QPushButton("نسخ رقم الجهاز"); cp.clicked.connect(lambda: QApplication.clipboard().setText(lic.machine_id())); row.addWidget(cp); v.addLayout(row)
+        if reason:
+            v.addWidget(QLabel("<span style='color:#dc2626'>%s</span>" % reason))
+        v.addWidget(QLabel("1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل»."))
+        r2 = QHBoxLayout()
+        for text, fn in (("طلب الكود عبر تيليجرام", self.tg), ("طلب الكود بالبريد", self.mail), ("📋 لصق من الحافظة", self.paste)):
+            b = QPushButton(text); b.clicked.connect(fn); r2.addWidget(b)
+        v.addLayout(r2)
+        self.code = QPlainTextEdit(); self.code.setPlaceholderText("الصق كود التفعيل أو الرسالة كاملة هنا"); v.addWidget(self.code)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.button(QDialogButtonBox.Ok).setText("تفعيل"); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); v.addWidget(bb)
+
+    def paste(self):
+        self.code.setPlainText(QApplication.clipboard().text())
 
     def mail(self):
         to = lic.owner_email()
         if not to:
             return msg(self, "البريد", "لم يُضبط بريد المالك في هذه النسخة.", True)
-        body = lf.build_request("", "", "", lic.machine_id())
-        QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب تفعيل ZK Attendance Pro", body)))
+        QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب تفعيل ZK Attendance Pro", lf.build_request("", "", "", lic.machine_id()))))
 
     def tg(self):
         bot = lic.telegram_bot()
@@ -65,22 +94,9 @@ class DbCodeDialog(QDialog):
             return msg(self, "تيليجرام", "لم يُضبط بوت تيليجرام في هذه النسخة.", True)
         QDesktopServices.openUrl(QUrl("https://t.me/%s?start=%s" % (bot, lic.machine_id().replace("-", ""))))
 
-
-class ActivateDialog(QDialog):
-    def __init__(self, lc, reason=""):
-        super().__init__()
-        self.lc = lc
-        self.setWindowTitle("تفعيل البرنامج")
-        self.resize(560, 480)
-        v = QVBoxLayout(self); v.addWidget(brand_label(190))
-        v.addWidget(QLabel("رقم الجهاز:  <b>%s</b> &nbsp; بصمة مفتاح البرنامج: <b>%s</b>" % (lic.machine_id(), lf.pub_key_id(lic._pub()) if lic._pub() else "—")))
-        if reason:
-            v.addWidget(QLabel("<span style='color:#b00'>%s</span>" % reason))
-        v.addWidget(QLabel("الصق كود التفعيل (أو رسالة الأكواد كاملة):"))
-        self.code = QPlainTextEdit(); v.addWidget(self.code)
-        bb = ar(bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); v.addWidget(bb)
-
     def go(self):
+        if not self.code.toPlainText().strip():
+            self.paste()
         ok, m = self.lc.activate(self.code.toPlainText())
         if ok:
             self.accept()
@@ -88,13 +104,35 @@ class ActivateDialog(QDialog):
             msg(self, "التفعيل", m, True)
 
 
+class BackupPwDialog(QDialog):
+    """أول تسجيل دخول: اختيار كلمة سر النسخ الاحتياطي (تُستعمل لكل نسخة)."""
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("كلمة سر النسخ الاحتياطي"); self.resize(460, 240)
+        v = QVBoxLayout(self)
+        v.addWidget(QLabel("اختر <b>كلمة سر للنسخ الاحتياطي</b>. كل نسخة احتياطية تُشفَّر بها، وتُطلب عند الاسترجاع. احفظها في مكان آمن."))
+        f = QFormLayout(); self.a, self.b = QLineEdit(), QLineEdit()
+        for w in (self.a, self.b):
+            w.setEchoMode(QLineEdit.Password)
+        f.addRow("كلمة السر", self.a); f.addRow("تأكيد", self.b); v.addLayout(f)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok)); bb.accepted.connect(self.go); v.addWidget(bb)
+
+    def go(self):
+        if len(self.a.text()) < 4 or self.a.text() != self.b.text():
+            return msg(self, "خطأ", "كلمتا السر غير متطابقتين أو أقل من 4 أحرف", True)
+        self.accept()
+
+    def reject(self):                       # لا يمكن تجاوزها
+        pass
+
+
 class LoginDialog(QDialog):
     MAX_FAILS = 5
 
-    def __init__(self, repo_db, first):
+    def __init__(self, repo_db, first, lock_user=None):
         super().__init__()
         self.db, self.first, self.user, self.fails = repo_db, first, None, 0
-        self.setWindowTitle("إنشاء حساب المدير" if first else "تسجيل الدخول")
+        self.setWindowTitle("إنشاء حساب المدير" if first else ("البرنامج مقفل - أدخل كلمة السر" if lock_user else "تسجيل الدخول"))
         f = QFormLayout(self); f.addRow(brand_label(190))
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         for w in (self.p, self.p2):
@@ -102,6 +140,8 @@ class LoginDialog(QDialog):
         if first:
             f.addRow("الاسم الكامل", self.fn)
         f.addRow("اسم المستخدم", self.u); f.addRow("كلمة السر", self.p)
+        if lock_user:
+            self.u.setText(lock_user); self.u.setReadOnly(True)
         if first:
             f.addRow("تأكيد كلمة السر", self.p2)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
@@ -153,8 +193,8 @@ class LicensePage(pages.Page):
         mx = lc.limits()
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
         w = QLabel("<table cellpadding='6'><tr><td>رقم الجهاز</td><td><b>%s</b></td></tr><tr><td>المرخّص له</td><td><b>%s</b></td></tr><tr><td>الانتهاء</td><td>%s</td></tr>"
-                   "<tr><td>الميزات</td><td>%s</td></tr><tr><td>حد الموظفين / الأجهزة</td><td>%s / %s</td></tr><tr><td>بصمة مفتاح البرنامج</td><td><b>%s</b></td></tr></table>" %
-                   (lic.machine_id(), i.get("name", ""), i.get("exp") or "دائم", feats, mx[0] or "بلا حد", mx[1] or "بلا حد", lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
+                   "<tr><td>الميزات</td><td>%s</td></tr><tr><td>حد الموظفين / الأجهزة</td><td>%s / %s</td></tr><tr><td>رقم الكود (تسلسلي)</td><td><b>%s</b></td></tr><tr><td>بصمة مفتاح البرنامج</td><td><b>%s</b></td></tr></table>" %
+                   (lic.machine_id(), i.get("name", ""), i.get("exp") or "دائم", feats, mx[0] or "بلا حد", mx[1] or "بلا حد", i.get("serial", ""), lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
         w.setTextFormat(Qt.RichText); w.setWordWrap(True); v.addWidget(w); self.v.addWidget(f); self.v.addStretch()
 
 
@@ -173,9 +213,11 @@ SECTIONS = {
     "users": ("المستخدمون", "shield", "#d946ef", "#6366f1", "users", "الصلاحيات"),
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#a78bfa", "audit", "من فعل ماذا"),
     "license": ("الترخيص", "key", "#f59e0b", "#ec4899", "license", "معلومات الجهاز"),
+    "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
+    "guide": ("دليل الاستخدام", "list", "#6366f1", "#06b6d4", "guide", "شرح كل شيء"),
 }
 GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "reports")),
-          ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "license"))]
+          ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "guide"))]
 
 
 class MainWindow(QMainWindow):
@@ -190,9 +232,11 @@ class MainWindow(QMainWindow):
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي
         self.bar = QFrame(); self.bar.setObjectName("card"); bl = QHBoxLayout(self.bar); bl.setContentsMargins(12, 6, 12, 6)
-        self.back = QPushButton("  الرئيسية"); self.back.setObjectName("back"); self.back.setIcon(theme.icon("home")); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
+        self.back = QPushButton("  الرئيسية"); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 26)); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
         self.dock_l = QHBoxLayout(); self.dock_l.setSpacing(6); bl.addLayout(self.dock_l)
+        self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); bl.addWidget(self.bkb)
+        self.clock = sys_pages.Clock(); bl.addWidget(self.clock)
         who = QLabel("👤 %s" % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
         root.addWidget(self.bar); self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, {}
@@ -200,16 +244,67 @@ class MainWindow(QMainWindow):
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
                    "reports": lambda: pages.ReportsPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc), "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
-                   "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc)}
+                   "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
+                   "guide": lambda: sys_pages.GuidePage(repo, lc)}
         for key, (title, ic, c1, c2, perm, sub) in SECTIONS.items():
             w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
             self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
             if self.can(perm):
-                b = QPushButton(); b.setObjectName("dock"); b.setIcon(theme.icon(ic)); b.setIconSize(QSize(22, 22)); b.setToolTip(title); b.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(b)
+                b = QPushButton(); b.setObjectName("dock"); b.setIcon(theme.badge(ic, c1, c2, 36)); b.setIconSize(QSize(34, 34)); b.setToolTip(title); b.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(b)
+        self._locked, self._closing_restore = False, False
+        self.reset_idle(); QApplication.instance().installEventFilter(self)
+        self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self.cur = "home"; self.open("home")
 
     def can(self, key):
-        return perms.can(self.granted, key)
+        return key == "guide" or perms.can(self.granted, key)
+
+    def section_title(self, key):
+        return SECTIONS[key][0] if key in SECTIONS else key
+
+    def after_restore(self, tables):
+        """بعد الاسترجاع: حدّث كل الصفحات؛ ولو تغيّر المستخدمون يلزم دخول جديد."""
+        if tables is None or "users" in tables:
+            pages.say(self, "تم استرجاع المستخدمين. سيُغلق البرنامج، افتحه من جديد وادخل بحسابك.", False, "استرجاع")
+            self._closing_restore = True
+            return self.close()
+        for k, w in self.pages.items():
+            if hasattr(w, "refresh"):
+                try:
+                    w.refresh()
+                except Exception:
+                    pass
+        self.dash.refresh()
+
+    # ---- قفل عند عدم النشاط
+    def reset_idle(self):
+        self._idle_at = __import__("time").time()
+        self.idle_min = int(self.repo.num_setting("idle_min", 15))
+
+    def eventFilter(self, o, e):
+        if e.type() in (QEvent.MouseButtonPress, QEvent.KeyPress, QEvent.MouseMove):
+            self._idle_at = __import__("time").time()
+        return False
+
+    def _idle_check(self):
+        import time
+        if not self.idle_min or self._locked or time.time() - self._idle_at < self.idle_min * 60:
+            return
+        self._locked = True
+        self.hide()
+        ld = LoginDialog(self.repo.db, False, lock_user=self.user["username"])
+        if ld.exec() == QDialog.Accepted:
+            self._idle_at = time.time(); self._locked = False; self.show()
+        else:
+            self._closing_restore = True; self._locked = False; self.close()
+
+    def closeEvent(self, e):
+        try:
+            if not getattr(self, "_closing_restore", False) and self.repo.setting("auto_backup", "1") == "1":
+                backup.auto_backup(self.repo)
+        except Exception:
+            pass
+        super().closeEvent(e)
 
     def page(self, key):
         return self.pages[key]
@@ -226,7 +321,7 @@ class MainWindow(QMainWindow):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
             if not allowed:
                 return None
-            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(gname); lab.setStyleSheet("font-size:15px;font-weight:700;color:#cfe0ff"); gl.addWidget(lab)
+            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(gname); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
             row = QHBoxLayout(); row.setSpacing(12)
             for k in allowed:
                 title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, title, ic, c1, c2, sub); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
@@ -266,29 +361,36 @@ class MainWindow(QMainWindow):
 
 # ------------------------------------------------------------------ التشغيل
 def start_db(app):
-    """يرجع (db, master_key) أو None."""
-    sig = vault.recall()
-    key = lic.key_from_sig(sig) if sig else None
-    first = not os.path.exists(CONN_FILE)
-    if key is not None and first:          # مفتاح محفوظ لكن لا يوجد ملف اتصال: ابدأ من جديد
-        vault.forget(); key = None
-    while key is None:
-        dlg = DbCodeDialog(first)
+    """يفتح قاعدة البيانات بكلمة السر؛ أول مرة ينشئها. يرجع (db, master_key) أو None."""
+    first = not (os.path.exists(CONN_FILE) and dbpass.exists(DBKEY_FILE))
+    fails = 0
+    while True:
+        dlg = UnlockDialog(first)
         if dlg.exec() != QDialog.Accepted:
             return None
-        ok, m, key = lic.verify_dbcode(dlg.code.toPlainText())
-        if not ok:
-            msg(None, "كود قاعدة البيانات", m, True); key = None; continue
-        try:
-            if first:
+        pw = dlg.pw.text()
+        if first:
+            bad = dbpass.check_strength(pw)
+            if bad or pw != dlg.pw2.text():
+                msg(None, "كلمة السر", bad or "كلمتا السر غير متطابقتين", True); continue
+            try:
+                key = os.urandom(32)
                 sqlsrv.provision(dlg.server.text().strip() or DEFAULT_SERVER, "ZKAttendancePro4", key, CONN_FILE)
-            db = sqlsrv.open_db(CONN_FILE, key)
+                db = sqlsrv.open_db(CONN_FILE, key)
+                dbpass.create(DBKEY_FILE, pw, key)
+            except Exception as ex:
+                msg(None, "SQL Server", "تعذّر الاتصال/التجهيز:\n%s\n\nتأكد أن SQL Server يعمل وأن لديك صلاحية مدير على هذا الجهاز عند أول تشغيل." % str(ex)[:400], True); continue
+            return db, key
+        try:
+            key = dbpass.unlock(DBKEY_FILE, pw)
+            return sqlsrv.open_db(CONN_FILE, key), key
+        except crypto.BadKey:
+            fails += 1
+            if fails >= UnlockDialog.MAX_FAILS:
+                msg(None, "تم القفل", "محاولات كثيرة خاطئة. أُغلق البرنامج.", True); return None
+            msg(None, "كلمة السر", "كلمة سر قاعدة البيانات غير صحيحة (المحاولة %d من %d)" % (fails, UnlockDialog.MAX_FAILS), True)
         except Exception as ex:
-            msg(None, "SQL Server", "تعذّر الاتصال/التجهيز:\n%s\n\nتأكد أن SQL Server يعمل وأن لديك صلاحية مدير على هذا الجهاز عند أول تشغيل." % str(ex)[:400], True); key = None; continue
-        sig2 = lf.verify_dbcode(dlg.code.toPlainText(), lic._pub(), lic.machine_id())
-        vault.remember(sig2)
-        return db, key
-    return sqlsrv.open_db(CONN_FILE, key), key
+            msg(None, "SQL Server", "تعذّر فتح القاعدة:\n%s" % str(ex)[:400], True)
 
 
 def main():
@@ -309,7 +411,12 @@ def main():
     ld = LoginDialog(db, first)
     if ld.exec() != QDialog.Accepted:
         return 1
-    win = MainWindow(Repo(db, key), lc, ld.user)
+    repo = Repo(db, key)
+    if not repo.backup_pw():                         # أول تسجيل دخول: كلمة سر النسخ الاحتياطي
+        bd = BackupPwDialog()
+        bd.exec()
+        repo.set_backup_pw(bd.a.text())
+    win = MainWindow(repo, lc, ld.user)
     win.show()
     return app.exec()
 

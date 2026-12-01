@@ -2,14 +2,16 @@
 
 كود التفعيل = Base32( payload + توقيع Ed25519 ) حيث payload:
   رقم الجهاز 6 بايت | تاريخ الانتهاء 3 بايت (أيام منذ 2020-01-01، 0 = بلا انتهاء) | الميزات 2 بايت
-  | حد الموظفين 2 بايت (0 = بلا حد) | حد الأجهزة 1 بايت (0 = بلا حد) | طول الاسم 1 بايت | اسم العميل UTF-8
-كود قاعدة البيانات = Base32( توقيع Ed25519 على MAGIC_DB + رقم الجهاز ) ومنه يُشتق مفتاح AES-256.
+  | حد الموظفين 2 بايت (0 = بلا حد) | حد الأجهزة 1 بايت (0 = بلا حد) | رقم تسلسلي عشوائي 8 بايت (يُستعمل مرة واحدة)
+  | طول الاسم 1 بايت | اسم العميل UTF-8
+كود التفعيل هو الكود الوحيد: كلمة سر قاعدة البيانات يضعها المستخدم داخل البرنامج.
+(make_dbcode/verify_dbcode تبقيان فقط لنسخة الويب 3.1 القديمة.)
 """
 import base64
 from datetime import date, timedelta
 
 EPOCH = date(2020, 1, 1)
-MAGIC = b"ZKLIC4"
+MAGIC = b"ZKLIC5"
 MAGIC_DB = b"ZKDB3"
 SIG = 64
 
@@ -89,7 +91,7 @@ def _name(customer):
 
 
 # ------------------------------------------------------------------ توقيع (المالك)
-def make_activation(priv, mid, expiry, features, max_emp=0, max_dev=0, customer=""):
+def make_activation(priv, mid, expiry, features, max_emp=0, max_dev=0, customer="", serial=None):
     """expiry: كائن date أو None (بلا انتهاء)."""
     if expiry is not None:
         n = (expiry - EPOCH).days
@@ -100,8 +102,12 @@ def make_activation(priv, mid, expiry, features, max_emp=0, max_dev=0, customer=
     if not (0 <= int(max_emp) < 65536 and 0 <= int(max_dev) < 256):
         raise LicError("حد الموظفين 0-65535 وحد الأجهزة 0-255")
     nm = _name(customer)
+    import os
+    serial = serial if serial is not None else os.urandom(8)
+    if len(serial) != 8:
+        raise LicError("الرقم التسلسلي 8 بايت")
     payload = (mid_bytes(mid) + n.to_bytes(3, "big") + feat_mask(features).to_bytes(2, "big")
-               + int(max_emp).to_bytes(2, "big") + int(max_dev).to_bytes(1, "big") + bytes([len(nm)]) + nm)
+               + int(max_emp).to_bytes(2, "big") + int(max_dev).to_bytes(1, "big") + serial + bytes([len(nm)]) + nm)
     return group(payload + priv.sign(MAGIC + payload))
 
 
@@ -115,7 +121,7 @@ def parse_activation(text, pub, mid=None):
     from cryptography.exceptions import InvalidSignature
     check_keyid(text, pub)
     raw = b32d(extract_code(text, TAG_ACT))
-    if len(raw) < 6 + 3 + 2 + 2 + 1 + 1 + SIG:
+    if len(raw) < 6 + 3 + 2 + 2 + 1 + 8 + 1 + SIG:
         raise LicError("طول الكود غير صحيح - انسخه كاملاً")
     payload, sig = raw[:-SIG], raw[-SIG:]
     try:
@@ -123,13 +129,13 @@ def parse_activation(text, pub, mid=None):
     except (InvalidSignature, ValueError):
         raise LicError("كود التفعيل غير صالح: التوقيع لا يطابق مفتاح هذا البرنامج (%s). تأكد أن الكود كامل، "
                        "وإلا فالبرنامج مبني بمفتاح مختلف عن المدير." % pub_key_id(pub))
-    ln = payload[14]
-    if len(payload) != 15 + ln:
+    ln = payload[22]
+    if len(payload) != 23 + ln:
         raise LicError("كود التفعيل تالف")
     days = int.from_bytes(payload[6:9], "big")
     info = {"mid": fmt_mid(payload[:6]), "exp": (EPOCH + timedelta(days=days)) if days else None,
             "features": feat_set(int.from_bytes(payload[9:11], "big")), "max_emp": int.from_bytes(payload[11:13], "big"),
-            "max_dev": payload[13], "customer": payload[15:15 + ln].decode("utf-8", "replace")}
+            "max_dev": payload[13], "serial": payload[14:22].hex().upper(), "customer": payload[23:23 + ln].decode("utf-8", "replace")}
     if mid is not None and payload[:6] != mid_bytes(mid):
         raise LicError("هذا الكود مخصص لجهاز آخر")
     return info
@@ -197,7 +203,7 @@ def build_request(customer, phone, email, mid):
     """نص طلب التفعيل الذي يرسله العميل إلى بريد المالك."""
     return "\r\n".join([REQ_HEAD, "-" * 40, "Customer: " + (customer or "").strip(), "Phone: " + (phone or "").strip(),
                         "Email: " + (email or "").strip(), "Machine: " + mid, "-" * 40,
-                        "الرجاء إصدار كود قاعدة البيانات وكود التفعيل لهذا الجهاز."])
+                        "الرجاء إصدار كود التفعيل لهذا الجهاز."])
 
 
 def parse_request(text):
@@ -212,14 +218,14 @@ def parse_request(text):
     return {"mid": "-".join(m.groups()).upper(), "customer": grab("Customer")[:60], "phone": grab("Phone")[:30], "email": grab("Email")[:80]}
 
 
-def codes_email_body(customer, mid, exp, db_code, act_code, keyid=""):
+def codes_email_body(customer, mid, exp, act_code, keyid=""):
     return "\r\n".join(["مرحباً %s," % (customer or ""), "",
-                        "هذه أكواد برنامج ZK Attendance Pro لجهازك (%s):" % mid, "",
-                        "[%s]" % TAG_DB, db_code, "", "[%s]" % TAG_ACT, act_code, "",
+                        "هذا كود تفعيل برنامج ZK Attendance Pro لجهازك (%s):" % mid, "",
+                        "[%s]" % TAG_ACT, act_code, "",
                         "تاريخ الانتهاء: %s" % (exp or "بلا انتهاء"),
                         ("Key ID: %s" % keyid) if keyid else "", "",
-                        "الخطوات: شغّل البرنامج ← الصق كود قاعدة البيانات ← افتح ← ثم الصق كود التفعيل.",
-                        "يمكنك لصق هذه الرسالة كاملة في خانة الكود، وسيلتقط البرنامج الكود تلقائياً.", "",
+                        "الخطوات: انسخ هذه الرسالة ← افتح البرنامج ← اضغط «لصق من الحافظة» ← تفعيل.",
+                        "الكود يعمل مرة واحدة فقط على هذا الجهاز؛ عند حذف البرنامج وتنزيله من جديد اطلب كوداً جديداً.", "",
                         "Osama Zidan - IT & Communication Technology"])
 
 

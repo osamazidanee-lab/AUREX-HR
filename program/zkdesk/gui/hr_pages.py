@@ -8,7 +8,7 @@ from .pages import Page, ar, ask, btn, card, export_table, fill, make_table, mon
 
 KIND_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
 STATUS_AR = {"pending": "بانتظار الاعتماد", "approved": "معتمدة", "rejected": "مرفوضة"}
-STATUS_COL = {"pending": "#FFD27C", "approved": "#7CF5B1", "rejected": "#FF8FA3"}
+STATUS_COL = {"pending": "#ca8a04", "approved": "#16a34a", "rejected": "#dc2626"}
 
 
 def emp_combo(repo, allow_all=False, active_only=True):
@@ -229,7 +229,7 @@ class AdjustPage(Page):
     def refresh(self):
         names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.adjustments(self.m.currentText())
         fill(self.t, [(names.get(a["emp_id"], "؟"), a["month"], KIND_ADJ[a["kind"]], a["hours"] or "", ("%.2f" % (a["amount"] / a["hours"])) if a["hours"] else "", "%.2f" % a["amount"], a["note"]) for a in self.rows],
-             ["#7CF5B1" if a["kind"] != "deduction" else "#FF8FA3" for a in self.rows])
+             ["#16a34a" if a["kind"] != "deduction" else "#dc2626" for a in self.rows])
 
     def add(self):
         if self.need("adjust") and AdjustDialog(self.repo, self.m.currentText()).exec() == QDialog.Accepted:
@@ -312,7 +312,7 @@ class UsersPage(Page):
         self.rows = self.repo.users(); out = []
         for u in self.rows:
             g = perms.parse(u); out.append((u["username"], u["full_name"], perms.ROLES.get(u["role"], ("", 0))[0] or u["role"], "كل الصلاحيات" if "*" in g else "%d صلاحية" % len(g), "نشط" if u["active"] else "موقوف", u["last_login"]))
-        fill(self.t, out, [None if u["active"] else "#9aa8c7" for u in self.rows])
+        fill(self.t, out, [None if u["active"] else "#94a3b8" for u in self.rows])
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None

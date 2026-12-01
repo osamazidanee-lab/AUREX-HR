@@ -3,45 +3,51 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 
 QSS = """
-QMainWindow, QDialog { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0f1c3f, stop:0.5 #24305e, stop:1 #4b2a6b); }
-QWidget { color: #eef2ff; font-size: 13px; }
+QMainWindow, QDialog { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #ffffff, stop:1 #f1f5ff); }
+QWidget { color: #1e293b; font-size: 13px; }
 QStackedWidget, QStackedWidget > QWidget { background: transparent; }
 QLabel { background: transparent; }
-QGroupBox { background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.28); border-radius: 14px; margin-top: 16px; padding: 14px 10px 10px 10px; font-weight: 600; }
-QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top right; right: 16px; padding: 0 8px; color: #a5d8ff; }
-QListWidget, QTableWidget, QPlainTextEdit, QTextEdit { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); border-radius: 12px; gridline-color: rgba(255,255,255,0.12); selection-background-color: rgba(120,170,255,0.45); alternate-background-color: rgba(255,255,255,0.04); }
-QHeaderView::section { background: rgba(255,255,255,0.14); color: #dbe6ff; border: none; padding: 6px; font-weight: 600; }
-QLineEdit, QSpinBox, QComboBox, QDateEdit { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.30); border-radius: 10px; padding: 6px 10px; selection-background-color: #5b8cff; }
-QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus { border: 1px solid #8fb4ff; background: rgba(255,255,255,0.18); }
-QComboBox QAbstractItemView { background: #1d2a55; color: #eef2ff; selection-background-color: #4b6fe0; border-radius: 8px; }
-QPushButton { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.28), stop:1 rgba(255,255,255,0.10)); border: 1px solid rgba(255,255,255,0.38); border-radius: 11px; padding: 7px 16px; font-weight: 600; }
-QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(150,190,255,0.50), stop:1 rgba(120,150,255,0.25)); border-color: #bcd2ff; }
-QPushButton:pressed { background: rgba(90,130,255,0.55); }
-QPushButton:disabled { color: rgba(255,255,255,0.4); }
-QCheckBox { spacing: 8px; background: transparent; }
-QListWidget#side { background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.30); border-radius: 18px; padding: 8px; outline: none; }
+QGroupBox { background: rgba(255,255,255,0.75); border: 1px solid rgba(100,116,180,0.28); border-radius: 14px; margin-top: 16px; padding: 14px 10px 10px 10px; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top right; right: 16px; padding: 0 8px; color: #4f46e5; }
+QListWidget, QTableWidget, QPlainTextEdit, QTextEdit, QTextBrowser { background: rgba(255,255,255,0.88); border: 1px solid rgba(100,116,180,0.30); border-radius: 12px; gridline-color: rgba(100,116,180,0.18); selection-background-color: rgba(99,102,241,0.28); selection-color: #1e1b4b; alternate-background-color: rgba(99,102,241,0.05); }
+QHeaderView::section { background: rgba(99,102,241,0.12); color: #312e81; border: none; padding: 6px; font-weight: 700; }
+QTableCornerButton::section { background: rgba(99,102,241,0.12); border: none; }
+QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: rgba(255,255,255,0.95); border: 1px solid rgba(100,116,180,0.40); border-radius: 10px; padding: 6px 10px; selection-background-color: #6366f1; selection-color: white; }
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus, QTimeEdit:focus, QDoubleSpinBox:focus { border: 1px solid #6366f1; background: #ffffff; }
+QComboBox QAbstractItemView { background: #ffffff; color: #1e293b; selection-background-color: #e0e7ff; selection-color: #1e1b4b; border: 1px solid #c7d2fe; border-radius: 8px; }
+QPushButton { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.98), stop:1 rgba(224,231,255,0.85)); border: 1px solid rgba(99,102,241,0.45); border-radius: 11px; padding: 7px 16px; font-weight: 600; color: #312e81; }
+QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #eef2ff, stop:1 #c7d2fe); border-color: #6366f1; }
+QPushButton:pressed { background: #a5b4fc; }
+QPushButton:disabled { color: rgba(30,41,59,0.38); border-color: rgba(100,116,180,0.2); background: rgba(241,245,249,0.8); }
+QPushButton:default { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6366f1, stop:1 #8b5cf6); color: white; border: 1px solid #4f46e5; }
+QCheckBox, QRadioButton { spacing: 8px; background: transparent; }
+QListWidget#side { background: rgba(255,255,255,0.8); border: 1px solid rgba(100,116,180,0.3); border-radius: 18px; padding: 8px; outline: none; }
 QListWidget#side::item { padding: 11px 10px; margin: 3px 2px; border-radius: 12px; }
-QListWidget#side::item:hover { background: rgba(255,255,255,0.14); }
-QListWidget#side::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(120,170,255,0.55), stop:1 rgba(170,120,255,0.45)); border: 1px solid rgba(255,255,255,0.45); color: white; }
-QScrollBar:vertical { background: transparent; width: 10px; } QScrollBar::handle:vertical { background: rgba(255,255,255,0.30); border-radius: 5px; min-height: 24px; }
-QScrollBar:horizontal { background: transparent; height: 10px; } QScrollBar::handle:horizontal { background: rgba(255,255,255,0.30); border-radius: 5px; }
+QListWidget#side::item:hover { background: rgba(99,102,241,0.10); }
+QListWidget#side::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(99,102,241,0.30), stop:1 rgba(139,92,246,0.25)); border: 1px solid rgba(99,102,241,0.5); color: #1e1b4b; }
+QScrollBar:vertical { background: transparent; width: 10px; } QScrollBar::handle:vertical { background: rgba(99,102,241,0.35); border-radius: 5px; min-height: 24px; }
+QScrollBar:horizontal { background: transparent; height: 10px; } QScrollBar::handle:horizontal { background: rgba(99,102,241,0.35); border-radius: 5px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
-QMessageBox, QMessageBox QLabel { background: #1d2a55; }
-QFrame#card { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(255,255,255,0.20), stop:1 rgba(255,255,255,0.07)); border: 1px solid rgba(255,255,255,0.34); border-radius: 18px; }
-QFrame#card QLabel#big { font-size: 34px; font-weight: 700; color: #ffffff; }
-QFrame#card QLabel#cap { font-size: 13px; color: #cfe0ff; }
-QLabel#title { font-size: 22px; font-weight: 700; color: #ffffff; }
-QLabel#hint { color: #b9c8ee; }
-QTabWidget::pane { border: 1px solid rgba(255,255,255,0.28); border-radius: 12px; background: rgba(255,255,255,0.06); top: -1px; }
-QTabBar::tab { background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.22); padding: 7px 16px; margin: 2px; border-radius: 10px; }
-QTabBar::tab:selected { background: rgba(120,170,255,0.45); }
-QTimeEdit { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.30); border-radius: 10px; padding: 6px 10px; }
-QDoubleSpinBox { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.30); border-radius: 10px; padding: 6px 10px; }
-QScrollArea { background: transparent; border: 1px solid rgba(255,255,255,0.25); border-radius: 12px; }
+QMessageBox, QMessageBox QLabel { background: #ffffff; color: #1e293b; }
+QFrame#card { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(255,255,255,0.92), stop:1 rgba(238,242,255,0.78)); border: 1px solid rgba(99,102,241,0.30); border-radius: 18px; }
+QFrame#card QLabel#big { font-size: 34px; font-weight: 700; color: #4f46e5; }
+QFrame#card QLabel#cap { font-size: 13px; color: #475569; }
+QLabel#title { font-size: 22px; font-weight: 700; color: #1e1b4b; }
+QLabel#hint { color: #64748b; }
+QLabel#clock { font-size: 20px; font-weight: 700; color: #4338ca; }
+QLabel#date { font-size: 11px; color: #64748b; }
+QTabWidget::pane { border: 1px solid rgba(100,116,180,0.3); border-radius: 12px; background: rgba(255,255,255,0.7); top: -1px; }
+QTabBar::tab { background: rgba(255,255,255,0.8); border: 1px solid rgba(100,116,180,0.28); padding: 7px 16px; margin: 2px; border-radius: 10px; }
+QTabBar::tab:selected { background: #e0e7ff; color: #312e81; font-weight: 700; }
+QScrollArea { background: transparent; border: 1px solid rgba(100,116,180,0.25); border-radius: 12px; }
 QScrollArea > QWidget > QWidget { background: transparent; }
-QPushButton#dock { padding: 0; border-radius: 13px; min-width: 40px; max-width: 40px; min-height: 40px; max-height: 40px; }
+QPushButton#dock { padding: 0; border-radius: 13px; min-width: 40px; max-width: 40px; min-height: 40px; max-height: 40px; background: transparent; border: 1px solid transparent; }
+QPushButton#dock:hover { background: rgba(99,102,241,0.12); border-color: rgba(99,102,241,0.4); }
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
-QToolTip { background: #1d2a55; color: white; border: 1px solid #8fb4ff; padding: 5px; }
+QPushButton#bk { padding: 6px 12px; }
+QToolTip { background: #ffffff; color: #1e1b4b; border: 1px solid #6366f1; padding: 5px; }
+QProgressBar { border: 1px solid rgba(99,102,241,0.4); border-radius: 8px; text-align: center; background: white; }
+QProgressBar::chunk { background: #6366f1; border-radius: 7px; }
 """
 
 
@@ -188,6 +194,19 @@ ICONS.update({"emp": _emp, "dept": _building, "shift": _clock, "finger": _finger
 
 def icon(name, color="#ffffff"):
     return QIcon(_pix(ICONS[name], 64, color))
+
+
+def badge(name, c1, c2, size=44):
+    """أيقونة زجاجية ملوّنة: مربع بتدرّج لوني + لمعة + رمز أبيض."""
+    pm = QPixmap(size, size); pm.fill(Qt.transparent)
+    p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+    r = QRectF(1.5, 1.5, size - 3, size - 3); path = QPainterPath(); path.addRoundedRect(r, size * .3, size * .3)
+    g = QLinearGradient(r.topLeft(), r.bottomRight()); g.setColorAt(0, QColor(c1)); g.setColorAt(1, QColor(c2)); p.fillPath(path, g)
+    sh = QLinearGradient(r.topLeft(), r.bottomLeft()); sh.setColorAt(0, QColor(255, 255, 255, 110)); sh.setColorAt(.55, QColor(255, 255, 255, 0)); p.fillPath(path, sh)
+    p.setPen(QPen(QColor(255, 255, 255, 150), 1.2)); p.drawPath(path)
+    glyph = _pix(ICONS[name], 64, "#ffffff").scaled(int(size * .56), int(size * .56), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    p.drawPixmap(int((size - glyph.width()) / 2), int((size - glyph.height()) / 2), glyph); p.end()
+    return QIcon(pm)
 
 
 def apply(app):

@@ -19,7 +19,8 @@ class FakeLic:
     def has(self, f): return True
 
 
-def test_main_window_and_pages(tmp_path):
+def test_main_window_and_pages(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZK_DESK_DIR", str(tmp_path))
     from datetime import date, datetime
     from types import SimpleNamespace as NS
     from zkdesk.gui import pages, hr_pages, theme
@@ -34,7 +35,7 @@ def test_main_window_and_pages(tmp_path):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 13 and w.can("payroll")
+    assert len(w.pages) == 15 and w.can("payroll")
     emp_page = w.page("employees"); w.open("employees")
     assert emp_page.t.rowCount() == 1 and emp_page.t.item(0, 1).text() == "أحمد"
     d = gui.EmployeeDialog(repo, repo.employees()[0]); assert d.name_ar.text() == "أحمد"
@@ -88,6 +89,20 @@ def test_main_window_and_pages(tmp_path):
     adds = [b for b in ep.findChildren(gui.QPushButton) if b.property("perm") == "employees.edit"]
     assert adds and all(not b.isEnabled() for b in adds)
     assert not [b for b in w2.page("devices").findChildren(gui.QPushButton) if b.property("perm") == "devices.ops" and b.isEnabled()]
+    assert not w2.can("backup") and w2.can("guide")
     assert ep.t.item(0, 7).text() == "—"                                              # الراتب مخفي بلا صلاحية
+    # النظام: ساعة، نسخ احتياطي، دليل
+    from zkdesk.gui import sys_pages
+    from zkdesk import backup
+    assert ":" in w.clock.t.text() and w.clock.d.text()
+    repo.set_backup_pw("bk-pass")
+    bp = w.page("backup"); w.open("backup"); bp.refresh(); bp.username = "admin"
+    p1 = sys_pages.do_backup(w, repo, None, "all", "admin"); assert p1 and os.path.getsize(p1) > 100
+    p2 = sys_pages.do_backup(w, repo, backup.SECTIONS["employees"], "employees", "admin")
+    n0 = len(repo.employees()); repo.db.x("DELETE FROM employees")
+    assert sys_pages.do_restore(w, repo, backup.SECTIONS["employees"], "employees", "admin", p2, "bk-pass") >= 1 and len(repo.employees()) == n0
+    assert sys_pages.do_restore(w, repo, None, "all", "admin", p1, "wrong") is None
+    assert repo.employees()[0]["hourly_rate"] == 10 and repo.employees()[0]["phone"] == "059"
+    w.open("guide"); assert w.page("guide").tb.toPlainText().strip()
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None

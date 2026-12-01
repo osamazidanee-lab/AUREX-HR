@@ -154,10 +154,6 @@ class Bot:
             mid = lf.fmt_mid(lf.mid_bytes(arg))
         except lf.LicError:
             return self.say(chat, "رقم الجهاز غير صحيح. افتح الرابط من داخل البرنامج.")
-        c = self._registered(mid)
-        if c:
-            self.say(chat, "تم العثور على ترخيصك. هذه أكوادك:")
-            return self._send_codes(chat, c)
         self.state[chat] = {"mid": mid, "t": time.time()}
         self.say(chat, "رقم جهازك: %s\nاكتب الآن اسم المنشأة / الشركة لإكمال الطلب." % mid)
 
@@ -172,8 +168,6 @@ class Bot:
             return self.say(chat, "الخدمة مشغولة. حاول لاحقاً.")
         self.pending[mid] = {"mid": mid, "chat": chat, "name": cname, "user": user, "ts": time.strftime("%Y-%m-%d %H:%M")}
         c = self.cfg()
-        if c.get("mode") == "auto":
-            return self.approve(mid)
         self.say(chat, "✅ استلمنا طلبك وسنرد عليك بالأكواد هنا بمجرد الموافقة.")
         if c.get("owner"):
             self.say(c["owner"], "🔔 طلب تفعيل جديد\nالمنشأة: %s\nتيليجرام: %s\nالجهاز: %s" % (cname, "@" + user if user else "-", mid),
@@ -229,5 +223,5 @@ class Bot:
         return p
 
     def _send_codes(self, chat, c):
-        self.say(chat, lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["dbcode"], c["activation"]))
-        self.say(chat, "انسخ الرسالة السابقة كاملة والصقها في صفحة التفعيل داخل البرنامج (يلتقط الأكواد تلقائياً).")
+        self.say(chat, lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["activation"], lf.key_id(self.V.public_text())))
+        self.say(chat, "انسخ الرسالة السابقة كاملة، وفي البرنامج اضغط «لصق من الحافظة» ثم «تفعيل».")

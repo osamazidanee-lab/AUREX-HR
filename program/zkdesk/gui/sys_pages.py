@@ -1,0 +1,196 @@
+"""صفحات النظام: النسخ الاحتياطي والإعدادات، دليل الاستخدام، الساعة، وحوارات النسخ/الاسترجاع."""
+import os
+from datetime import datetime
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+                               QMenu, QPushButton, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
+from .. import backup, dbpass
+from . import guide
+from . import pages
+from .pages import Page, say
+
+AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+AR_MON = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+
+
+class Clock(QWidget):
+    """ساعة حيّة + تاريخ بالعربية في الشريط العلوي."""
+    def __init__(self):
+        super().__init__()
+        v = QVBoxLayout(self); v.setContentsMargins(8, 0, 8, 0); v.setSpacing(0)
+        self.t = QLabel(); self.t.setObjectName("clock"); self.t.setAlignment(Qt.AlignCenter)
+        self.d = QLabel(); self.d.setObjectName("date"); self.d.setAlignment(Qt.AlignCenter)
+        v.addWidget(self.t); v.addWidget(self.d)
+        self.tick(); self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(1000)
+
+    def tick(self):
+        n = datetime.now()
+        self.t.setText(n.strftime("%H:%M:%S"))
+        self.d.setText("%s %d %s %d" % (AR_DAYS[n.weekday()], n.day, AR_MON[n.month - 1], n.year))
+
+
+def ask_password(parent, title, label):
+    pw, ok = QInputDialog.getText(parent, title, label, QLineEdit.Password)
+    return pw if ok else None
+
+
+def do_backup(parent, repo, tables=None, label="all", user=""):
+    pw = repo.backup_pw()
+    if not pw:
+        pw = ask_password(parent, "نسخة احتياطية", "كلمة سر النسخة الاحتياطية:")
+        if not pw:
+            return None
+    name = backup.default_name(label)
+    path = os.path.join(backup.backup_dir(), name)
+    if not pages.SYNC:
+        path, _ = QFileDialog.getSaveFileName(parent, "حفظ النسخة الاحتياطية", path, "نسخة احتياطية (*.zkbak)")
+        if not path:
+            return None
+    with open(path, "wb") as f:
+        f.write(backup.make(repo, pw, tables))
+    try:
+        repo.audit(user, "نسخة احتياطية: %s" % label)
+    except Exception:
+        pass
+    say(parent, "تم حفظ النسخة الاحتياطية المشفّرة:\n%s" % path, False, "نسخ احتياطي")
+    return path
+
+
+def do_restore(parent, repo, tables=None, label="الكل", user="", path=None, pw=None):
+    """يرجع عدد الصفوف المستعادة أو None. الاسترجاع يستبدل بيانات الجداول المختارة."""
+    if path is None:
+        path, _ = QFileDialog.getOpenFileName(parent, "اختر ملف النسخة الاحتياطية", backup.backup_dir(), "نسخة احتياطية (*.zkbak)")
+        if not path:
+            return None
+    pw = pw if pw is not None else ask_password(parent, "استرجاع", "كلمة سر هذه النسخة الاحتياطية:")
+    if not pw:
+        return None
+    try:
+        n = backup.restore(repo, open(path, "rb").read(), pw, tables)
+    except backup.BackupError as e:
+        say(parent, str(e), True, "استرجاع"); return None
+    try:
+        repo.audit(user, "استرجاع نسخة احتياطية (%s): %d سجل" % (label, n))
+    except Exception:
+        pass
+    say(parent, "تم استرجاع %d سجل (%s)." % (n, label), False, "استرجاع")
+    return n
+
+
+class BackupMenu(QPushButton):
+    """زر «💾 نسخة» في الشريط العلوي: نسخ/استرجاع للقسم الحالي أو لكل البرنامج."""
+    def __init__(self, win):
+        super().__init__("  نسخة"); self.win = win; self.setObjectName("bk")
+        self.setToolTip("نسخ احتياطي واسترجاع (مشفّر بكلمة سر)")
+        self.clicked.connect(self.popup)
+
+    def popup(self):
+        w = self.win
+        if not w.can("backup"):
+            return say(w, "ليس لديك صلاحية النسخ الاحتياطي.", True, "صلاحيات")
+        m = QMenu(self); key = w.cur
+        sec = backup.SECTIONS.get(key)
+        if sec:
+            title = w.section_title(key)
+            m.addAction("💾 نسخ احتياطي لقسم «%s»" % title, lambda: do_backup(w, w.repo, sec, key, w.user["username"]))
+            m.addAction("♻️ استرجاع قسم «%s»" % title, lambda: self.restore(sec, title))
+            m.addSeparator()
+        m.addAction("💾 نسخة احتياطية كاملة لكل البرنامج", lambda: do_backup(w, w.repo, None, "all", w.user["username"]))
+        m.addAction("♻️ استرجاع نسخة كاملة", lambda: self.restore(None, "الكل"))
+        m.exec(self.mapToGlobal(self.rect().bottomLeft()))
+
+    def restore(self, tables, label):
+        w = self.win
+        n = do_restore(w, w.repo, tables, label, w.user["username"])
+        if n is not None:
+            w.after_restore(tables)
+
+
+class BackupPage(Page):
+    def __init__(self, repo, lc, win=None):
+        super().__init__(repo, lc, "النسخ الاحتياطي والإعدادات", "نسخ مشفّر بكلمة سر، استرجاع، نسخ تلقائي وقفل عند عدم النشاط")
+        self.win = win
+        r = QHBoxLayout()
+        for text, fn in (("💾 نسخة احتياطية كاملة الآن", self.full), ("♻️ استرجاع من ملف", self.restore), ("🔑 تغيير كلمة سر النسخ", self.change_bk), ("🗝 تغيير كلمة سر قاعدة البيانات", self.change_db)):
+            b = QPushButton(text); b.setProperty("perm", "backup"); b.clicked.connect(fn); r.addWidget(b)
+        r.addStretch(); self.v.addLayout(r)
+        f = QFrame(); f.setObjectName("card"); g = QFormLayout(f)
+        self.auto = QCheckBox("نسخة تلقائية كاملة عند إغلاق البرنامج (تُحفظ آخر 10)"); self.idle = QSpinBox(); self.idle.setRange(0, 240); self.idle.setSpecialValueText("معطّل"); self.idle.setSuffix(" دقيقة")
+        g.addRow(self.auto); g.addRow("القفل التلقائي عند عدم النشاط", self.idle)
+        sv = QPushButton("حفظ الإعدادات"); sv.setProperty("perm", "backup"); sv.clicked.connect(self.save); g.addRow(sv); self.v.addWidget(f)
+        self.v.addWidget(QLabel("النسخ المحفوظة في مجلد النسخ (انقر مرتين للاسترجاع):"))
+        self.lst = QListWidget(); self.lst.itemDoubleClicked.connect(self.pick); self.v.addWidget(self.lst, 1)
+        self.where = QLabel(); self.where.setObjectName("hint"); self.v.addWidget(self.where)
+
+    def refresh(self):
+        self.auto.setChecked(self.repo.setting("auto_backup", "1") == "1"); self.idle.setValue(int(self.repo.num_setting("idle_min", 15)))
+        self.lst.clear(); self.paths = []
+        for name, ts, kb, fp in backup.list_backups():
+            self.lst.addItem("%s     %s     %d KB" % (name, ts, kb)); self.paths.append(fp)
+        self.where.setText("المجلد: " + backup.backup_dir())
+
+    def save(self):
+        if not self.need("backup"):
+            return
+        self.repo.set_setting("auto_backup", "1" if self.auto.isChecked() else "0"); self.repo.set_setting("idle_min", self.idle.value())
+        self.log("تعديل إعدادات النسخ والقفل"); say(self, "تم الحفظ.", False, "إعدادات")
+        if self.win:
+            self.win.reset_idle()
+
+    def full(self):
+        if self.need("backup"):
+            do_backup(self, self.repo, None, "all", self.username); self.refresh()
+
+    def restore(self, path=None):
+        if not self.need("backup"):
+            return
+        n = do_restore(self, self.repo, None, "الكل", self.username, path if isinstance(path, str) else None)
+        if n is not None and self.win:
+            self.win.after_restore(None)
+
+    def pick(self, item):
+        self.restore(self.paths[self.lst.row(item)])
+
+    def change_bk(self):
+        if not self.need("backup"):
+            return
+        cur = ask_password(self, "كلمة سر النسخ", "كلمة السر الحالية:")
+        if cur is None:
+            return
+        if cur != self.repo.backup_pw():
+            return say(self, "كلمة السر الحالية غير صحيحة.", True, "نسخ")
+        new = ask_password(self, "كلمة سر النسخ", "كلمة السر الجديدة (4 أحرف على الأقل). النسخ القديمة تبقى بكلمتها القديمة:")
+        if not new or len(new) < 4:
+            return
+        self.repo.set_backup_pw(new); self.log("تغيير كلمة سر النسخ الاحتياطي"); say(self, "تم التغيير.", False, "نسخ")
+
+    def change_db(self):
+        if not self.need("backup"):
+            return
+        from .app import CONN_FILE, DBKEY_FILE
+        old = ask_password(self, "قاعدة البيانات", "كلمة سر قاعدة البيانات الحالية:")
+        if not old:
+            return
+        new = ask_password(self, "قاعدة البيانات", "كلمة السر الجديدة (%d أحرف على الأقل):" % dbpass.MIN_LEN)
+        if not new:
+            return
+        try:
+            dbpass.change(DBKEY_FILE, old, new)
+        except Exception as e:
+            return say(self, "تعذّر التغيير: %s" % (str(e) if isinstance(e, ValueError) else "كلمة السر الحالية غير صحيحة"), True, "قاعدة البيانات")
+        self.log("تغيير كلمة سر قاعدة البيانات"); say(self, "تم تغيير كلمة سر قاعدة البيانات. ستُطلب الجديدة عند الفتح القادم.", False, "قاعدة البيانات")
+
+
+class GuidePage(Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "دليل الاستخدام", "شرح كل أقسام البرنامج خطوة بخطوة")
+        h = QHBoxLayout(); self.lst = QListWidget(); self.lst.setObjectName("side"); self.lst.setMaximumWidth(230)
+        self.tb = QTextBrowser(); self.tb.setOpenExternalLinks(True)
+        for t, _ in guide.TOPICS:
+            self.lst.addItem(t)
+        self.lst.currentRowChanged.connect(self.show_topic); h.addWidget(self.lst); h.addWidget(self.tb, 1); self.v.addLayout(h, 1)
+        self.lst.setCurrentRow(0)
+
+    def show_topic(self, i):
+        if 0 <= i < len(guide.TOPICS):
+            self.tb.setHtml("<body dir='rtl' style='font-size:11pt;line-height:150%%'>%s</body>" % guide.TOPICS[i][1])

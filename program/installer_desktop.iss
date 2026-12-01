@@ -1,7 +1,7 @@
 ; ZK Attendance Pro - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "ZK Attendance Pro 4"
-#define AppVer "4.2.0"
+#define AppVer "5.0.0"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -127,6 +127,10 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  { إزالة يدوية = يُحذف ترخيص هذا الجهاز؛ الكود المستهلك يبقى مسجلاً فيطلب التثبيت القادم كوداً جديداً.
+    الترقية تتم بإزالة صامتة (/VERYSILENT) فلا يُحذف الترخيص عند التحديث. }
+  if (CurUninstallStep = usUninstall) and (not UninstallSilent()) then
+    DeleteFile(ExpandConstant('{userappdata}\ZKAttendancePro4\license.dat'));
   if CurUninstallStep = usPostUninstall then
   begin
     if (not UninstallSilent()) and

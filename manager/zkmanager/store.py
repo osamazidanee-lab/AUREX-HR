@@ -198,7 +198,6 @@ class Vault:
         if not customer.strip():
             raise lf.LicError("اسم العميل مطلوب")
         act = lf.make_activation(self.priv, mid, expiry, features, max_emp, max_dev, customer)
-        dbc = lf.make_dbcode(self.priv, mid)
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         entry = {"ts": now, "exp": expiry.isoformat() if expiry else None, "features": features, "max_emp": int(max_emp),
                  "max_dev": int(max_dev), "activation": act}
@@ -210,7 +209,7 @@ class Vault:
         else:
             self._log("تجديد/تعديل ترخيص: %s (%s)" % (customer, mid))
         c.update(customer=customer.strip()[:60], mid=mid, phone=phone.strip()[:30], email=(email or c.get("email", "")).strip()[:80], notes=notes.strip()[:500], exp=entry["exp"],
-                 features=features, max_emp=int(max_emp), max_dev=int(max_dev), activation=act, dbcode=dbc)
+                 features=features, max_emp=int(max_emp), max_dev=int(max_dev), activation=act, serial=lf.parse_activation(act, self.priv.public_key())["serial"])
         c["history"].append(entry)
         self._save_reg()
         return c

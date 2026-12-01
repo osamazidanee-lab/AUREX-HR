@@ -164,6 +164,18 @@ class Repo:
         else:
             self.db.insert("meta", {"k": "cfg_" + k, "v": str(v)})
 
+    def backup_pw(self):
+        """كلمة سر النسخ الاحتياطي (تُحفظ مشفّرة بمفتاح القاعدة ولا تدخل داخل النسخ نفسها)."""
+        r = self.db.one("SELECT v FROM meta WHERE k=?", ("bkpw",))
+        return self.f.dec("bkpw", r["v"]) if r and r["v"] else ""
+
+    def set_backup_pw(self, pw):
+        v = self.f.enc("bkpw", pw)
+        if self.db.one("SELECT v FROM meta WHERE k=?", ("bkpw",)):
+            self.db.x("UPDATE meta SET v=? WHERE k=?", (v, "bkpw"))
+        else:
+            self.db.insert("meta", {"k": "bkpw", "v": v})
+
     def num_setting(self, k, default=0.0):
         try:
             return float(self.setting(k, default))

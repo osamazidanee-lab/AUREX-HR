@@ -1,11 +1,15 @@
-"""الترخيص في نسخة سطح المكتب: نفس صيغة الأكواد، لكن الحفظ في جدول meta بدل SQLite القديمة."""
-import time
+"""الترخيص في نسخة سطح المكتب: كود تفعيل واحد يُستعمل مرة واحدة.
+الترخيص يُحفظ في ملف license.dat داخل مجلد بيانات البرنامج ويحذفه المزيل؛ والرقم التسلسلي المستهلك يبقى مسجلاً خارجه (consumed)
+فلا يمكن إعادة استعمال الكود نفسه بعد حذف البرنامج وتنزيله من جديد."""
+import os, time
 from zkapp import license as lic, licformat as lf
+from . import consumed
 
 
 class Licensing:
-    def __init__(self, db):
+    def __init__(self, db, path=None):
         self.db = db
+        self.path = path or os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "license.dat")
         self.info = None
 
     def _get(self, k, d=""):
@@ -18,9 +22,15 @@ class Licensing:
         else:
             self.db.insert("meta", {"k": k, "v": str(v)})
 
+    def _read(self):
+        try:
+            return open(self.path, encoding="ascii").read().strip()
+        except OSError:
+            return ""
+
     def status(self):
         """(ok, رسالة)"""
-        key = self._get("license")
+        key = self._read()
         if not key:
             self.info = None
             return False, "البرنامج غير مفعّل"
@@ -38,14 +48,20 @@ class Licensing:
         return ok, msg
 
     def activate(self, text):
-        ok, msg, _ = lic.parse(text)
-        text = lf.extract_code(text, lf.TAG_ACT)
-        if ok:
-            self._put("license", lf.clean_code(text))
-            now = int(time.time())
-            self._put("last_seen", now)
-            lic._touch_seen(now)
-        return self.status() if ok else (False, msg)
+        ok, msg, info = lic.parse(text)
+        if not ok:
+            return False, msg
+        mid = lic.machine_id()
+        if consumed.is_used(mid, info["serial"]):
+            return False, "هذا الكود استُعمل من قبل على هذا الجهاز ولا يمكن استعماله مرة ثانية. اطلب كوداً جديداً من المالك."
+        code = lf.clean_code(lf.extract_code(text, lf.TAG_ACT))
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        open(self.path, "w", encoding="ascii").write(code)
+        consumed.mark(mid, info["serial"])
+        now = int(time.time())
+        self._put("last_seen", now)
+        lic._touch_seen(now)
+        return self.status()
 
     def has(self, feature):
         return bool(self.info and feature in self.info["features"])

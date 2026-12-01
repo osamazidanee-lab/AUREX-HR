@@ -180,7 +180,7 @@ class CodesDialog(QDialog):
         exp = c["exp"] or "بلا انتهاء"
         v.addWidget(QLabel("<b>%s</b> — الجهاز <span dir=ltr>%s</span> — الانتهاء: %s — الموظفون: %s — الأجهزة: %s" % (
             c["customer"], c["mid"], exp, c["max_emp"] if c["max_emp"] < 65535 else "غير محدود", c["max_dev"] if c["max_dev"] < 255 else "غير محدود")))
-        for title, key in (("1) كود التفعيل", "activation"), ("2) كود قاعدة البيانات", "dbcode")):
+        for title, key in (("كود التفعيل (يعمل مرة واحدة على هذا الجهاز)", "activation"),):
             h = QHBoxLayout(); h.addWidget(QLabel("<b>%s</b>" % title)); h.addStretch()
             b = QPushButton("نسخ"); b.clicked.connect(lambda _=False, k=key: copy(c[k])); h.addWidget(b); v.addLayout(h); v.addWidget(code_box(c[key]))
         row = QHBoxLayout()
@@ -193,7 +193,7 @@ class CodesDialog(QDialog):
 
     def body(self):
         c = self.c
-        return lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["dbcode"], c["activation"], lf.key_id(store_v.public_text()))
+        return lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["activation"], lf.key_id(store_v.public_text()))
 
     def subj(self):
         return "أكواد تفعيل ZK Attendance Pro - " + self.c["customer"]
@@ -333,7 +333,7 @@ class TelegramPage(QWidget):
         self.status = QLabel(); v.addWidget(self.status)
         g = QGroupBox("الإعداد"); f = QFormLayout(g)
         self.token = QLineEdit(); self.token.setEchoMode(QLineEdit.Password); self.token.setLayoutDirection(Qt.LeftToRight)
-        self.mode = QComboBox(); self.mode.addItem("أوافق يدوياً بضغطة في تيليجرام (موصى به)", "ask"); self.mode.addItem("تلقائي بالكامل (يصدر لأي طلب!)", "auto")
+        self.mode = QComboBox(); self.mode.addItem("أنت فقط توافق بضغطة في تيليجرام (التفعيل فقط)", "ask")
         self.months = QSpinBox(); self.months.setRange(0, 120); self.months.setSpecialValueText("دائم")
         self.preset = QComboBox(); [self.preset.addItem(n, k) for k, (n, _) in lf.PRESETS.items()]
         self.enabled = QCheckBox("تشغيل البوت")
@@ -354,7 +354,7 @@ class TelegramPage(QWidget):
     def refresh(self):
         c = store_v.tg()
         if not self.loaded:
-            self.mode.setCurrentIndex(1 if c.get("mode") == "auto" else 0); self.months.setValue(int(c.get("months", 12)))
+            self.mode.setCurrentIndex(0); self.months.setValue(int(c.get("months", 12)))
             i = self.preset.findData(c.get("preset", "full")); self.preset.setCurrentIndex(max(i, 0)); self.enabled.setChecked(bool(c.get("enabled")))
             self.token.setPlaceholderText("محفوظ - اتركه فارغاً للإبقاء" if c.get("token") else "123456:ABC..."); self.loaded = True
         on = BOT.on

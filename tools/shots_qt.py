@@ -94,7 +94,7 @@ else:
     def go(key, name):
         w.open(key); w.bg.cur = list(w.bg.tgt); w.bg.t = 3.0 + len(name) * 0.7; app.processEvents(); snap(w, name, (1320, 840))
     go("home", "01_home")
-    for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license"), 2):
+    for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license", "backup", "guide"), 2):
         if k == "reports": w.page("reports").m.setCurrentIndex(1)
         if k == "payroll": w.page("payroll").m.setCurrentIndex(1)
         go(k, "%02d_%s" % (i, k))
@@ -108,7 +108,8 @@ else:
     snap(hr_pages.AdjustDialog(repo, cur), "33_adjust_dialog", (460, 380))
     snap(hr_pages.LeaveDialog(repo, True), "34_leave_dialog", (440, 340))
     snap(pages.ShiftDialog(repo.shifts()[1]), "35_shift_dialog", (440, 520))
-    snap(gui.DbCodeDialog(True), "40_db_code_dialog"); snap(gui.LoginDialog(db, False), "41_login_dialog")
+    snap(gui.UnlockDialog(True), "40_unlock_first"); snap(gui.UnlockDialog(False), "40b_unlock"); snap(gui.ActivateDialog(type("L", (), {})()), "42_activate"); snap(gui.BackupPwDialog(), "43_backup_pw")
+    snap(gui.LoginDialog(db, False), "41_login_dialog")
     # متحرك: إطارات للخلفية
     w.open("home"); w.bg.cur = list(w.bg.tgt); import os as _o; _o.makedirs(os.path.join(out, "anim"), exist_ok=True)
     for k in range(30):
