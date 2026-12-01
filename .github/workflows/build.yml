@@ -46,12 +46,12 @@ jobs:
         with: { python-version: '3.11' }
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
-      - name: Put owner public key in place
+      - name: Put owner build config in place
         shell: pwsh
         run: |
-          if (-not (Test-Path public_key.txt)) { Write-Error 'public_key.txt is missing in the repo root. Create the owner key in ZK License Manager, then add its public key text as public_key.txt.'; exit 1 }
+          if (-not ((Test-Path build_config.json) -or (Test-Path public_key.txt))) { Write-Error 'build_config.json (or public_key.txt) is missing in the repo root. Install ZK License Manager, create the owner password, then add its build_config.json to the repo root.'; exit 1 }
           New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
-          Copy-Item public_key.txt "$env:APPDATA\ZKLicenseManager\public_key.txt"
+          foreach ($f in 'build_config.json','public_key.txt') { if (Test-Path $f) { Copy-Item $f "$env:APPDATA\ZKLicenseManager\$f" } }
       - name: Build ZK Attendance Pro
         working-directory: program
         shell: cmd

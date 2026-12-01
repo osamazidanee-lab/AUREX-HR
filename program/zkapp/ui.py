@@ -20,7 +20,7 @@ T["base.html"] = r"""<!doctype html><html lang="ar" dir="rtl" data-theme="{{ the
 T["unlock.html"] = r"""{% extends 'base.html' %}{% block body %}<div class="card glass center"><div class="brandplate"><img src="/static/logo.jpg" alt="Osama Zidan"></div>
 <h1>{{ 'فتح قاعدة البيانات' if exists else 'إنشاء قاعدة بيانات جديدة' }}</h1>
 <p class="mut">قاعدة البيانات SQL مخزّنة على هذا الجهاز <b>مشفّرة بالكامل (AES-256)</b> ولا تُفتح إلا بكود قاعدة البيانات الذي يصدره لك مالك البرنامج لهذا الجهاز تحديداً.</p>
-<p>رقم هذا الجهاز:</p><div class="mid">{{ mid }}</div><button type="button" class="g" data-copy="{{ mid }}">{{ ic('file') }} نسخ رقم الجهاز</button><p class="mut" style="margin-top:10px">نسيت الكود أو لا يعمل؟ أرسل <b>رقم الجهاز</b> أعلاه إلى المالك ليصدر لك كوداً جديداً لنفس الجهاز.</p>
+<p>رقم هذا الجهاز:</p><div class="mid">{{ mid }}</div><button type="button" class="g" data-copy="{{ mid }}">{{ ic('file') }} نسخ رقم الجهاز</button><p class="mut" style="margin-top:10px">نسيت الكود أو لا يعمل؟ أرسل <b>رقم الجهاز</b> أعلاه إلى المالك ليصدر لك كوداً جديداً لنفس الجهاز.</p><p class="mut" style="margin-top:10px"><a href="/request">أو أرسل طلب التفعيل بالبريد إلى المالك ←</a></p>
 <form method="post" style="margin-top:18px">{{ csrf() }}<div class="form"><label>كود قاعدة البيانات<textarea name="dbcode" rows="4" style="direction:ltr" placeholder="الصق الكود هنا" required></textarea></label>
 {% if dpapi %}<label class="chk"><input type="checkbox" name="remember" checked> تذكّر الكود على هذا الجهاز (محمي بحساب ويندوز)</label>{% endif %}</div>
 <button>{{ ic('lock') }} {{ 'فتح' if exists else 'إنشاء وفتح' }}</button></form>{% if reason %}<p class="bad">{{ reason }}</p>{% endif %}</div>{% endblock %}"""
@@ -36,7 +36,7 @@ T["setup.html"] = r"""{% extends 'base.html' %}{% block body %}<div class="card 
 
 T["activate.html"] = r"""{% extends 'base.html' %}{% block body %}<div class="card glass center"><div class="brandplate"><img src="/static/logo.jpg" alt="Osama Zidan"></div><h1>تفعيل البرنامج</h1>
 <p class="mut">لا يعمل البرنامج إلا بكود تفعيل يصدره مالكه لهذا الجهاز فقط. أرسل له رقم الجهاز:</p><div class="mid">{{ mid }}</div>
-<button type="button" class="g" data-copy="{{ mid }}">{{ ic('file') }} نسخ رقم الجهاز</button><p class="mut" style="margin-top:10px">نسيت الكود أو لا يعمل؟ أرسل <b>رقم الجهاز</b> أعلاه إلى المالك ليصدر لك كوداً جديداً لنفس الجهاز.</p>
+<button type="button" class="g" data-copy="{{ mid }}">{{ ic('file') }} نسخ رقم الجهاز</button><p class="mut" style="margin-top:10px">نسيت الكود أو لا يعمل؟ أرسل <b>رقم الجهاز</b> أعلاه إلى المالك ليصدر لك كوداً جديداً لنفس الجهاز.</p><p class="mut" style="margin-top:10px"><a href="/request">أو أرسل طلب التفعيل بالبريد إلى المالك ←</a></p>
 <form method="post" style="margin-top:16px">{{ csrf() }}<textarea name="key" rows="4" style="width:100%;direction:ltr" placeholder="الصق كود التفعيل هنا" required></textarea><br><br><button>{{ ic('check') }} تفعيل</button></form>
 {% if reason %}<p class="bad">{{ reason }}</p>{% endif %}</div>{% endblock %}"""
 
@@ -244,6 +244,16 @@ T["settings.html"] = r"""{% extends 'base.html' %}{% block body %}<div class="ph
 <label class="chk"><input type="checkbox" name="late_deduct" {{ 'checked' if s.late_deduct=='1' }}> خصم دقائق التأخير من الراتب الثابت</label></div><button>{{ ic('check') }} حفظ</button></form>
 <br><form method="post" action="/password" class="card">{{ csrf() }}<h2>{{ ic('key') }} تغيير كلمة سري</h2><div class="form"><label>الحالية<input type="password" name="old" required></label><label>الجديدة<input type="password" name="new" required></label></div><button>تغيير</button></form>
 {% if can('settings') %}<br><form method="post" action="/shutdown" class="card" data-confirm="إيقاف البرنامج؟ لن تُلتقط البصمات المباشرة حتى تشغّله مجدداً (ما يُخزَّن على الجهاز يُجمع لاحقاً).">{{ csrf() }}<h2>{{ ic('power') }} إيقاف البرنامج</h2><button class="r">{{ ic('power') }} إيقاف</button></form>{% endif %}{% endblock %}"""
+
+T["request.html"] = r"""{% extends 'base.html' %}{% block body %}<div class="card glass center"><div class="brandplate"><img src="/static/logo.jpg" alt="Osama Zidan"></div><h1>طلب التفعيل</h1>
+{% if tg %}<a class="btn" href="{{ tg }}" target="_blank" rel="noopener">✈ طلب الأكواد عبر تيليجرام (رد تلقائي)</a><p class="mut">يفتح تيليجرام ويُرسل رقم جهازك؛ اكتب اسم منشأتك وستصلك الأكواد في المحادثة. ثم انسخها والصقها في صفحة التفعيل.</p><hr>{% endif %}
+<p class="mut">أو بالبريد: اكتب بياناتك ثم أرسل الطلب إلى المالك. سيصلك الرد بالأكواد على بريدك.</p>
+<form method="get" action="/request"><label>اسم الشركة / الاسم</label><input name="name" value="{{ name }}" required maxlength="60"><label>الهاتف</label><input name="phone" value="{{ phone }}" maxlength="30">
+<label>بريدك الإلكتروني (لاستلام الأكواد)</label><input name="email" type="email" value="{{ email }}" maxlength="80" required><br><br><button>{{ ic('check') }} تجهيز رسالة الطلب</button></form>
+{% if body %}<h3>رسالة الطلب</h3><pre class="mid" id="reqbody" style="white-space:pre-wrap;direction:ltr;text-align:left">{{ body }}</pre>
+{% if link %}<a class="btn" href="{{ link }}">فتح البريد وإرسال الطلب إلى {{ to }}</a>{% else %}<p class="bad">لم يُضبط بريد المالك في هذه النسخة. انسخ الرسالة وأرسلها له بأي وسيلة.</p>{% endif %}
+<button type="button" class="g" data-copy="{{ body }}">نسخ الرسالة</button>{% endif %}
+<p class="mut" style="margin-top:12px">رقم هذا الجهاز: <b dir="ltr">{{ mid }}</b></p></div>{% endblock %}"""
 
 T["license.html"] = r"""{% extends 'base.html' %}{% block body %}<div class="ph"><h1>{{ ic('key') }} الترخيص</h1></div>
 <div class="card"><p>الحالة: <b class="{{ 'ok' if st[0] else 'bad' }}">{{ 'مفعّل' if st[0] else st[1] }}</b></p>

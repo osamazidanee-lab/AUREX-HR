@@ -143,3 +143,51 @@ def derive_db_key(sig):
 def pub_from_text(text):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     return Ed25519PublicKey.from_public_bytes(b32d(text))
+
+
+# ------------------------------------------------------------------ البريد: صيغة الطلب والرد
+import re as _re
+from urllib.parse import quote as _quote
+
+TAG_ACT = "ZK-ACT"      # [ZK-ACT] ثم كود التفعيل
+TAG_DB = "ZK-DB"        # [ZK-DB] ثم كود قاعدة البيانات
+REQ_HEAD = "ZK Attendance Pro - Activation Request / طلب تفعيل"
+
+
+def build_request(customer, phone, email, mid):
+    """نص طلب التفعيل الذي يرسله العميل إلى بريد المالك."""
+    return "\r\n".join([REQ_HEAD, "-" * 40, "Customer: " + (customer or "").strip(), "Phone: " + (phone or "").strip(),
+                        "Email: " + (email or "").strip(), "Machine: " + mid, "-" * 40,
+                        "الرجاء إصدار كود قاعدة البيانات وكود التفعيل لهذا الجهاز."])
+
+
+def parse_request(text):
+    """يستخرج بيانات العميل من نص طلب (حتى لو ألصق العميل البريد كاملاً). يرمي LicError إن لم يجد رقم الجهاز."""
+    def grab(label):
+        m = _re.search(r"^\s*" + label + r"\s*:\s*(.*?)\s*$", text or "", _re.M | _re.I)
+        return m.group(1).strip() if m else ""
+    mid_txt = grab("Machine")
+    m = _re.search(r"\b([0-9A-Fa-f]{4})-([0-9A-Fa-f]{4})-([0-9A-Fa-f]{4})\b", mid_txt or text or "")
+    if not m:
+        raise LicError("لم أجد رقم الجهاز (Machine) في النص الملصق")
+    return {"mid": "-".join(m.groups()).upper(), "customer": grab("Customer")[:60], "phone": grab("Phone")[:30], "email": grab("Email")[:80]}
+
+
+def codes_email_body(customer, mid, exp, db_code, act_code):
+    return "\r\n".join(["مرحباً %s," % (customer or ""), "",
+                        "هذه أكواد برنامج ZK Attendance Pro لجهازك (%s):" % mid, "",
+                        "[%s]" % TAG_DB, db_code, "", "[%s]" % TAG_ACT, act_code, "",
+                        "تاريخ الانتهاء: %s" % (exp or "بلا انتهاء"), "",
+                        "الخطوات: شغّل البرنامج ← الصق كود قاعدة البيانات ← افتح ← ثم الصق كود التفعيل.",
+                        "يمكنك لصق هذه الرسالة كاملة في خانة الكود، وسيلتقط البرنامج الكود تلقائياً.", "",
+                        "Osama Zidan - IT & Communication Technology"])
+
+
+def extract_code(text, tag):
+    """يلتقط الكود بعد [TAG] إن وُجد (للصق البريد كاملاً)، وإلا يرجع النص كما هو."""
+    m = _re.search(r"\[" + _re.escape(tag) + r"\]\s*([A-Za-z2-7\-\s]+)", text or "")
+    return m.group(1).strip() if m else (text or "")
+
+
+def mailto(to, subject, body):
+    return "mailto:%s?subject=%s&body=%s" % (_quote(to or "", safe="@"), _quote(subject, safe=""), _quote(body, safe=""))

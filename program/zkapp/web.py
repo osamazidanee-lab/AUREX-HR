@@ -207,6 +207,8 @@ def gate():
         tok = request.form.get("_csrf") or request.headers.get("X-CSRF") or ""
         if not tok or not hmac.compare_digest(tok, session.get("_csrf", "")):
             abort(400)
+    if request.path == "/request":
+        return None
     if not db.is_open():
         return None if request.path == "/unlock" else redirect("/unlock")
     if request.path == "/unlock":
@@ -323,12 +325,26 @@ def unlock():
                     ok, reason = False, "هذا الكود لا يفتح قاعدة البيانات الموجودة على هذا الجهاز"
             if ok:
                 if request.form.get("remember"):
-                    vault.remember(lic._b32d(code))
+                    vault.remember(lic._b32d(lf.extract_code(code, lf.TAG_DB)))
                 on_unlocked()
                 sec.audit("-", "db_unlock", "")
                 return redirect("/")
             sec.fail(("unlock", ""))
     return render_template("unlock.html", mid=lic.machine_id(), exists=db.exists(), reason=reason, dpapi=vault.supported())
+
+
+@app.route("/request")
+def request_page():
+    """طلب التفعيل بالبريد: يجهّز رسالة جاهزة لبريد المالك (لا تُخزَّن كلمات سر بريد داخل البرنامج)."""
+    a = request.args
+    name, phone, email = a.get("name", "").strip()[:60], a.get("phone", "").strip()[:30], a.get("email", "").strip()[:80]
+    mid = lic.machine_id()
+    body = lf.build_request(name, phone, email, mid) if name else ""
+    to = lic.owner_email()
+    link = lf.mailto(to, "طلب تفعيل ZK Attendance Pro - " + (name or mid), body) if (body and to) else ""
+    bot = lic.telegram_bot()
+    tg = "https://t.me/%s?start=%s" % (bot, mid.replace("-", "")) if bot else ""
+    return render_template("request.html", mid=mid, name=name, phone=phone, email=email, body=body, link=link, to=to, tg=tg, title="طلب التفعيل")
 
 
 @app.route("/activate", methods=["GET", "POST"])

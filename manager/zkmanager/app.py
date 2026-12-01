@@ -1,11 +1,11 @@
-import csv, hmac, io, os, secrets, time
+import csv, hmac, io, os, secrets, threading, time
 from calendar import monthrange
 from datetime import date, datetime
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session
 from jinja2 import DictLoader
 from markupsafe import Markup
 from zkapp import brand, licformat as lf
-from . import store, ui
+from . import mailer, store, telegram_bot, ui
 
 VERSION = "1.0.0"
 IDLE_LOCK = 15 * 60
@@ -14,8 +14,22 @@ app.jinja_env.loader = DictLoader(ui.T)
 app.secret_key = secrets.token_bytes(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_NAME="zkm_session", MAX_CONTENT_LENGTH=20 * 1024 * 1024)
 V = store.Vault()
-STATE = {"last_ping": 0.0, "seen": False, "bye": 0.0, "last_act": time.time(), "fails": 0, "block_until": 0.0}
+BOT = telegram_bot.Bot(V)
+STATE = {"last_ping": 0.0, "seen": False, "bye": 0.0, "last_act": time.time(), "fails": 0, "block_until": 0.0, "bot_on": False}
 STL = {"active": "ساري", "soon": "قريب الانتهاء", "expired": "منتهي", "archived": "مؤرشف"}
+
+
+def _bot_sync():
+    """يشغّل/يوقف البوت وفق الإعدادات المحفوظة."""
+    try:
+        if V.unlocked and V.tg().get("enabled") and V.tg().get("token"):
+            if not BOT.on:
+                BOT.start()
+        else:
+            BOT.stop()
+    except store.Locked:
+        pass
+    STATE["bot_on"] = BOT.on
 
 
 def csrf_token():
@@ -45,15 +59,18 @@ def gate():
             abort(400)
     if request.path in ("/api/ping", "/api/bye", "/api/id"):
         return
-    if V.unlocked and time.time() - STATE["last_act"] > IDLE_LOCK:
+    now = time.time()
+    if V.unlocked and not BOT.on and now - STATE["last_act"] > IDLE_LOCK:
         V.lock()
-    STATE["last_act"] = time.time()
+    STATE["last_act"] = now
     if not store.initialized():
         return None if request.path == "/setup" else redirect("/setup")
     if request.path == "/setup":
         return redirect("/")
-    if not V.unlocked:
+    authed = V.unlocked and now - session.get("auth_t", 0) < IDLE_LOCK
+    if not authed:
         return None if request.path == "/unlock" else redirect("/unlock")
+    session["auth_t"] = now
     if request.path == "/unlock":
         return redirect("/")
 
@@ -120,6 +137,7 @@ def setup():
         else:
             try:
                 V.create(pw)
+                session["auth_t"] = time.time()
                 flash("تم إنشاء مفتاحك الخاص. احفظ نسخة احتياطية من «الإعدادات».", "ok")
                 return redirect("/")
             except ValueError as e:
@@ -136,6 +154,8 @@ def unlock():
             try:
                 V.unlock(request.form.get("pw", ""))
                 STATE["fails"] = 0
+                session["auth_t"] = time.time()
+                _bot_sync()
                 return redirect("/")
             except store.BadPassword:
                 STATE["fails"] += 1
@@ -147,8 +167,19 @@ def unlock():
 
 @app.route("/lock")
 def lock():
-    V.lock()
+    session.pop("auth_t", None)
+    if not BOT.on:                       # البوت يحتاج المفتاح في الذاكرة ليرد؛ تُقفل الواجهة فقط
+        V.lock()
     return redirect("/unlock")
+
+
+@app.post("/quit")
+def quit_app():
+    """إيقاف نهائي (يوقف البوت أيضاً)."""
+    BOT.stop()
+    V.lock()
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return page("error.html", "تم الإيقاف", shell=False, msg="تم إيقاف مدير التراخيص. يمكنك إغلاق هذه النافذة.")
 
 
 # ------------------------------------------------------------------ لوحة التحكم
@@ -206,28 +237,68 @@ def new():
         mode = f.get("mode", "months")
         try:
             c = V.issue(f.get("cid") or None, f.get("customer", ""), f.get("mid", ""), _expiry(f), f.getlist("f"),
-                        _int(f.get("max_emp"), 65535), _int(f.get("max_dev"), 255), f.get("phone", ""), f.get("notes", ""))
+                        _int(f.get("max_emp"), 65535), _int(f.get("max_dev"), 255), f.get("phone", ""), f.get("notes", ""),
+                        email=f.get("email", ""))
             return redirect("/customers/%s/codes" % c["id"])
         except lf.LicError as e:
             flash(str(e), "error")
             c = {"id": f.get("cid", ""), "customer": f.get("customer", ""), "mid": f.get("mid", ""), "phone": f.get("phone", ""),
-                 "notes": f.get("notes", ""), "max_emp": _int(f.get("max_emp"), 65535), "max_dev": _int(f.get("max_dev"), 255),
+                 "notes": f.get("notes", ""), "email": f.get("email", ""), "max_emp": _int(f.get("max_emp"), 65535), "max_dev": _int(f.get("max_dev"), 255),
                  "features": f.getlist("f"), "exp": f.get("date") or None}
     else:
         c = V.get(request.args.get("from", ""))
         if c:
             mode = "never" if not c.get("exp") else "date"
+        elif request.args.get("mid"):          # قادم من «طلب بالبريد»
+            a = request.args
+            c = {"id": "", "customer": a.get("customer", ""), "mid": a.get("mid", ""), "phone": a.get("phone", ""), "email": a.get("email", ""),
+                 "notes": "", "max_emp": 0, "max_dev": 0, "features": [], "exp": None}
     sel = (c or {}).get("features") or lf.PRESETS["full"][1]
     renew = bool(c and c.get("id"))
     return page("new.html", "تجديد / تعديل ترخيص" if renew else "ترخيص جديد", c=c, renew=renew, sel=sel, mode=mode,
                 dval=(c or {}).get("exp") or "")
 
 
+@app.post("/requests")
+def requests_parse():
+    """يقرأ طلب التفعيل الملصق من بريد العميل ويفتح نموذج الإصدار معبّأً."""
+    from urllib.parse import urlencode
+    try:
+        d = lf.parse_request(request.form.get("text", ""))
+    except lf.LicError as e:
+        flash(str(e), "error")
+        return redirect("/new")
+    return redirect("/new?" + urlencode(d))
+
+
+def _mail_for(c):
+    to = c.get("email", "")
+    subj = "أكواد تفعيل ZK Attendance Pro - " + c["customer"]
+    body = lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["dbcode"], c["activation"])
+    return to, subj, body
+
+
+@app.post("/customers/<cid>/send")
+def send_codes(cid):
+    c = V.get(cid) or abort(404)
+    to, subj, body = _mail_for(c)
+    try:
+        mailer.send(V.settings().get("smtp", {}), to, subj, body)
+        V._log("أُرسلت الأكواد بالبريد إلى %s (%s)" % (to, c["customer"]))
+        V._save_reg()
+        flash("تم إرسال الأكواد إلى %s" % to, "ok")
+    except mailer.MailError as e:
+        flash(str(e), "error")
+    return redirect("/customers/%s/codes" % cid)
+
+
 @app.route("/customers/<cid>/codes")
 def codes(cid):
     c = V.get(cid) or abort(404)
     st = V.status(c)
-    return page("result.html", "تم إصدار الترخيص", c=c, st=st, stl=STL[st])
+    to, subj, body = _mail_for(c)
+    smtp_ok = bool(V.settings().get("smtp", {}).get("host") and V.settings().get("smtp", {}).get("password"))
+    return page("result.html", "تم إصدار الترخيص", c=c, st=st, stl=STL[st], mailto=lf.mailto(to, subj, body), smtp_ok=smtp_ok)
 
 
 @app.route("/customers/<cid>/file")
@@ -255,9 +326,9 @@ def customers():
 def customers_csv():
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["العميل", "رقم الجهاز", "الهاتف", "الانتهاء", "موظفون", "أجهزة", "الميزات", "الحالة", "ملاحظات"])
+    w.writerow(["العميل", "رقم الجهاز", "البريد", "الهاتف", "الانتهاء", "موظفون", "أجهزة", "الميزات", "الحالة", "ملاحظات"])
     for c in V.customers():
-        w.writerow([c["customer"], c["mid"], c["phone"], c["exp"] or "بلا انتهاء", c["max_emp"] or "غير محدود", c["max_dev"] or "غير محدود",
+        w.writerow([c["customer"], c["mid"], c.get("email", ""), c["phone"], c["exp"] or "بلا انتهاء", c["max_emp"] or "غير محدود", c["max_dev"] or "غير محدود",
                     " ".join(c["features"]), STL[V.status(c)], c["notes"]])
     return Response(("\ufeff" + out.getvalue()).encode("utf-8"), mimetype="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="customers_%s.csv"' % date.today().isoformat()})
@@ -284,7 +355,7 @@ def renew(cid):
 
 @app.post("/customers/<cid>/info")
 def info(cid):
-    V.update_info(cid, request.form.get("phone", ""), request.form.get("notes", ""))
+    V.update_info(cid, request.form.get("phone", ""), request.form.get("notes", ""), request.form.get("email", ""))
     flash("تم الحفظ", "ok")
     return redirect("/customers/" + cid)
 
@@ -319,7 +390,90 @@ def dbcode():
 # ------------------------------------------------------------------ الإعدادات
 @app.route("/settings")
 def settings():
-    return page("settings.html", "الإعدادات والنسخ", pub=V.public_text(), pubfile=store.PUBFILE, datadir=store.DATA_DIR)
+    st = V.settings()
+    sm = dict(st.get("smtp", {}))
+    sm["has_pw"] = bool(sm.pop("password", ""))
+    return page("settings.html", "الإعدادات والنسخ", pub=V.public_text(), pubfile=store.PUBFILE, datadir=store.DATA_DIR,
+                owner_email=st.get("owner_email", ""), sm=sm, emailfile=store.EMAILFILE)
+
+
+@app.post("/settings/email")
+def set_email():
+    f = request.form
+    V.save_settings(f.get("owner_email", ""), {"host": f.get("host", "").strip(), "port": _int(f.get("port"), 65535) or 465,
+                    "security": f.get("security", "ssl") if f.get("security") in ("ssl", "starttls", "none") else "ssl",
+                    "user": f.get("user", "").strip(), "password": f.get("password", ""), "from_name": f.get("from_name", "").strip()[:60]})
+    flash("تم حفظ إعدادات البريد", "ok")
+    return redirect("/settings")
+
+
+@app.post("/settings/email/test")
+def test_email():
+    st = V.settings()
+    to = st.get("owner_email", "")
+    try:
+        mailer.send(st.get("smtp", {}), to, "اختبار مدير التراخيص", "هذه رسالة اختبار من ZK License Manager.\r\nإذا وصلتك فالإرسال يعمل.")
+        flash("أُرسلت رسالة اختبار إلى %s" % to, "ok")
+    except mailer.MailError as e:
+        flash(str(e), "error")
+    return redirect("/settings")
+
+
+# ------------------------------------------------------------------ تيليجرام
+@app.route("/telegram")
+def telegram():
+    c = dict(V.tg())
+    c["has_token"] = bool(c.pop("token", ""))
+    return page("telegram.html", "تيليجرام - الرد التلقائي", c=c, on=BOT.on, err=BOT.err, pend=list(BOT.pending.values()),
+                presets=lf.PRESETS)
+
+
+@app.post("/telegram/save")
+def tg_save():
+    f = request.form
+    tok = f.get("token", "").strip() or V.tg().get("token", "")
+    mode = "auto" if f.get("mode") == "auto" else "ask"
+    months = _int(f.get("months"), 120)
+    preset = f.get("preset") if f.get("preset") in lf.PRESETS else "full"
+    enabled = bool(f.get("enabled"))
+    bot = V.tg().get("bot", "")
+    if tok:
+        try:
+            bot = BOT.verify(tok)
+        except telegram_bot.TgError as e:
+            flash("التوكن غير صالح أو لا يوجد اتصال: %s" % e, "error")
+            return redirect("/telegram")
+    V.save_tg(token=tok, bot=bot, enabled=enabled and bool(tok), mode=mode, months=months, preset=preset)
+    if not enabled:
+        BOT.stop()
+    else:
+        BOT.stop(); time.sleep(0.1)
+    _bot_sync()
+    flash("تم الحفظ" + (" وتشغيل البوت @%s" % bot if BOT.on else ""), "ok")
+    return redirect("/telegram")
+
+
+@app.post("/telegram/bind")
+def tg_bind():
+    V.save_tg(bind=secrets.token_hex(4), owner=0)
+    return redirect("/telegram")
+
+
+@app.post("/telegram/approve/<mid>")
+def tg_approve(mid):
+    try:
+        r = BOT.approve(mid, _int(request.form.get("months"), 120) if request.form.get("months") else None)
+    except lf.LicError as e:
+        r = None
+        flash(str(e), "error")
+    flash("تم الإصدار وإرسال الأكواد للعميل" if r else "الطلب غير موجود", "ok" if r else "error")
+    return redirect("/telegram")
+
+
+@app.post("/telegram/reject/<mid>")
+def tg_reject(mid):
+    BOT.reject(mid)
+    return redirect("/telegram")
 
 
 @app.post("/settings/password")

@@ -59,6 +59,8 @@ def watchdog(state, vault):
         now = time.time()
         gone = (state["seen"] and now - state["last_ping"] > 120) or (state["bye"] and now - state["bye"] > 5) or \
                (not state["seen"] and now - t0 > 90)
+        if gone and state.get("bot_on"):          # البوت يعمل: ابقَ بالخلفية بدون نافذة
+            continue
         if gone:
             vault.lock()
             os._exit(0)

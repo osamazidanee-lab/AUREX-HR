@@ -1,5 +1,5 @@
 """تخزين مدير التراخيص: المفتاح الخاص وسجل العملاء مشفّران بـ AES-256-GCM بمفتاح مشتق من كلمة سر المالك (scrypt)."""
-import base64, json, os, secrets, sys, time
+import base64, json, os, secrets, sys, threading, time
 from datetime import date, datetime
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
@@ -17,6 +17,8 @@ META = os.path.join(DATA_DIR, "meta.json")
 KEYFILE = os.path.join(DATA_DIR, "owner_key.enc")
 REGFILE = os.path.join(DATA_DIR, "customers.enc")
 PUBFILE = os.path.join(DATA_DIR, "public_key.txt")
+EMAILFILE = os.path.join(DATA_DIR, "owner_email.txt")
+BUILDCFG = os.path.join(DATA_DIR, "build_config.json")
 MIN_PW = 10
 
 
@@ -79,6 +81,7 @@ class Vault:
         self.priv = None
         self.reg = None
         self.opened = 0
+        self.mu = threading.RLock()
 
     # ---------------------------------------------------------- حالة
     @property
@@ -126,6 +129,10 @@ class Vault:
         return lf.b32(self.priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
 
     def _save_reg(self):
+        with self.mu:
+            self._save_reg_unlocked()
+
+    def _save_reg_unlocked(self):
         _atomic(REGFILE, _enc(_sub(self.master, b"registry"), json.dumps(self.reg, ensure_ascii=False).encode("utf-8"), b"registry"))
 
     def change_password(self, old, new):
@@ -177,9 +184,13 @@ class Vault:
         self.reg["log"].append({"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "what": what})
         self.reg["log"] = self.reg["log"][-500:]
 
-    def issue(self, cid, customer, mid, expiry, features, max_emp, max_dev, phone="", notes="", with_db=True):
+    def issue(self, cid, customer, mid, expiry, features, max_emp, max_dev, phone="", notes="", with_db=True, email=""):
         """يصدر ترخيصاً جديداً (cid=None) أو يجدد/يعدّل ترخيصاً موجوداً."""
         self._need()
+        with self.mu:
+            return self._issue(cid, customer, mid, expiry, features, max_emp, max_dev, phone, notes, with_db, email)
+
+    def _issue(self, cid, customer, mid, expiry, features, max_emp, max_dev, phone, notes, with_db, email):
         mid = lf.fmt_mid(lf.mid_bytes(mid))
         features = [f for f in features if f in lf.FKEYS]
         if not features:
@@ -198,7 +209,7 @@ class Vault:
             self._log("إصدار ترخيص جديد: %s (%s)" % (customer, mid))
         else:
             self._log("تجديد/تعديل ترخيص: %s (%s)" % (customer, mid))
-        c.update(customer=customer.strip()[:60], mid=mid, phone=phone.strip()[:30], notes=notes.strip()[:500], exp=entry["exp"],
+        c.update(customer=customer.strip()[:60], mid=mid, phone=phone.strip()[:30], email=(email or c.get("email", "")).strip()[:80], notes=notes.strip()[:500], exp=entry["exp"],
                  features=features, max_emp=int(max_emp), max_dev=int(max_dev), activation=act, dbcode=dbc)
         c["history"].append(entry)
         self._save_reg()
@@ -218,11 +229,47 @@ class Vault:
             self._log("حذف سجل: %s" % c["customer"])
             self._save_reg()
 
-    def update_info(self, cid, phone, notes):
+    def update_info(self, cid, phone, notes, email=None):
         c = self.get(cid)
         if c:
             c["phone"], c["notes"] = phone.strip()[:30], notes.strip()[:500]
+            if email is not None:
+                c["email"] = email.strip()[:80]
             self._save_reg()
+
+    # ---------------------------------------------------------- إعدادات البريد
+    def settings(self):
+        self._need()
+        return self.reg.setdefault("settings", {})
+
+    def save_settings(self, owner_email, smtp):
+        st = self.settings()
+        st["owner_email"] = owner_email.strip()[:80]
+        keep_pw = st.get("smtp", {}).get("password", "")
+        smtp = dict(smtp)
+        if not smtp.get("password"):
+            smtp["password"] = keep_pw          # لا تمسح كلمة السر إن تُركت الخانة فارغة
+        st["smtp"] = smtp
+        self._save_reg()
+        _atomic(EMAILFILE, (st["owner_email"] + "\n").encode("utf-8"))
+        self.write_build_config()
+
+    def tg(self):
+        self._need()
+        return self.settings().setdefault("tg", {"enabled": False, "token": "", "bot": "", "owner": 0, "bind": "", "mode": "ask", "months": 12, "preset": "full"})
+
+    def save_tg(self, **kw):
+        with self.mu:
+            self.tg().update(kw)
+            self._save_reg_unlocked()
+            if "bot" in kw:
+                self.write_build_config()
+
+    def write_build_config(self):
+        """ملف غير سري يلتقطه البناء: المفتاح العام + بريد المالك + اسم بوت تيليجرام."""
+        st = self.settings()
+        cfg = {"public_key": self.public_text(), "owner_email": st.get("owner_email", ""), "telegram_bot": st.get("tg", {}).get("bot", "")}
+        _atomic(BUILDCFG, json.dumps(cfg, ensure_ascii=False, indent=1).encode("utf-8"))
 
     @staticmethod
     def status(c):
