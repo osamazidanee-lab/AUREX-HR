@@ -2,13 +2,13 @@
 المفتاح الخاص يبقى في ملف مشفّر بكلمة سرك؛ سجل العملاء مشفّر أيضاً. بوت تيليجرام يعمل داخل البرنامج ويبقى بأيقونة قرب الساعة."""
 import csv, io, os, sys, time
 from datetime import date, datetime
-from PySide6.QtCore import QEvent, QObject, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QObject, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QGuiApplication, QIcon, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox, QPlainTextEdit,
+                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
                                QPushButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QMenu)
 from zkapp import licformat as lf
-from . import mailer, store, telegram_bot
+from . import mailer, store, telegram_bot, theme
 from .telegram_bot import add_months
 
 IDLE_LOCK = 15 * 60
@@ -193,7 +193,7 @@ class CodesDialog(QDialog):
 
     def body(self):
         c = self.c
-        return lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["dbcode"], c["activation"])
+        return lf.codes_email_body(c["customer"], c["mid"], c["exp"], c["dbcode"], c["activation"], lf.key_id(store_v.public_text()))
 
     def subj(self):
         return "أكواد تفعيل ZK Attendance Pro - " + self.c["customer"]
@@ -224,7 +224,7 @@ class Dashboard(QWidget):
     def refresh(self):
         cs = store_v.customers(); st = [store_v.status(c) for c in cs]
         n = lambda k: sum(1 for s in st if s == k)
-        self.stats.setText("<h2>لوحة التحكم</h2><p>إجمالي التراخيص: <b>%d</b> &nbsp;|&nbsp; سارية: <b>%d</b> &nbsp;|&nbsp; قريبة الانتهاء: <b>%d</b> &nbsp;|&nbsp; منتهية: <b>%d</b></p>" % (
+        self.stats.setText("<h2>🛡️ لوحة التحكم</h2><p style='color:#a5d8ff'>بصمة المفتاح: <b>%s</b></p><p>" % lf.key_id(store_v.public_text()) + "إجمالي التراخيص: <b>%d</b> &nbsp;|&nbsp; سارية: <b>%d</b> &nbsp;|&nbsp; قريبة الانتهاء: <b>%d</b> &nbsp;|&nbsp; منتهية: <b>%d</b></p>" % (
             len(cs), n("active") + n("soon"), n("soon"), n("expired")))
         self.log.clear(); [self.log.addItem("%s — %s" % (e["ts"], e["what"])) for e in reversed(store_v.reg["log"][-12:])]
         self.soon.clear()
@@ -423,7 +423,7 @@ class SettingsPage(QWidget):
         v.addWidget(g3); v.addStretch(); self.loaded = False
 
     def refresh(self):
-        self.pub.setPlainText(store_v.public_text())
+        self.pub.setPlainText(store_v.public_text() + "\n" + lf.key_id(store_v.public_text()) + "  (بصمة المفتاح)")
         if not self.loaded:
             st = store_v.settings(); sm = st.get("smtp", {})
             self.owner_email.setText(st.get("owner_email", "")); self.host.setText(sm.get("host", "")); self.port.setValue(int(sm.get("port", 465) or 465))
@@ -495,11 +495,14 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("ZK License Manager - مدير التراخيص"); self.resize(1100, 740)
         self.last, self.quitting = time.time(), False
         body = QWidget(); h = QHBoxLayout(body); self.setCentralWidget(body)
-        self.side, self.stack = QListWidget(), QStackedWidget(); self.side.setFixedWidth(200); h.addWidget(self.stack, 1); h.addWidget(self.side)
+        self.side, self.stack = QListWidget(), QStackedWidget(); self.side.setObjectName("side"); self.side.setFixedWidth(230); self.side.setIconSize(QSize(26, 26)); h.addWidget(self.stack, 1); h.addWidget(self.side)
         self.dash, self.form, self.cust, self.dbp, self.tg, self.set = Dashboard(), LicenseForm(self.issued), Customers(self), DbCodePage(), TelegramPage(self), SettingsPage()
         self.pages = [("لوحة التحكم", self.dash), ("ترخيص جديد", self.form), ("العملاء والتراخيص", self.cust), ("كود قاعدة البيانات", self.dbp), ("تيليجرام (رد تلقائي)", self.tg), ("الإعدادات والنسخ", self.set)]
-        for n, w in self.pages:
-            self.side.addItem(n); self.stack.addWidget(w)
+        for (n, w), ic in zip(self.pages, ("dash", "new", "customers", "db", "telegram", "settings")):
+            it = QListWidgetItem(theme.icon(ic), n); self.side.addItem(it); self.stack.addWidget(w)
+        self.side.setStyleSheet("QListWidget#side { font-size: 14px; }")
+        self.keybar = QLabel(); self.keybar.setAlignment(Qt.AlignCenter); self.keybar.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.statusBar().addPermanentWidget(self.keybar); self.statusBar().setStyleSheet("background: rgba(255,255,255,0.08); color: #cfe0ff;")
         self.side.currentRowChanged.connect(self.go); self.side.setCurrentRow(0)
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -516,6 +519,7 @@ class MainWindow(QMainWindow):
     def refresh_all(self):
         if not store_v.unlocked:
             return
+        self.keybar.setText("🔑 بصمة مفتاحك: %s   —   يجب أن تظهر نفس البصمة في برنامج العميل" % lf.key_id(store_v.public_text()))
         w = self.stack.currentWidget()
         if hasattr(w, "refresh"):
             w.refresh()
@@ -568,7 +572,7 @@ def main():
     global store_v, BOT
     store_v = store.Vault(); BOT = telegram_bot.Bot(store_v)
     app = QApplication(sys.argv); app.setQuitOnLastWindowClosed(False)
-    app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10))
+    app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
     ico = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "manager.ico")
     if getattr(sys, "frozen", False):
         ico = os.path.join(sys._MEIPASS, "assets", "manager.ico")

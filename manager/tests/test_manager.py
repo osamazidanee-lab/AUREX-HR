@@ -118,3 +118,21 @@ def test_gui_smoke(vault):
     w.cust.q.setText("واجهة"); assert len(w.cust.rows) == 1
     w.form.load(c); assert w.form.mid.isReadOnly() and w.form.max_emp.value() == 0
     dlg = gui.CodesDialog(c); assert c["activation"] in dlg.body()
+
+
+def test_telegram_paste_robust_and_keyid():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K
+    k, k2 = K.generate(), K.generate()
+    pub, mid = k.public_key(), "B43C-6AA1-8763"
+    a, d = lf.make_activation(k, mid, None, ["hr"], 0, 0, "Test"), lf.make_dbcode(k, mid)
+    body = lf.codes_email_body("x", mid, None, d, a, lf.pub_key_id(pub))
+    for noise in ("", "‏", "​", "﻿"):
+        t = body.replace("\n", "\n" + noise)
+        assert lf.parse_activation(t, pub, mid)["mid"] == mid
+        assert len(lf.verify_dbcode(t, pub, mid)) == 64
+    assert lf.parse_activation("[ZK-ACT] " + a + "\nThanks Osama", pub, mid)["mid"] == mid
+    assert lf.parse_activation("`" + a.lower() + "`", pub, mid)["mid"] == mid
+    import pytest
+    with pytest.raises(lf.LicError) as e:
+        lf.parse_activation(body, k2.public_key(), mid)
+    assert "مفتاح" in str(e.value) and "KEY-" in str(e.value)

@@ -35,7 +35,7 @@ class DbCodeDialog(QDialog):
         self.setWindowTitle("ZK Attendance Pro - كود قاعدة البيانات")
         self.resize(520, 380)
         v = QVBoxLayout(self)
-        v.addWidget(QLabel("رقم هذا الجهاز:  <b>%s</b>" % lic.machine_id()))
+        v.addWidget(QLabel("رقم هذا الجهاز:  <b>%s</b> &nbsp;&nbsp; بصمة مفتاح البرنامج: <b>%s</b>" % (lic.machine_id(), lf.pub_key_id(lic._pub()) if lic._pub() else "—")))
         v.addWidget(QLabel("الصق كود قاعدة البيانات الذي أرسله لك المالك:"))
         self.code = QPlainTextEdit(); v.addWidget(self.code)
         self.server = QLineEdit(DEFAULT_SERVER)
@@ -288,7 +288,7 @@ def start_db(app):
             db = sqlsrv.open_db(CONN_FILE, key)
         except Exception as ex:
             msg(None, "SQL Server", "تعذّر الاتصال/التجهيز:\n%s\n\nتأكد أن SQL Server يعمل وأن لديك صلاحية مدير على هذا الجهاز عند أول تشغيل." % str(ex)[:400], True); key = None; continue
-        sig2 = lf.verify_dbcode(lf.extract_code(dlg.code.toPlainText(), lf.TAG_DB), lic._pub(), lic.machine_id())
+        sig2 = lf.verify_dbcode(dlg.code.toPlainText(), lic._pub(), lic.machine_id())
         vault.remember(sig2)
         return db, key
     return sqlsrv.open_db(CONN_FILE, key), key

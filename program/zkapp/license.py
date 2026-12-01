@@ -48,7 +48,7 @@ def verify_dbcode(text, mid=None):
     if pk is None:
         return False, "النسخة غير مجهّزة بالمفتاح العام (أعد البناء بـ build.bat)", None
     try:
-        sig = lf.verify_dbcode(lf.extract_code(text, lf.TAG_DB), pk, mid or machine_id())
+        sig = lf.verify_dbcode(text, pk, mid or machine_id())
     except lf.LicError as e:
         return False, str(e), None
     return True, "ok", lf.derive_db_key(sig)
@@ -65,7 +65,7 @@ def parse(text, mid=None):
     if pk is None:
         return False, "النسخة غير مجهّزة بمفتاح الترخيص (أعد البناء بـ build.bat)", None
     try:
-        info = lf.parse_activation(lf.extract_code(text, lf.TAG_ACT), pk, mid or machine_id())
+        info = lf.parse_activation(text, pk, mid or machine_id())
     except lf.LicError as e:
         return False, str(e), None
     if info["exp"] and date.today() > info["exp"]:
@@ -139,10 +139,10 @@ def limits():
 
 
 def activate(text):
-    text = lf.extract_code(text, lf.TAG_ACT)
     ok, msg, _ = parse(text)
+    text = lf.extract_code(text, lf.TAG_ACT)
     if ok:
-        db.meta_put("license", "".join(ch for ch in text.upper() if ch.isalnum()))
+        db.meta_put("license", lf.clean_code(text))
         db.meta_put("last_seen", int(time.time()))
         _touch_seen(int(time.time()))
     status(force=True)

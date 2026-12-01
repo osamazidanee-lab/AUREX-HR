@@ -31,8 +31,19 @@ def b32(b):
     return base64.b32encode(b).decode().rstrip("=")
 
 
+_CONF = {"0": "O", "1": "I", "8": "B"}
+
+
+def clean_code(s):
+    """ينظّف الكود الملصق: يحذف المسافات والرموز الخفية (RTL/ZWSP) وعلامات التنسيق، ويصحّح 0/1/8 المتشابهة."""
+    import unicodedata
+    s = unicodedata.normalize("NFKC", str(s)).upper()
+    s = "".join(_CONF.get(ch, ch) for ch in s)
+    return "".join(ch for ch in s if ("A" <= ch <= "Z") or ("2" <= ch <= "7"))
+
+
 def b32d(s):
-    s = "".join(ch for ch in str(s).upper() if ch.isalnum())
+    s = clean_code(s)
     if not s:
         raise LicError("الكود فارغ")
     try:
@@ -102,14 +113,16 @@ def make_dbcode(priv, mid):
 def parse_activation(text, pub, mid=None):
     """يرجع dict بالمعلومات أو يرمي LicError برسالة عربية."""
     from cryptography.exceptions import InvalidSignature
-    raw = b32d(text)
+    check_keyid(text, pub)
+    raw = b32d(extract_code(text, TAG_ACT))
     if len(raw) < 6 + 3 + 2 + 2 + 1 + 1 + SIG:
         raise LicError("طول الكود غير صحيح - انسخه كاملاً")
     payload, sig = raw[:-SIG], raw[-SIG:]
     try:
         pub.verify(sig, MAGIC + payload)
     except (InvalidSignature, ValueError):
-        raise LicError("كود التفعيل غير صالح")
+        raise LicError("كود التفعيل غير صالح: التوقيع لا يطابق مفتاح هذا البرنامج (%s). تأكد أن الكود كامل، "
+                       "وإلا فالبرنامج مبني بمفتاح مختلف عن المدير." % pub_key_id(pub))
     ln = payload[14]
     if len(payload) != 15 + ln:
         raise LicError("كود التفعيل تالف")
@@ -124,13 +137,15 @@ def parse_activation(text, pub, mid=None):
 
 def verify_dbcode(text, pub, mid):
     from cryptography.exceptions import InvalidSignature
-    sig = b32d(text)
+    check_keyid(text, pub)
+    sig = b32d(extract_code(text, TAG_DB))
     if len(sig) != SIG:
         raise LicError("طول الكود غير صحيح - انسخه كاملاً")
     try:
         pub.verify(sig, MAGIC_DB + mid_bytes(mid))
     except (InvalidSignature, ValueError):
-        raise LicError("كود قاعدة البيانات غير صالح لهذا الجهاز")
+        raise LicError("كود قاعدة البيانات غير صالح: إما أنه لجهاز آخر (جهازك %s) أو أن البرنامج مبني بمفتاح مختلف (%s)."
+                       % (mid, pub_key_id(pub)))
     return sig
 
 
@@ -138,6 +153,30 @@ def derive_db_key(sig):
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=b"zkpro3-db", info=b"aes-256-gcm").derive(sig)
+
+
+def key_id(pub_bytes_or_text):
+    """بصمة قصيرة للمفتاح العام (تظهر في المدير والبرنامج والرسائل لكشف عدم التطابق فوراً)."""
+    import hashlib
+    raw = pub_bytes_or_text if isinstance(pub_bytes_or_text, (bytes, bytearray)) else b32d(pub_bytes_or_text)
+    h = hashlib.sha256(b"zk-keyid" + bytes(raw)).hexdigest()[:8].upper()
+    return "KEY-%s-%s" % (h[:4], h[4:])
+
+
+def pub_key_id(pub):
+    from cryptography.hazmat.primitives import serialization
+    return key_id(pub.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+
+
+def check_keyid(text, pub):
+    """إن كانت الرسالة تحمل سطر Key ID ويختلف عن مفتاح هذا البرنامج → خطأ واضح بدل «كود غير صالح»."""
+    m = _re.search(r"KEY-([0-9A-F]{4})-([0-9A-F]{4})", str(text or "").upper())
+    if m and pub is not None:
+        mine = pub_key_id(pub)
+        theirs = "KEY-%s-%s" % m.groups()
+        if mine != theirs:
+            raise LicError("الكود صادر من مفتاح مدير تراخيص مختلف (%s) عن مفتاح هذا البرنامج (%s). "
+                           "هذه النسخة بُنيت بمفتاح قديم - اطلب نسخة جديدة من البرنامج." % (theirs, mine))
 
 
 def pub_from_text(text):
@@ -173,20 +212,41 @@ def parse_request(text):
     return {"mid": "-".join(m.groups()).upper(), "customer": grab("Customer")[:60], "phone": grab("Phone")[:30], "email": grab("Email")[:80]}
 
 
-def codes_email_body(customer, mid, exp, db_code, act_code):
+def codes_email_body(customer, mid, exp, db_code, act_code, keyid=""):
     return "\r\n".join(["مرحباً %s," % (customer or ""), "",
                         "هذه أكواد برنامج ZK Attendance Pro لجهازك (%s):" % mid, "",
                         "[%s]" % TAG_DB, db_code, "", "[%s]" % TAG_ACT, act_code, "",
-                        "تاريخ الانتهاء: %s" % (exp or "بلا انتهاء"), "",
+                        "تاريخ الانتهاء: %s" % (exp or "بلا انتهاء"),
+                        ("Key ID: %s" % keyid) if keyid else "", "",
                         "الخطوات: شغّل البرنامج ← الصق كود قاعدة البيانات ← افتح ← ثم الصق كود التفعيل.",
                         "يمكنك لصق هذه الرسالة كاملة في خانة الكود، وسيلتقط البرنامج الكود تلقائياً.", "",
                         "Osama Zidan - IT & Communication Technology"])
 
 
 def extract_code(text, tag):
-    """يلتقط الكود بعد [TAG] إن وُجد (للصق البريد كاملاً)، وإلا يرجع النص كما هو."""
-    m = _re.search(r"\[" + _re.escape(tag) + r"\]\s*([A-Za-z2-7\-\s]+)", text or "")
-    return m.group(1).strip() if m else (text or "")
+    """يلتقط الكود بعد [TAG] (للصق الرسالة كاملة): أسطر الكود فقط حتى أول سطر فارغ/نص آخر. وإلا يرجع النص كما هو."""
+    t = str(text or "")
+    m = _re.search(r"\[\s*" + _re.escape(tag) + r"\s*\]", t, _re.I)
+    if not m:
+        return t
+    out = []
+    for ln in t[m.end():].splitlines():
+        raw = "".join(ch for ch in ln if not unicodedata_cat(ch))
+        core = raw.strip().strip("`*_ ")
+        if not core:
+            if out:
+                break
+            continue
+        if _re.fullmatch(r"[A-Za-z2-7\-\s]+", core) and ("-" in core or len(core) >= 20):
+            out.append(core)
+        else:
+            break
+    return "".join(out) if out else t
+
+
+def unicodedata_cat(ch):
+    import unicodedata
+    return unicodedata.category(ch) in ("Cf", "Cc") and ch not in "\n\r\t"
 
 
 def mailto(to, subject, body):

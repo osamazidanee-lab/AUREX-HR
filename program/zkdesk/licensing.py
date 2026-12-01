@@ -38,10 +38,10 @@ class Licensing:
         return ok, msg
 
     def activate(self, text):
-        text = lf.extract_code(text, lf.TAG_ACT)
         ok, msg, _ = lic.parse(text)
+        text = lf.extract_code(text, lf.TAG_ACT)
         if ok:
-            self._put("license", "".join(ch for ch in text.upper() if ch.isalnum()))
+            self._put("license", lf.clean_code(text))
             now = int(time.time())
             self._put("last_seen", now)
             lic._touch_seen(now)
