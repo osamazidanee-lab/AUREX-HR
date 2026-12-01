@@ -1,6 +1,6 @@
 """لقطات حقيقية لواجهتي PySide6 (offscreen): python tools/shots_qt.py manager|desktop OUTDIR"""
 import os, sys, tempfile
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("QT_QPA_PLATFORM", "windows" if sys.platform == "win32" else "offscreen")
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 mode, out = sys.argv[1], os.path.abspath(sys.argv[2]); os.makedirs(out, exist_ok=True)
 from PySide6.QtWidgets import QApplication
