@@ -314,7 +314,7 @@ class MainWindow(QMainWindow):
         inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(12); v.setContentsMargins(0, 0, 6, 0)
         hd = QHBoxLayout(); hd.addWidget(brand_label(150))
         tl = QVBoxLayout(); t = QLabel("مرحباً، %s 👋" % (self.user.get("full_name") or self.user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:26px")
-        s = QLabel("اختر قسماً من الأيقونات — كل قسم له خلفيته الملوّنة المتحركة"); s.setObjectName("hint"); tl.addStretch(); tl.addWidget(t); tl.addWidget(s); tl.addStretch(); hd.addLayout(tl, 1); v.addLayout(hd)
+        s = QLabel("اختر قسماً من الأيقونات الزجاجية — كل قسم بلمسة ألوان ناعمة متحركة"); s.setObjectName("hint"); tl.addStretch(); tl.addWidget(t); tl.addWidget(s); tl.addStretch(); hd.addLayout(tl, 1); v.addLayout(hd)
         self.dash = pages.DashboardPage(self.repo, self.lc, compact=True); v.addWidget(self.dash)
 
         def group(gname, keys):

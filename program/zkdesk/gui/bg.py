@@ -53,13 +53,13 @@ class AnimatedBackground(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height(); m = max(w, h)
-        g = QLinearGradient(0, 0, w, h); g.setColorAt(0, QColor("#ffffff")); g.setColorAt(1, _lerp(QColor("#ffffff"), self.cur[1], 0.10)); p.fillRect(self.rect(), g)
+        g = QLinearGradient(0, 0, w, h); g.setColorAt(0, QColor("#ffffff")); g.setColorAt(1, _lerp(QColor("#ffffff"), self.cur[1], 0.05)); p.fillRect(self.rect(), g)
         spec = ((.22, .25, .30, .22, 0.9, 0.7, 0.0, .55), (.78, .30, .26, .28, 0.6, 1.1, 1.6, .50), (.30, .80, .28, .20, 1.2, 0.8, 3.1, .48), (.82, .82, .24, .24, 0.8, 0.5, 4.4, .42))
         for i, (cx, cy, ax, ay, sx, sy, ph, rad) in enumerate(spec):
             x = (cx + ax * math.cos(self.t * sx + ph)) * w; y = (cy + ay * math.sin(self.t * sy + ph * 1.3)) * h
             col = self.cur[1 + i]; r = rad * m
-            rg = QRadialGradient(QPointF(x, y), r); c1, c0 = QColor(col), QColor(col); c1.setAlpha(95); c0.setAlpha(0)
-            rg.setColorAt(0, c1); rg.setColorAt(.55, QColor(col.red(), col.green(), col.blue(), 38)); rg.setColorAt(1, c0)
+            rg = QRadialGradient(QPointF(x, y), r); c1, c0 = QColor(col), QColor(col); c1.setAlpha(58); c0.setAlpha(0)
+            rg.setColorAt(0, c1); rg.setColorAt(.55, QColor(col.red(), col.green(), col.blue(), 22)); rg.setColorAt(1, c0)
             p.setPen(Qt.NoPen); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(x, y), r, r)
         # لمعة خفيفة (نجوم صغيرة)
         p.setPen(Qt.NoPen)

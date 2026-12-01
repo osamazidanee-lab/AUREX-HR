@@ -46,6 +46,7 @@ QPushButton#dock:hover { background: rgba(99,102,241,0.12); border-color: rgba(9
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QPushButton#bk { padding: 6px 12px; }
 QToolTip { background: #ffffff; color: #1e1b4b; border: 1px solid #6366f1; padding: 5px; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0; border: none; }
 QProgressBar { border: 1px solid rgba(99,102,241,0.4); border-radius: 8px; text-align: center; background: white; }
 QProgressBar::chunk { background: #6366f1; border-radius: 7px; }
 """
