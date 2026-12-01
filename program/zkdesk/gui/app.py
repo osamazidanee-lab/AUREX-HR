@@ -15,6 +15,15 @@ CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.enviro
 DEFAULT_SERVER = r".\SQLEXPRESS"
 
 
+def ar(bb):
+    """أزرار عربية بدل Cancel/OK/Save."""
+    for std, text in ((QDialogButtonBox.Ok, "موافق"), (QDialogButtonBox.Cancel, "إلغاء"), (QDialogButtonBox.Save, "حفظ")):
+        b = bb.button(std)
+        if b:
+            b.setText(text)
+    return bb
+
+
 def msg(parent, title, text, error=False):
     (QMessageBox.warning if error else QMessageBox.information)(parent, title, text)
 
@@ -36,7 +45,7 @@ class DbCodeDialog(QDialog):
         for text, fn in (("طلب الأكواد بالبريد", self.mail), ("طلب عبر تيليجرام", self.tg)):
             b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
         v.addLayout(row)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+        bb = ar(bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
 
     def mail(self):
         to = lic.owner_email()
@@ -64,7 +73,7 @@ class ActivateDialog(QDialog):
             v.addWidget(QLabel("<span style='color:#b00'>%s</span>" % reason))
         v.addWidget(QLabel("الصق كود التفعيل (أو رسالة الأكواد كاملة):"))
         self.code = QPlainTextEdit(); v.addWidget(self.code)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); v.addWidget(bb)
+        bb = ar(bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); v.addWidget(bb)
 
     def go(self):
         ok, m = self.lc.activate(self.code.toPlainText())
@@ -88,7 +97,7 @@ class LoginDialog(QDialog):
         f.addRow("اسم المستخدم", self.u); f.addRow("كلمة السر", self.p)
         if first:
             f.addRow("تأكيد كلمة السر", self.p2)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
+        bb = ar(bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
 
     def go(self):
         u, p = self.u.text().strip().lower(), self.p.text()
@@ -129,7 +138,7 @@ class EmployeeDialog(QDialog):
                        ("الهاتف", self.phone), ("القسم", self.dept), ("الوردية", self.shift), ("نوع الراتب", self.stype),
                        ("أجر الساعة", self.rate), ("الراتب الأساسي", self.base)):
             f.addRow(lbl, w)
-        bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
+        bb = ar(bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
 
     def save(self):
         d = dict(name_ar=self.name_ar.text().strip(), name_en=self.name_en.text().strip(), job_title=self.job.text().strip(), phone=self.phone.text().strip(),
