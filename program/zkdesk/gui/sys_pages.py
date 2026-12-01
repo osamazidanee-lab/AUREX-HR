@@ -209,7 +209,7 @@ class AutoPage(Page):
         self.dt, self.wt = QTimeEdit(QTime(20, 0)), QTimeEdit(QTime(20, 0))
         for te in (self.dt, self.wt):
             te.setDisplayFormat("HH:mm"); te.setLayoutDirection(Qt.LeftToRight)
-         self.wd = QComboBox(); [self.wd.addItem(n, i) for i, n in enumerate(tgreport_days())]
+        self.wd = QComboBox(); [self.wd.addItem(n, i) for i, n in enumerate(tgreport_days())]
         g.addRow("توكن البوت", self.token); g.addRow("رقم المحادثة (Chat ID)", self.chat)
         r1 = QHBoxLayout(); r1.addWidget(self.daily); r1.addWidget(QLabel("الساعة")); r1.addWidget(self.dt); r1.addStretch(); g.addRow(r1)
         r2 = QHBoxLayout(); r2.addWidget(self.weekly); r2.addWidget(QLabel("يوم")); r2.addWidget(self.wd); r2.addWidget(QLabel("الساعة")); r2.addWidget(self.wt); r2.addStretch(); g.addRow(r2)
