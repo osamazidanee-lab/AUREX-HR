@@ -42,7 +42,7 @@ else:
     from zkdesk.repo import Repo
     from zkdesk.gui import app as gui
     from datetime import date, datetime, timedelta
-    from zkdesk.gui import pages, theme
+    from zkdesk.gui import hr_pages, pages, theme
     theme.apply(app); pages.SYNC = True
     class FakeLic:
         info = {"features": ["hr", "payroll", "devices"], "name": "شركة النور", "exp": None}
@@ -50,35 +50,71 @@ else:
         def has(self, f): return True
     db = Db.sqlite(); schema.create(db); repo = Repo(db, bytes(range(32)))
     for d, m in (("المحاسبة", "سامر"), ("المبيعات", "هدى"), ("المستودع", "خالد")): repo.add_department(d, manager=m)
-    repo.add_shift("صباحية"); repo.add_shift("مسائية", "14:00", "22:00")
+    sa = repo.add_shift("صباحية"); sb = repo.add_shift("مسائية", "14:00", "22:00")
+    pid = repo.save_pattern(None, "3 صباحي / 3 مسائي / يومان راحة", [sa, sa, sa, sb, sb, sb, 0, 0])
     names = (("أحمد خالد", "0591111111", "محاسب", 1, "hourly", 22), ("سارة محمود", "0592222222", "مسؤولة مبيعات", 2, "monthly", 2600), ("محمد علي", "0593333333", "أمين مستودع", 3, "hourly", 18),
              ("ليلى حسن", "0594444444", "سكرتيرة", 1, "monthly", 2200), ("يوسف نبيل", "0595555555", "مندوب", 2, "hourly", 20), ("هنادي سامي", "0596666666", "محاسبة", 1, "monthly", 3000))
     import random; random.seed(7)
+    start0 = (date.today() - timedelta(days=45)).isoformat()
     for i, (n, ph, job, dep, st, pay) in enumerate(names, 1):
-        repo.add_employee(code=str(i), name_ar=n, phone=ph, job_title=job, dept_id=dep, shift_id=1, salary_type=st, hourly_rate=pay if st == "hourly" else 0, base_salary=pay if st == "monthly" else 0, allowances=100, hire_date="2024-03-01")
+        rot = i in (3, 5)
+        repo.add_employee(code=str(i), name_ar=n, phone=ph, job_title=job, dept_id=dep, shift_id=sa, salary_type=st, hourly_rate=pay if st == "hourly" else 0, base_salary=pay if st == "monthly" else 0,
+                          allowances=100, hire_date="2024-03-01", ot_rate=30 if i == 1 else 0, pattern_id=pid if rot else None, pattern_start=start0 if rot else "")
     repo.save_device(None, "بوابة الدخول الرئيسية", "192.168.1.201"); repo.save_device(None, "مدخل المستودع", "192.168.1.202"); repo.mark_synced(1, "CKPA2133700012")
+    import zkdesk.attendance as AT
+    emps = {e["code"]: e for e in repo.employees()}; shifts = {s["id"]: s for s in repo.shifts()}; pats = {p["id"]: p for p in repo.patterns()}
     today = date.today(); rows = []
-    for back in range(0, 40):
+    for back in range(0, 62):
         d = today - timedelta(days=back)
-        if d.weekday() in (4, 5): continue
-        for i in range(1, 7):
-            if random.random() < 0.08 and back: continue
-            inn = datetime(d.year, d.month, d.day, 8, 0) + timedelta(minutes=random.choice([-10, -3, 0, 4, 9, 25, 40]))
-            outt = datetime(d.year, d.month, d.day, 16, 0) + timedelta(minutes=random.choice([-30, 0, 5, 20, 60, 90]))
+        for code, e in emps.items():
+            sh = AT.resolver(e, shifts, pats, shifts[sa])(d)
+            if sh is None or (e["pattern_id"] is None and d.weekday() in (4, 5)): continue
+            if random.random() < 0.06 and back: continue
+            st, en = (int(x) for x in sh["start_t"].split(":")[0:1] + [0]), 0
+            inn = datetime(d.year, d.month, d.day, int(sh["start_t"][:2]), 0) + timedelta(minutes=random.choice([-10, -3, 0, 4, 9, 25, 40]))
+            outt = datetime(d.year, d.month, d.day, int(sh["end_t"][:2]), 0) + timedelta(minutes=random.choice([-30, 0, 5, 20, 60, 90]))
             if back == 0 and outt > datetime.now(): outt = None
-            rows.append((str(i), inn.strftime("%Y-%m-%d %H:%M:%S"), 0, 0))
-            if outt: rows.append((str(i), outt.strftime("%Y-%m-%d %H:%M:%S"), 0, 1))
+            rows.append((code, inn.strftime("%Y-%m-%d %H:%M:%S"), 0, 0))
+            if outt: rows.append((code, outt.strftime("%Y-%m-%d %H:%M:%S"), 0, 1))
     repo.add_punches(1, rows)
-    w = gui.MainWindow(repo, FakeLic(), {"username": "admin", "full_name": "أسامة زيدان"}); w.resize(1280, 800)
-    for i, n in enumerate(("dashboard", "employees", "departments", "shifts", "devices", "reports", "payroll", "license")):
-        w.side.setCurrentRow(i); app.processEvents()
-        if n == "reports": w.stack.widget(5).m.setCurrentIndex(1)
-        if n == "payroll": w.stack.widget(6).m.setCurrentIndex(1)
-        snap(w, "%02d_%s" % (i + 1, n), (1280, 800))
-    w.side.setCurrentRow(5); rp = w.stack.widget(5); rp.m.setCurrentIndex(1); rp.e.setCurrentIndex(1); app.processEvents(); snap(w, "09_report_detail", (1280, 800))
-    w.side.setCurrentRow(4); dv = w.stack.widget(4); dv.log.setPlainText("✅ نتيجة الفحص:\n   ✔ الوصول للشبكة: المنفذ 4370 مفتوح\n   ✔ الاتصال بالجهاز: تم الاتصال بنجاح\n   ✔ ساعة الجهاز: فرق 2 ثانية\n✅ تم: 128 بصمة جديدة من 340 (مستخدمو الجهاز 6)"); snap(w, "10_devices_log", (1280, 800))
-    snap(gui.EmployeeDialog(repo, repo.employees()[0]), "20_employee_dialog", (580, 540))
-    snap(pages.ShiftDialog(repo.shifts()[0]), "21_shift_dialog", (440, 520))
-    snap(pages.DeviceDialog(repo, repo.devices()[0]), "22_device_dialog", (400, 260))
-    snap(gui.DbCodeDialog(True), "30_db_code_dialog")
-    snap(gui.LoginDialog(db, True), "31_first_login_dialog")
+    prev = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m"); cur = today.strftime("%Y-%m")
+    repo.add_leave(2, "annual", (today + timedelta(days=3)).isoformat(), (today + timedelta(days=9)).isoformat(), "سفر", "approved", "admin")
+    repo.add_leave(4, "sick", today.isoformat(), today.isoformat(), "مراجعة طبيب", "approved", "admin")
+    repo.add_leave(1, "emergency", (today + timedelta(days=12)).isoformat(), (today + timedelta(days=13)).isoformat(), "ظرف عائلي")
+    repo.add_leave(3, "unpaid", (today - timedelta(days=5)).isoformat(), (today - timedelta(days=4)).isoformat(), "", "approved", "admin")
+    repo.add_loan(3, 1200, 200, cur, "سلفة طارئة"); repo.add_loan(5, 600, 150, prev, "")
+    repo.add_adjustment(1, cur, "overtime", 5 * 30, 5, "جرد نهاية الشهر"); repo.add_adjustment(2, cur, "bonus", 150, 0, "إنجاز مبيعات"); repo.add_adjustment(4, cur, "deduction", 40, 0, "تلف عهدة")
+    repo.set_setting("ins_pct", 7); repo.set_setting("tax_pct", 5)
+    from zkdesk import perms
+    repo.add_user("admin", "أسامة زيدان", "Str0ng-Passw0rd!x", "admin", "*"); repo.add_user("hr.noor", "نور (موارد بشرية)", "Another-Str0ng-1!zz", "hr", perms.role_perms("hr"))
+    repo.add_user("acc.sami", "سامي (محاسب)", "Another-Str0ng-1!yy", "accountant", perms.role_perms("accountant")); repo.add_user("view.guest", "ضيف", "Another-Str0ng-1!xx", "viewer", perms.role_perms("viewer"))
+    for what in ("تسجيل دخول", "إضافة موظف", "اعتماد إجازة #1", "تصدير كشف رواتب %s" % prev, "تعديل الموظف 3", "إضافة بند رواتب"): repo.audit("admin", what)
+    admin = {"id": 1, "username": "admin", "full_name": "أسامة زيدان", "role": "admin", "perms": "*"}
+    w = gui.MainWindow(repo, FakeLic(), admin); w.resize(1320, 840)
+    def go(key, name):
+        w.open(key); w.bg.cur = list(w.bg.tgt); w.bg.t = 3.0 + len(name) * 0.7; app.processEvents(); snap(w, name, (1320, 840))
+    go("home", "01_home")
+    for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license"), 2):
+        if k == "reports": w.page("reports").m.setCurrentIndex(0)
+        go(k, "%02d_%s" % (i, k))
+    w.page("reports").e.setCurrentIndex(3); go("reports", "20_report_rotation")
+    w.page("payroll").m.setCurrentIndex(0); go("payroll", "21_payroll_now")
+    dv = w.page("devices"); dv.log_box.setPlainText("✅ نتيجة الفحص:\n   ✔ الوصول للشبكة: المنفذ 4370 مفتوح\n   ✔ الاتصال بالجهاز: تم الاتصال بنجاح\n   ✔ ساعة الجهاز: فرق 2 ثانية\n✅ تم: 128 بصمة جديدة من 340"); go("devices", "22_devices_log")
+    snap(gui.EmployeeDialog(repo, repo.employees()[2]), "30_employee_dialog", (600, 560))
+    d = gui.EmployeeDialog(repo, repo.employees()[2]); d.findChild(gui.QWidget); tabs = d.findChildren(gui.QWidget)[0]
+    snap(pages.PatternEditor(repo, repo.patterns()[0]), "31_pattern_editor", (520, 600))
+    snap(hr_pages.UserDialog(repo, repo.users()[1]), "32_user_dialog", (640, 720))
+    snap(hr_pages.AdjustDialog(repo, cur), "33_adjust_dialog", (460, 380))
+    snap(hr_pages.LeaveDialog(repo, True), "34_leave_dialog", (440, 340))
+    snap(pages.ShiftDialog(repo.shifts()[1]), "35_shift_dialog", (440, 520))
+    snap(gui.DbCodeDialog(True), "40_db_code_dialog"); snap(gui.LoginDialog(db, False), "41_login_dialog")
+    # متحرك: إطارات للخلفية
+    w.open("home"); w.bg.cur = list(w.bg.tgt); import os as _o; _o.makedirs(os.path.join(out, "anim"), exist_ok=True)
+    for k in range(30):
+        w.bg.t += 0.085; app.processEvents(); w.grab().scaled(880, 560, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).save(os.path.join(out, "anim", "f%02d.png" % k))
+    for k, key in enumerate(("leaves", "payroll", "users", "devices")):
+        w.open(key)
+        for j in range(8):
+            w.bg.cur = [QColorLerp(a, b, 0.12 * (j + 1)) for a, b in zip(w.bg.cur, w.bg.tgt)] if False else w.bg.cur
+            w.bg.tick() if hasattr(w.bg, "tick") else None; w.bg.t += 0.1; app.processEvents()
+        w.bg.cur = list(w.bg.tgt); w.bg.t += 0.2; app.processEvents(); w.grab().scaled(880, 560, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).save(os.path.join(out, "anim", "t%d.png" % k))

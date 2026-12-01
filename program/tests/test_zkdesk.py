@@ -14,7 +14,7 @@ def make_dbs():
     cs = os.environ.get("ZK_TEST_MSSQL")
     if cs:
         d = Db.mssql(cs)
-        for t in ("employees", "shifts", "departments", "users", "meta"):
+        for t in ("leaves", "loans", "adjustments", "audit", "punches", "devices", "holidays", "employees", "patterns", "shifts", "departments", "users", "meta"):
             d.x("IF OBJECT_ID('%s') IS NOT NULL DROP TABLE %s" % (t, t))
         dbs.append(("mssql", d))
     return dbs
