@@ -129,6 +129,14 @@ jobs:
         working-directory: program
         shell: pwsh
         run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name ZKAttendancePro4 --icon assets\logo.ico --hidden-import pyodbc run_desktop.py
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build desktop installer
+        working-directory: program
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_desktop.iss
+          if (-not (Test-Path installer_output\ZKAttendancePro4_Setup_4.0.0.exe)) { Write-Error 'installer not produced'; exit 1 }
       - name: Publish to branch builds-desktop
         shell: pwsh
         env:
@@ -136,7 +144,7 @@ jobs:
         run: |
           $tmp = Join-Path $env:RUNNER_TEMP 'builds-desktop'
           New-Item -ItemType Directory -Force $tmp | Out-Null
-          Copy-Item program/dist/ZKAttendancePro4.exe $tmp
+          Copy-Item program/installer_output/ZKAttendancePro4_Setup_4.0.0.exe $tmp
           Set-Location $tmp
           git init -q
           git checkout -q -b builds-desktop
