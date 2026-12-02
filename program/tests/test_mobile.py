@@ -135,3 +135,17 @@ def test_rejects_unofficial_app_signature():
     for bad in ("", "deadbeef"):
         with pytest.raises(mobile.ApiError) as e:
             st.pair(code, "x", "d", bad, "192.168.1.5"); assert e.value.status == 403
+
+
+def test_external_address_and_payload():
+    assert mobile.public_ip(lambda u: b"203.0.113.7\n") == "203.0.113.7"
+    with pytest.raises(ValueError):
+        mobile.public_ip(lambda u: b"<html>no</html>")
+    assert mobile.clean_host(" Office.Example.com ") == "office.example.com" and mobile.clean_host("203.0.113.7") == "203.0.113.7" and mobile.clean_host("") == ""
+    for bad in ("http://x.com", "a b", "x.com/path", "-bad.com", "nodots"):
+        with pytest.raises(ValueError):
+            mobile.clean_host(bad)
+    repo = mk(); srv = mobile.Server(repo, 8787); srv.fingerprint = "f" * 64
+    assert "x" not in json.loads(srv.qr_payload("12345678"))
+    repo.set_setting("mobile_external", "203.0.113.7")
+    d = json.loads(srv.qr_payload("12345678")); assert d["x"] == "203.0.113.7" and d["c"] == "12345678" and d["p"] == 8787

@@ -294,7 +294,11 @@ class MobilePage(Page):
         self.on = QCheckBox("تفعيل الربط مع الجوال"); self.port = QSpinBox(); self.port.setRange(1024, 65000); self.port.setValue(8787); self.port.setLayoutDirection(Qt.LeftToRight)
         self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
         self.addr = QLabel(""); self.addr.setTextInteractionFlags(Qt.TextSelectableByMouse); self.addr.setLayoutDirection(Qt.LeftToRight)
-        g.addRow(self.on); g.addRow("المنفذ", self.port); g.addRow(self.pub); g.addRow("عنوان هذا الكمبيوتر", self.addr)
+        self.ext = QLineEdit(); self.ext.setLayoutDirection(Qt.LeftToRight); self.ext.setPlaceholderText("مثال: 203.0.113.7 أو office.example.com (اختياري — للاتصال من خارج الشركة)")
+        eb = QPushButton("🌐 اكتشاف IP الخارجي تلقائياً"); eb.setProperty("perm", "automation"); eb.clicked.connect(self.find_ip)
+        er = QHBoxLayout(); er.addWidget(self.ext, 1); er.addWidget(eb)
+        hint = QLabel("للاتصال من خارج الشركة: 1) اضغط «اكتشاف IP الخارجي».  2) في الراوتر افتح المنفذ (Port Forwarding) من هذا المنفذ إلى عنوان هذا الكمبيوتر أعلاه.  3) فعّل الخيار السابق واحفظ، ثم أنشئ كود ربط — سيحمل العنوانين، والتطبيق يجرّب المحلي أولاً ثم الخارجي. الأكثر أماناً: Tailscale بدل فتح المنفذ."); hint.setObjectName("hint"); hint.setWordWrap(True)
+        g.addRow(self.on); g.addRow("المنفذ", self.port); g.addRow(self.pub); g.addRow("عنوان هذا الكمبيوتر", self.addr); g.addRow("العنوان الخارجي", er); g.addRow(hint)
         r = QHBoxLayout()
         for text, fn in (("💾 حفظ وتطبيق", self.save), ("🔑 إنشاء كود ربط", self.make_code)):
             b = QPushButton(text); b.setProperty("perm", "automation"); b.clicked.connect(fn); r.addWidget(b)
@@ -320,7 +324,7 @@ class MobilePage(Page):
     def refresh(self):
         from .. import mobile
         r = self.repo
-        self.on.setChecked(r.setting("mobile_enabled", "0") == "1"); self.port.setValue(int(r.num_setting("mobile_port", 8787))); self.pub.setChecked(r.setting("mobile_public", "0") == "1")
+        self.on.setChecked(r.setting("mobile_enabled", "0") == "1"); self.port.setValue(int(r.num_setting("mobile_port", 8787))); self.pub.setChecked(r.setting("mobile_public", "0") == "1"); self.ext.setText(r.setting("mobile_external", ""))
         self.addr.setText("%s:%d" % (mobile.lan_ip(), self.port.value()))
         v = r.setting("mobile_apk_version", ""); self.apkv.setText("نسخة التطبيق المنشورة للتحديث: %s" % (v or "لا يوجد"))
         self.tick()
@@ -348,6 +352,14 @@ class MobilePage(Page):
             return False
         r = self.repo
         r.set_setting("mobile_enabled", "1" if self.on.isChecked() else "0"); r.set_setting("mobile_port", self.port.value()); r.set_setting("mobile_public", "1" if self.pub.isChecked() else "0")
+        from .. import mobile
+        try:
+            ext = mobile.clean_host(self.ext.text())
+        except ValueError as e:
+            say(self, str(e), True, "ربط الجوال"); return False
+        r.set_setting("mobile_external", ext)
+        if ext and not self.pub.isChecked():
+            self.pub.setChecked(True); r.set_setting("mobile_public", "1")           # الاتصال الخارجي يحتاج السماح بالعناوين العامة
         err = ""
         if self.win:
             err = self.win.apply_mobile()
@@ -374,6 +386,18 @@ class MobilePage(Page):
         else:
             self.codebox.setText(html); self.paylbl.setText("نص الربط (للّصق في التطبيق):\n" + payload)
         self.log("إنشاء كود ربط جوال")
+
+    def find_ip(self):
+        from .. import mobile
+        if not self.need("automation"):
+            return
+
+        def done(ip, err):
+            if err:
+                say(self, str(err), True, "ربط الجوال")
+            else:
+                self.ext.setText(ip); say(self, "عنوانك الخارجي: %s\nاضغط «حفظ وتطبيق» ثم افتح المنفذ في الراوتر." % ip, False, "ربط الجوال")
+        pages.run_bg(self, mobile.public_ip, done)
 
     def decide(self, ok):
         if not self.need("automation"):

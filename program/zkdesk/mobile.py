@@ -42,6 +42,36 @@ def lan_ip():
         s.close()
 
 
+def public_ip(opener=None):
+    """يكتشف عنوان IP الخارجي لهذا الإنترنت (يحتاج اتصالاً). يرجع نصاً أو يرمي ValueError."""
+    import urllib.request
+    last = None
+    for url in ("https://api.ipify.org", "https://ipv4.icanhazip.com"):
+        try:
+            raw = (opener or (lambda u: urllib.request.urlopen(u, timeout=8).read()))(url)
+            ip = (raw.decode() if isinstance(raw, bytes) else str(raw)).strip()
+            ipaddress.ip_address(ip)
+            return ip
+        except Exception as e:
+            last = e
+    raise ValueError("تعذّر معرفة العنوان الخارجي (تحقق من الإنترنت): %s" % str(last)[:60])
+
+
+def clean_host(h):
+    """يقبل IP أو اسم نطاق فقط (يرفض الروابط والمسافات والرموز)."""
+    h = (h or "").strip()
+    if not h:
+        return ""
+    try:
+        ipaddress.ip_address(h); return h
+    except ValueError:
+        pass
+    import re
+    if re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+", h):
+        return h.lower()
+    raise ValueError("العنوان غير صالح: اكتب IP أو اسم نطاق فقط")
+
+
 def ensure_cert(d=None):
     """شهادة TLS ذاتية (تُنشأ مرة واحدة). ترجع (مسار الشهادة، مسار المفتاح، بصمة SHA-256 بالهيكس)."""
     from cryptography import x509
@@ -389,4 +419,8 @@ class Server:
             self.httpd.shutdown(); self.httpd.server_close(); self.httpd = None
 
     def qr_payload(self, code):
-        return json.dumps({"v": 1, "h": lan_ip(), "p": self.port, "c": code, "f": self.fingerprint}, separators=(",", ":"))
+        d = {"v": 1, "h": lan_ip(), "p": self.port, "c": code, "f": self.fingerprint}
+        x = self.repo.setting("mobile_external", "")
+        if x:
+            d["x"] = x                       # عنوان خارجي احتياطي: يجرّبه التطبيق إن لم يجد الكمبيوتر على الشبكة المحلية
+        return json.dumps(d, separators=(",", ":"))

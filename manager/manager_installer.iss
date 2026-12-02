@@ -1,6 +1,6 @@
 ; ZK License Manager - installer (Inno Setup 6). For the OWNER only.
 #define AppName "ZK License Manager"
-#define AppVer "5.0.4"
+#define AppVer "5.0.5"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 

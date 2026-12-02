@@ -17,10 +17,10 @@ import javax.net.ssl.X509TrustManager
 class ApiEx(val code: Int, msg: String) : Exception(msg)
 
 /** اتصال مشفّر بالكمبيوتر: تثبيت بصمة الشهادة (Pinning) + توقيع كل طلب بـ HMAC (الوقت + nonce) — السرّ نفسه لا يُرسل أبداً. */
-class Api(private val host: String, private val port: Int, private val fp: String, private val device: String? = null, private val secret: String? = null) {
+class Api(private val hosts: List<String>, private val port: Int, private val fp: String, private val device: String? = null, private val secret: String? = null) {
     private val rnd = SecureRandom()
 
-    private fun open(path: String): HttpsURLConnection {
+    private fun open(host: String, path: String): HttpsURLConnection {
         val tm = object : X509TrustManager {
             override fun checkClientTrusted(c: Array<X509Certificate>, a: String) {}
             override fun checkServerTrusted(c: Array<X509Certificate>, a: String) {
@@ -33,7 +33,7 @@ class Api(private val host: String, private val port: Int, private val fp: Strin
         val c = URL("https://$host:$port$path").openConnection() as HttpsURLConnection
         c.sslSocketFactory = ctx.socketFactory
         c.hostnameVerifier = HostnameVerifier { _, _ -> true }     // الهوية مثبّتة بالبصمة لا بالاسم
-        c.connectTimeout = 8000; c.readTimeout = 20000
+        c.connectTimeout = if (hosts.size > 1) 4000 else 8000; c.readTimeout = 20000
         return c
     }
 
@@ -43,9 +43,18 @@ class Api(private val host: String, private val port: Int, private val fp: Strin
         return mac.doFinal(msg.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
+    /** يجرّب العناوين بالترتيب (المحلي ثم الخارجي): ينتقل للتالي فقط عند تعذّر الاتصال، أما رفض الخادم فيُرفع فوراً. */
     fun call(method: String, path: String, json: JSONObject? = null, signed: Boolean = true): ByteArray {
+        var last: Exception? = null
+        for (h in hosts) {
+            try { return once(h, method, path, json, signed) } catch (e: ApiEx) { throw e } catch (e: java.io.IOException) { last = e }
+        }
+        throw ApiEx(0, "تعذّر الوصول للكمبيوتر: " + (last?.message ?: "تأكد أنه يعمل وأنك على نفس الشبكة أو أن العنوان الخارجي مفتوح"))
+    }
+
+    private fun once(host: String, method: String, path: String, json: JSONObject?, signed: Boolean): ByteArray {
         val body = json?.toString()?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
-        val c = open(path)
+        val c = open(host, path)
         try {
             c.requestMethod = method
             if (signed) {
@@ -70,7 +79,7 @@ class Api(private val host: String, private val port: Int, private val fp: Strin
     companion object {
         fun from(s: Store): Api? {
             if (!s.paired) return null
-            return Api(s.get("host") ?: return null, (s.get("port") ?: return null).toInt(), s.get("fp") ?: return null, s.get("device"), s.get("secret"))
+            return Api(listOfNotNull(s.get("host"), s.get("xhost")?.takeIf { it.isNotEmpty() }), (s.get("port") ?: return null).toInt(), s.get("fp") ?: return null, s.get("device"), s.get("secret"))
         }
     }
 }

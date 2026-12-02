@@ -1,6 +1,6 @@
 ; ZK Doctor - فحص وصيانة ZK Attendance Pro (Inno Setup 6)
 #define AppName "ZK Doctor"
-#define AppVer "5.0.4"
+#define AppVer "5.0.5"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -16,6 +16,8 @@ UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\ZKDoctor.exe
 SetupIconFile=assets\logo.ico
 WizardStyle=modern
+WizardImageFile=assets\oz_wizard_large.bmp
+WizardSmallImageFile=assets\oz_wizard_small.bmp
 OutputDir=installer_output
 OutputBaseFilename=ZKDoctor_Setup_{#AppVer}
 Compression=lzma2/max
