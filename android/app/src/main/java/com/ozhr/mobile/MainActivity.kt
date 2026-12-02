@@ -2,6 +2,7 @@ package com.ozhr.mobile
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -70,8 +71,15 @@ class MainActivity : AppCompatActivity() {
         if (!store.paired) { startActivity(Intent(this, PairActivity::class.java)); return }
         if (!store.hasPin || !Session.unlocked) { Session.bgAt = 0; startActivity(Intent(this, LockActivity::class.java)); return }
         Session.bgAt = 0
+        if (Build.VERSION.SDK_INT >= 33 && !Notifier.allowed(this) && Notifier.enabled(store) && !asked) {
+            asked = true; requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+        Notifier.start(this)
         select(tab)
     }
+
+    private var asked = false
+    override fun onRequestPermissionsResult(r: Int, p: Array<out String>, g: IntArray) { super.onRequestPermissionsResult(r, p, g); Notifier.start(this) }
 
     private fun select(i: Int) {
         tab = i; gen++
@@ -246,12 +254,22 @@ class MainActivity : AppCompatActivity() {
         content.addView(button(if (store.biometric) "إيقاف الفتح بالبصمة" else "تفعيل الفتح بالبصمة", 1) { store.put("bio", if (store.biometric) "0" else "1"); select(4) })
         content.addView(button("تغيير كلمة السر", 1) { changePin() })
         content.addView(button("🔒  قفل التطبيق الآن") { Session.unlocked = false; gate() })
+        content.addView(section("الإشعارات الصوتية", "تنبيه بصوت عند تأخر موظف أو وصول طلب جديد"))
+        content.addView(button(if (Notifier.enabled(store)) "🔔  الإشعارات مفعّلة — اضغط للإيقاف" else "🔕  الإشعارات متوقفة — اضغط للتفعيل", 1) {
+            if (Notifier.enabled(store)) { store.put("notify", "0"); Notifier.stop(this) } else { store.put("notify", "1"); asked = false; gate(); Notifier.start(this) }
+            select(4)
+        })
+        content.addView(button("🔊  تجربة صوت الإشعار", 1) {
+            if (!Notifier.allowed(this)) Toast.makeText(this, "اسمح بالإشعارات من إعدادات الجوال للتطبيق", Toast.LENGTH_LONG).show()
+            else Notifier.alert(this, 102, "تجربة الإشعار", "إذا سمعت الصوت فالتنبيهات تعمل")
+        })
+        content.addView(text("ملاحظة: لا تُغلق التطبيق من قائمة التطبيقات الأخيرة، وفي بعض الأجهزة (شاومي/سامسونج/هواوي) اسمح للتطبيق بالعمل في الخلفية وبدون توفير البطارية.", 12f, C.MUTED))
         content.addView(section("التحديث", "يُحمَّل من الكمبيوتر مباشرة"))
         content.addView(button("فحص التحديثات", 1) { checkUpdate(true) })
         content.addView(section("إلغاء الربط", "يمسح بيانات الربط من هذا الجوال فقط"))
         content.addView(button("إلغاء الربط ومسح البيانات", 2) {
             AlertDialog.Builder(this).setTitle("إلغاء الربط").setMessage("سيُمسح الربط من هذا الجوال ويلزم ربطه من جديد. متابعة؟")
-                .setPositiveButton("نعم") { _, _ -> store.wipe(); Session.unlocked = false; gate() }.setNegativeButton("لا", null).show()
+                .setPositiveButton("نعم") { _, _ -> Notifier.stop(this); store.wipe(); Session.unlocked = false; gate() }.setNegativeButton("لا", null).show()
         })
     }
 
