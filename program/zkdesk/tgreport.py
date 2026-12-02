@@ -99,7 +99,7 @@ def run_due(repo, now=None, opener=None):
 
 
 HELP = ("🤖 <b>أوامر البوت</b>\n/now — الموجودون والغائبون الآن\n/absent — أسماء الغائبين اليوم\n/today — جدول اليوم\n/week — التقرير الأسبوعي\n"
-        "/month — تقرير الموظفين لهذا الشهر\n/payroll — كشف الرواتب لهذا الشهر\n/help — هذه القائمة")
+        "/emp 12 — بطاقة الموظف رقم 12 (حضور وسلف وصافي)\n/month — تقرير الموظفين لهذا الشهر\n/payroll — كشف الرواتب لهذا الشهر\n/help — هذه القائمة")
 COMMANDS = {"/now": "now", "/absent": "absent", "/today": "daily", "/week": "weekly", "/month": "month", "/payroll": "payroll"}
 
 
@@ -120,9 +120,13 @@ def poll_commands(repo, opener=None):
         m = u.get("message") or {}
         if str((m.get("chat") or {}).get("id", "")) != str(c["chat"]).strip():
             continue
-        cmd = (m.get("text") or "").strip().split("@")[0].split(" ")[0].lower()
+        parts = (m.get("text") or "").strip().split()
+        cmd = parts[0].split("@")[0].lower() if parts else ""
         try:
-            if cmd in COMMANDS:
+            if cmd == "/emp":
+                txt = summary.employee_card_text(repo, parts[1] if len(parts) > 1 else "", None, c["company"]) if len(parts) > 1 else "اكتب رقم الموظف: /emp 12"
+                send(c["token"], c["chat"], txt, opener); n += 1
+            elif cmd in COMMANDS:
                 txt = build(repo, COMMANDS[cmd]); send(c["token"], c["chat"], txt, opener); n += 1
             elif cmd in ("/help", "/start"):
                 send(c["token"], c["chat"], HELP, opener); n += 1

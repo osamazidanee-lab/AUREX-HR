@@ -163,3 +163,17 @@ def monthly_payroll_report(repo, month=None, company=""):
     head = "💰 <b>كشف الرواتب الشهري</b>%s\n📅 %s\n" % (" — " + _esc(company) if company else "", month)
     body = _table(["الموظف", "أساسي", "خصم", "قسط", "الصافي"], rows, [14, 8, 7, 7, 9]) if rows else "لا توجد بيانات"
     return head + "<pre>" + _esc(body) + "</pre>\n📌 إجمالي الصافي: <b>%.2f</b>" % net
+
+
+def employee_card_text(repo, code, month=None, company=""):
+    """بطاقة موظف واحد لتيليجرام (حضور، إضافي، سلف، صافي). code = رقم الموظف."""
+    month = month or date.today().strftime("%Y-%m")
+    emp = next((e for e in repo.employees() if str(e["code"]).strip() == str(code).strip()), None)
+    if not emp:
+        return "❓ لا يوجد موظف بالرقم %s" % _esc(str(code)[:20])
+    c = employee_card(repo, emp["id"], month)
+    return ("👤 <b>%s</b> (رقم %s)%s\n📅 %s\n\n"
+            "✅ أيام الدوام: %s من %s\n❌ غياب: %s   ⏰ أيام تأخر: %s   🏖 إجازة: %s\n⏱ ساعات: %s   ➕ إضافي: %s س (%s)\n"
+            "\n💳 سلف جديدة: %s (بقيمة %s)\n📉 قسط الشهر: %s   المتبقي: %s\n🎁 مكافآت: %s   ➖ خصومات: %s\n\n💰 <b>الصافي: %s</b>") % (
+        _esc(c["name"]), _esc(str(c["code"])), " — " + _esc(company) if company else "", month, c["days_worked"], c["work_days"], c["absent"], c["late_days"], c["leave_days"],
+        c["hours"], c["ot_hours"], c["ot_pay"], c["loans_new_count"], c["loans_new_amount"], c["loan_installment"], c["loan_remaining"], c["bonus"], c["deduct_other"], c["net"])

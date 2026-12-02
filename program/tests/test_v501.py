@@ -147,3 +147,37 @@ def test_now_monthly_and_commands():
                 {"update_id": 8, "message": {"chat": {"id": 99}, "text": "/payroll"}}]}).encode()
         sent.append(json.loads(req.data.decode("utf-8"))); return b'{"ok": true}'
     assert tgreport.poll_commands(repo, op) == 1 and len(sent) == 1 and repo.num_setting("tg_offset", 0) == 9
+
+
+def test_attendance_alerts():
+    repo = mk(); repo.add_employee(code="1", name_ar="أحمد", hourly_rate=10, salary_type="hourly"); repo.add_employee(code="2", name_ar="سامي", hourly_rate=10, salary_type="hourly")
+    repo.set_secret("tg_token", "1:abc"); repo.set_setting("tg_chat", "5")
+    repo.add_punches(1, [("1", "2026-11-02 08:45:00", 0, 0)])           # الاثنين، وردية 08:00
+    tg = Tg(); now = datetime(2026, 11, 2, 9, 30)
+    assert automation.attendance_alerts(repo, now, tg) == []             # معطّل
+    repo.set_setting("tg_late_alert", "1"); repo.set_setting("tg_noshow_h", 1)
+    r = automation.attendance_alerts(repo, now, tg)
+    assert ("late", 1) in r and ("miss", 1) in r and len(tg.sent) == 2
+    assert "أحمد" in tg.sent[0]["text"] and "سامي" in tg.sent[1]["text"]
+    assert automation.attendance_alerts(repo, now, tg) == [] and len(tg.sent) == 2   # لا تكرار
+
+
+def test_forgot_punch_alert():
+    repo = mk(); repo.add_employee(code="1", name_ar="أحمد", hourly_rate=10, salary_type="hourly")
+    repo.set_secret("tg_token", "1:abc"); repo.set_setting("tg_chat", "5"); repo.set_setting("tg_forgot_alert", "1")
+    repo.add_punches(1, [("1", "2026-11-02 08:00:00", 0, 0)])
+    tg = Tg()
+    assert automation.attendance_alerts(repo, datetime(2026, 11, 2, 15, 0), tg) == []      # الدوام لم ينته بعد
+    assert automation.attendance_alerts(repo, datetime(2026, 11, 2, 17, 30), tg) == [("forgot", 1)] and "نسي" in tg.sent[0]["text"]
+    assert automation.attendance_alerts(repo, datetime(2026, 11, 2, 18, 0), tg) == []
+
+
+def test_emp_command():
+    repo = mk(); seed(repo); repo.set_secret("tg_token", "1:abc"); repo.set_setting("tg_chat", "5")
+    assert "أحمد" in summary.employee_card_text(repo, "1", "2026-11") and "لا يوجد" in summary.employee_card_text(repo, "99")
+    sent = []
+    def op(req):
+        if "getUpdates" in req.full_url:
+            return json.dumps({"ok": True, "result": [{"update_id": 1, "message": {"chat": {"id": 5}, "text": "/emp 1"}}, {"update_id": 2, "message": {"chat": {"id": 5}, "text": "/emp"}}]}).encode()
+        sent.append(json.loads(req.data.decode("utf-8"))["text"]); return b'{"ok": true}'
+    assert tgreport.poll_commands(repo, op) == 2 and "أحمد" in sent[0] and "رقم الموظف" in sent[1]
