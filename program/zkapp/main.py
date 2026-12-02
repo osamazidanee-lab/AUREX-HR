@@ -93,14 +93,14 @@ def selftest(path):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from . import license_pub, licformat as lf
         pk = Ed25519PrivateKey.generate()
-        old = license_pub.PUBLIC_KEY
+        old = license_pub.PUBLIC_KEY; old_keys = getattr(license_pub, "PUBLIC_KEYS", ()); license_pub.PUBLIC_KEYS = ()
         license_pub.PUBLIC_KEY = lf.b32(pk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
         mid = lic.machine_id()
         okc, _, inf = lic.parse(lf.make_activation(pk, mid, date.today() + timedelta(days=5), ["hr", "payroll"], 7, 2, "Selftest"))
         assert okc and inf["max_emp"] == 7 and inf["features"] == {"hr", "payroll"}
         assert not lic.parse(lf.make_activation(pk, "AAAA-BBBB-CCCC", None, ["hr"]))[0]
         assert lic.verify_dbcode(lf.make_dbcode(pk, mid))[0]
-        license_pub.PUBLIC_KEY = old
+        license_pub.PUBLIC_KEY = old; license_pub.PUBLIC_KEYS = old_keys
         out.append("license_roundtrip=ok")
         blob = backup.make_encrypted("password123")
         backup.restore_encrypted(blob, "password123")
