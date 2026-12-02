@@ -1,7 +1,7 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QFont
+from PySide6.QtGui import QIcon, QDesktopServices, QFont
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
@@ -15,7 +15,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog
 
-VERSION = "5.0.4"
+VERSION = "5.1.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -43,7 +43,7 @@ class UnlockDialog(QDialog):
     def __init__(self, first, db_path=None):
         super().__init__()
         self.first, self.fails = first, 0
-        self.setWindowTitle("ZK Attendance Pro - " + ("إنشاء قاعدة البيانات" if first else "فتح قاعدة البيانات"))
+        self.setWindowTitle("OZ_HR - " + ("إنشاء قاعدة البيانات" if first else "فتح قاعدة البيانات"))
         self.resize(480, 300)
         v = QVBoxLayout(self); v.addWidget(brand_label(200))
         v.addWidget(QLabel(("هذا أول تشغيل: اختر <b>كلمة سر لقاعدة البيانات</b>. ستُطلب عند كل فتح للبرنامج، ولا يمكن استرجاعها إن نُسيت." if first
@@ -87,7 +87,7 @@ class ActivateDialog(QDialog):
         to = lic.owner_email()
         if not to:
             return msg(self, "البريد", "لم يُضبط بريد المالك في هذه النسخة.", True)
-        QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب تفعيل ZK Attendance Pro", lf.build_request("", "", "", lic.machine_id()))))
+        QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب تفعيل OZ_HR", lf.build_request("", "", "", lic.machine_id()))))
 
     def tg(self):
         bot = lic.telegram_bot()
@@ -177,13 +177,18 @@ class LoginDialog(QDialog):
         self.accept()
 
 
-def brand_label(width=150):
+def _oz_pixmap(which="LOGO_PNG_B64"):
     import base64
     from PySide6.QtGui import QPixmap
-    from zkapp import brand
-    pm = QPixmap(); pm.loadFromData(brand.LOGO_JPG)
-    l = QLabel(); l.setPixmap(pm.scaledToWidth(width, Qt.SmoothTransformation)); l.setAlignment(Qt.AlignCenter)
-    l.setStyleSheet("background:white;border-radius:14px;padding:6px"); return l
+    from . import oz_brand
+    pm = QPixmap(); pm.loadFromData(base64.b64decode(getattr(oz_brand, which))); return pm
+
+
+def brand_label(width=150):
+    """شعار OZ_HR (PNG شفاف) بحجم الواجهة."""
+    pm = _oz_pixmap()
+    l = QLabel(); l.setPixmap(pm.scaledToWidth(int(width * 1.5), Qt.SmoothTransformation)); l.setAlignment(Qt.AlignCenter)
+    l.setStyleSheet("background:transparent;padding:4px"); return l
 
 
 class LicensePage(pages.Page):
@@ -228,7 +233,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.repo, self.lc, self.user = repo, lc, user
         self.granted = perms.parse(user)
-        self.setWindowTitle("ZK Attendance Pro %s - %s" % (VERSION, user.get("full_name") or user["username"]))
+        self.setWindowTitle("OZ_HR %s - %s" % (VERSION, user.get("full_name") or user["username"]))
         self.resize(1320, 840)
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
@@ -364,7 +369,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(self.index[key])
         w = self.stack.currentWidget()
         if key == "home":
-            self.back.hide(); self.crumb.setText("ZK Attendance Pro"); self.dash.refresh()
+            self.back.hide(); self.crumb.setText("OZ_HR"); self.dash.refresh()
         else:
             self.back.show(); self.crumb.setText("  " + SECTIONS[key][0])
         if hasattr(w, "refresh") and key != "home":
@@ -423,6 +428,7 @@ def start_db(app):
 
 def main():
     app = QApplication(sys.argv)
+    app.setApplicationName("OZ_HR"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
     app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
     got = start_db(app)
     if not got:

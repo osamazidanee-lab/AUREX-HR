@@ -15,7 +15,7 @@ STATUS_COL = {"leave": "#0d9488", "unpaid": "#d97706", "present": "#16a34a", "la
 LAST_MSG = []
 
 
-def say(parent, text, error=False, title="ZK Attendance Pro"):
+def say(parent, text, error=False, title="OZ_HR"):
     if SYNC:                                  # اختبارات: بلا نوافذ حاجبة
         LAST_MSG.append((title, text, error)); return
     (QMessageBox.warning if error else QMessageBox.information)(parent, title, text)
