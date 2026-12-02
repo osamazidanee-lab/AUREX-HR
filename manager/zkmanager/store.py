@@ -145,6 +145,26 @@ class Vault:
         self._need()
         return lf.b32(self.priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
 
+    def key_id(self):
+        return lf.key_id(lf.b32d(self.public_text()))
+
+    def matches_program(self):
+        from .expected_key import EXPECTED_PUB
+        return self.public_text() == EXPECTED_PUB
+
+    def replace_key(self, seed):
+        """يستبدل مفتاح التوقيع بمفتاح مالك مستورد (يبقى العملاء في السجل لكن أكوادهم القديمة تبطل)."""
+        self._need()
+        priv = Ed25519PrivateKey.from_private_bytes(seed)
+        raw = priv.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+        with self.mu:
+            self.priv = priv
+            _atomic(KEYFILE, _enc(_sub(self.master, b"owner"), raw, b"owner"))
+            _atomic(PUBFILE, (self.public_text() + "\n").encode())
+            self.reg["log"].append({"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "what": "استيراد مفتاح المالك: " + self.key_id()})
+            self._save_reg_unlocked()
+        self.write_build_config(); self.auto_backup()
+
     def _save_reg(self):
         with self.mu:
             self._save_reg_unlocked()

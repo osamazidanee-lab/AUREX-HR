@@ -126,6 +126,31 @@ class PasswordDialog(QDialog):
         self.accept()
 
 
+def fix_key_mismatch(parent):
+    """يعرض استيراد مفتاح المالك إن لم يطابق مفتاح المدير مفتاح البرامج المبنية. يرجع True إن صار مطابقاً."""
+    from .expected_key import EXPECTED_PUB
+    if store_v.matches_program():
+        return True
+    mine, want = store_v.key_id(), lf.key_id(lf.b32d(EXPECTED_PUB))
+    if not ask(parent, "⚠️ مفتاح هذا المدير (%s) لا يطابق مفتاح البرنامج (%s).\n\nلهذا يظهر في البرنامج «التوقيع لا يطابق مفتاح هذا البرنامج» مهما أصدرت من أكواد.\n\nاضغط «نعم» لاستيراد مفتاح المالك الآن (ملف owner_key.zkowner + العبارة). أكواد العملاء السابقة ستبطل وتُصدر لهم أكواد جديدة." % (mine, want)):
+        return False
+    p, _ = QFileDialog.getOpenFileName(parent, "اختر ملف مفتاح المالك", "", "ZK owner key (*.zkowner)")
+    if not p:
+        return False
+    ph, ok = QInputDialog.getText(parent, "عبارة المفتاح", "اكتب عبارة المفتاح (XXXXX-XXXXX-XXXXX-XXXXX):", QLineEdit.Normal)
+    if not ok:
+        return False
+    try:
+        store_v.replace_key(store.read_owner_file(p, ph))
+    except store.BadPassword:
+        say(parent, "العبارة غير صحيحة", True); return False
+    except ValueError as e:
+        say(parent, str(e), True); return False
+    if store_v.matches_program():
+        say(parent, "✔ تمت المطابقة. بصمة المدير الآن %s — نفس بصمة البرنامج. أصدر أكواداً جديدة وجرّب." % store_v.key_id()); return True
+    say(parent, "الملف صحيح لكنه لا يطابق مفتاح هذه النسخة من البرامج (%s)." % store_v.key_id(), True); return False
+
+
 store_v = None      # Vault المشترك
 BOT = None
 
@@ -482,7 +507,8 @@ class SettingsPage(QWidget):
         super().__init__()
         v = QVBoxLayout(self)
         g = QGroupBox("المفتاح العام (يُدمج في برنامج العملاء عند البناء)"); h = QVBoxLayout(g)
-        self.pub = code_box(""); h.addWidget(self.pub); b = QPushButton("نسخ"); b.clicked.connect(lambda: copy(self.pub.toPlainText())); h.addWidget(b); v.addWidget(g)
+        self.pub = code_box(""); h.addWidget(self.pub); b = QPushButton("نسخ"); b.clicked.connect(lambda: copy(self.pub.toPlainText())); h.addWidget(b)
+        kb = QPushButton("🔑 مطابقة مفتاح البرنامج (استيراد مفتاح المالك)"); kb.clicked.connect(lambda: (fix_key_mismatch(self), self.refresh())); h.addWidget(kb); v.addWidget(g)
         g2 = QGroupBox("البريد الإلكتروني"); f = QFormLayout(g2)
         self.owner_email, self.host, self.user, self.pw, self.from_name = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         self.pw.setEchoMode(QLineEdit.Password); self.port = QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(465)
@@ -577,7 +603,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ZK License Manager 5.0.3 - مركز التراخيص"); self.resize(1180, 780)
+        self.setWindowTitle("ZK License Manager 5.0.4 - مركز التراخيص"); self.resize(1180, 780)
         self.last, self.quitting = time.time(), False
         self.bg = AnimatedBackground(theme_name="home"); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(16, 12, 16, 8); root.setSpacing(10)
@@ -692,6 +718,8 @@ def main():
     elif first:
         say(None, "تم إنشاء مفتاحك الخاص. تُحفظ نسخة .zkvault تلقائياً بعد كل تغيير في:\n%s\nانسخها أيضاً إلى فلاش أو سحابة." % store.backup_dir())
     store_v.write_build_config()
+    if not first or not getattr(d, "seed", None):
+        fix_key_mismatch(None)
     if store_v.tg().get("enabled") and store_v.tg().get("token"):
         BOT.start()
     w = MainWindow(); w.show()

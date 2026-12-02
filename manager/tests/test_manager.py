@@ -194,3 +194,17 @@ def test_owner_file_makes_same_key_every_install(tmp_path):
     got = store.read_owner_file(str(f), " abcde-12345 "); assert got == seed
     with pytest.raises(store.BadPassword):
         store.read_owner_file(str(f), "WRONG")
+
+
+def test_replace_key_matches_program(vault, monkeypatch):
+    """مدير بمفتاح قديم يستورد مفتاح المالك فيصير مطابقاً لمفتاح البرنامج، والأكواد الجديدة تُقبل في البرنامج."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization as S
+    from zkmanager import expected_key
+    seed = os.urandom(32); k = Ed25519PrivateKey.from_private_bytes(seed)
+    monkeypatch.setattr(expected_key, "EXPECTED_PUB", lf.b32(k.public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw)))
+    assert not vault.matches_program()
+    vault.replace_key(seed); assert vault.matches_program() and vault.key_id().startswith("KEY-")
+    from datetime import date, timedelta
+    c = vault.issue(None, "عميل", "AAAA-BBBB-CCCC", date.today() + timedelta(days=30), ["hr"], 10, 1)
+    assert lf.parse_activation(c["activation"], k.public_key(), "AAAA-BBBB-CCCC")["max_emp"] == 10
