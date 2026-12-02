@@ -42,10 +42,7 @@ for d in dirs:
         sys.exit(1)
     mail = "".join(ch for ch in str(cfg.get("owner_email", "")) if ch.isprintable() and ch not in "\"\\").strip()
     bot = "".join(ch for ch in str(cfg.get("telegram_bot", "")) if ch.isalnum() or ch == "_")
-    open(TARGET, "w", encoding="utf-8").write('PUBLIC_KEY = "%s"
-OWNER_EMAIL = "%s"
-TELEGRAM_BOT = "%s"
-' % (key, mail, bot))
+    open(TARGET, "w", encoding="utf-8").write('PUBLIC_KEY = "%s"\nOWNER_EMAIL = "%s"\nTELEGRAM_BOT = "%s"\n' % (key, mail, bot))
     print("Public key embedded from:", d, "| owner email:", mail or "-", "| telegram bot:", bot or "-")
     sys.exit(0)
 print("ERROR: public_key.txt / build_config.json not found.")
