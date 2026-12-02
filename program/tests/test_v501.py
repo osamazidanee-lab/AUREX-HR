@@ -93,3 +93,19 @@ def test_doctor_accepts_local_config(tmp_path):
     from zkdesk import sqlsrv; sqlsrv.provision_local(os.path.join(x.app_dir, "conn.json"))
     open(os.path.join(x.app_dir, "dbkey.json"), "w").write('{"a":1,"b":2}')
     assert [c for c in C.run_all(x) if c.id == "config"][0].status == C.OK
+
+
+def test_multi_key_trust(monkeypatch):
+    """الكود المُصدر بمفتاح مالك قديم يُقبل ما دام المفتاح في قائمة الثقة؛ والغريب يُرفض."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization as S
+    from zkapp import licformat as lf, license as lic, license_pub
+    from datetime import date, timedelta
+    def pair():
+        k = Ed25519PrivateKey.generate(); return k, lf.b32(k.public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw))
+    old, oldp = pair(); new, newp = pair(); _, stranger = pair()
+    code = lf.make_activation(old, "AAAA-BBBB-CCCC", date.today() + timedelta(days=30), ["hr"], 10, 1, "عميل")
+    monkeypatch.setattr(license_pub, "PUBLIC_KEYS", (newp, oldp), raising=False)
+    ok, msg, info = lic.parse(code, "AAAA-BBBB-CCCC"); assert ok, msg
+    monkeypatch.setattr(license_pub, "PUBLIC_KEYS", (newp, stranger), raising=False)
+    ok, msg, _ = lic.parse(code, "AAAA-BBBB-CCCC"); assert not ok and "build_config.json" in msg

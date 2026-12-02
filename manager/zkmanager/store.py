@@ -296,7 +296,12 @@ class Vault:
     def write_build_config(self):
         """ملف غير سري يلتقطه البناء: المفتاح العام + بريد المالك + اسم بوت تيليجرام."""
         st = self.settings()
-        cfg = {"public_key": self.public_text(), "owner_email": st.get("owner_email", ""), "telegram_bot": st.get("tg", {}).get("bot", "")}
+        old = []
+        try:
+            old = [k for k in json.load(open(BUILDCFG, encoding="utf-8-sig")).get("public_keys", []) if k != self.public_text()]
+        except Exception:
+            pass
+        cfg = {"public_key": self.public_text(), "public_keys": [self.public_text()] + old, "owner_email": st.get("owner_email", ""), "telegram_bot": st.get("tg", {}).get("bot", "")}
         _atomic(BUILDCFG, json.dumps(cfg, ensure_ascii=False, indent=1).encode("utf-8"))
 
     @staticmethod
