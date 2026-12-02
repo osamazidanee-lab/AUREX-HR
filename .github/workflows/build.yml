@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" manager_installer.iss
-          if (-not (Test-Path installer_output\ZKLicenseManager_Setup_5.0.1.exe)) { Write-Error 'installer not produced'; exit 1 }
+          if (-not (Test-Path installer_output\ZKLicenseManager_Setup_5.0.2.exe)) { Write-Error 'installer not produced'; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: ZKLicenseManager_Setup
@@ -151,7 +151,7 @@ jobs:
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_desktop.iss
-          if (-not (Test-Path installer_output\ZKAttendancePro4_Setup_5.0.1.exe)) { Write-Error 'installer not produced'; exit 1 }
+          if (-not (Test-Path installer_output\ZKAttendancePro4_Setup_5.0.2.exe)) { Write-Error 'installer not produced'; exit 1 }
       - name: Publish to branch builds-desktop
         shell: pwsh
         env:
@@ -159,7 +159,7 @@ jobs:
         run: |
           $tmp = Join-Path $env:RUNNER_TEMP 'builds-desktop'
           New-Item -ItemType Directory -Force $tmp | Out-Null
-          Copy-Item program/installer_output/ZKAttendancePro4_Setup_5.0.1.exe $tmp
+          Copy-Item program/installer_output/ZKAttendancePro4_Setup_5.0.2.exe $tmp
           Set-Location $tmp
           git init -q
           git checkout -q -b builds-desktop
@@ -196,7 +196,7 @@ jobs:
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_doctor.iss
-          if (-not (Test-Path installer_output\ZKDoctor_Setup_5.0.1.exe)) { Write-Error 'installer not produced'; exit 1 }
+          if (-not (Test-Path installer_output\ZKDoctor_Setup_5.0.2.exe)) { Write-Error 'installer not produced'; exit 1 }
       - name: Publish to branch builds-doctor
         shell: pwsh
         env:
@@ -204,7 +204,7 @@ jobs:
         run: |
           $tmp = Join-Path $env:RUNNER_TEMP 'builds-doctor'
           New-Item -ItemType Directory -Force $tmp | Out-Null
-          Copy-Item program/installer_output/ZKDoctor_Setup_5.0.1.exe $tmp
+          Copy-Item program/installer_output/ZKDoctor_Setup_5.0.2.exe $tmp
           Set-Location $tmp
           git init -q
           git checkout -q -b builds-doctor

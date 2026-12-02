@@ -560,7 +560,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ZK License Manager 5.0.1 - مركز التراخيص"); self.resize(1180, 780)
+        self.setWindowTitle("ZK License Manager 5.0.2 - مركز التراخيص"); self.resize(1180, 780)
         self.last, self.quitting = time.time(), False
         self.bg = AnimatedBackground(theme_name="home"); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(16, 12, 16, 8); root.setSpacing(10)

@@ -1,6 +1,6 @@
 ; ZK Doctor - فحص وصيانة ZK Attendance Pro (Inno Setup 6)
 #define AppName "ZK Doctor"
-#define AppVer "5.0.1"
+#define AppVer "5.0.2"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
