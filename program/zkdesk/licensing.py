@@ -36,6 +36,12 @@ class Licensing:
             return False, "البرنامج غير مفعّل"
         ok, msg, info = lic.parse(key)
         self.info = info if ok else None
+        if not ok and ("يطابق مفتاح" in msg or "مفتاح مدير تراخيص مختلف" in msg):
+            try:                                   # ترخيص قديم موقّع بمفتاح قديم: يُزال كلياً ويُطلب كود جديد
+                os.remove(self.path)
+            except OSError:
+                pass
+            return False, "أُزيل ترخيص قديم لا يطابق هذه النسخة. فعّل البرنامج بكود جديد من المالك."
         if ok:
             now = int(time.time())
             last = max(int(self._get("last_seen", "0") or 0), lic._file_seen())

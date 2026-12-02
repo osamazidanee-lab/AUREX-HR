@@ -1,7 +1,7 @@
 ; ZK Attendance Pro - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "ZK Attendance Pro 4"
-#define AppVer "5.0.2"
+#define AppVer "5.0.3"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 

@@ -36,11 +36,6 @@ def machine_id():
     return "-".join(h[i:i + 4] for i in (0, 4, 8))
 
 
-def _pubs():
-    ks = [k for k in (tuple(getattr(license_pub, "PUBLIC_KEYS", ()) or ()) or ((license_pub.PUBLIC_KEY or "").strip(),)) if k]
-    return [lf.pub_from_text(k) for k in ks]
-
-
 def _pub():
     pub = (license_pub.PUBLIC_KEY or "").strip()
     return lf.pub_from_text(pub) if pub else None
@@ -66,20 +61,13 @@ def key_from_sig(sig):
 # ------------------------------------------------------------------ كود التفعيل
 def parse(text, mid=None):
     """يرجع (ok, رسالة, info|None) - info يتضمن الميزات والحدود."""
-    pks = _pubs()
-    if not pks:
+    pk = _pub()
+    if pk is None:
         return False, "النسخة غير مجهّزة بمفتاح الترخيص (أعد البناء بـ build.bat)", None
-    info, err = None, None
-    for pk in pks:                       # يقبل أي مفتاح من مفاتيح المالك الموثوقة (القديمة والحالية)
-        try:
-            info = lf.parse_activation(text, pk, mid or machine_id()); break
-        except lf.LicError as e:
-            err = err or e
-            if "مفتاح مدير تراخيص مختلف" not in str(e) and "التوقيع لا يطابق" not in str(e):
-                return False, str(e), None
-    if info is None:
-        ids = "، ".join(lf.pub_key_id(k) for k in pks)
-        return False, "كود التفعيل لا يطابق أي مفتاح موثوق في هذا البرنامج (%s). صدر الكود من مفتاح مدير آخر: أرسل ملف build_config.json من مدير التراخيص ليُضاف، أو تأكد أن الكود كامل." % ids, None
+    try:
+        info = lf.parse_activation(text, pk, mid or machine_id())
+    except lf.LicError as e:
+        return False, str(e), None
     if info["exp"] and date.today() > info["exp"]:
         return False, "انتهت صلاحية الترخيص بتاريخ %s" % info["exp"].isoformat(), info
     return True, "ok", info

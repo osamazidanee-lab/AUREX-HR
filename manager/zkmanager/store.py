@@ -73,6 +73,17 @@ def _dec(key, blob, aad):
         raise BadPassword()
 
 
+def read_owner_file(path, phrase):
+    """يفتح ملف مفتاح المالك (.zkowner) بعبارته ويرجع بذرة المفتاح الخاص (32 بايت). يرمي BadPassword/ValueError."""
+    try:
+        j = json.load(open(path, encoding="utf-8"))
+        salt, blob = base64.b64decode(j["salt"]), base64.b64decode(j["blob"])
+    except Exception:
+        raise ValueError("ملف مفتاح المالك غير صالح")
+    key = Scrypt(salt=salt, length=32, n=2 ** 15, r=8, p=1).derive(phrase.strip().upper().encode("utf-8"))
+    return _dec(key, blob, b"zkowner-v1")
+
+
 def initialized():
     return all(os.path.exists(p) for p in (META, KEYFILE, REGFILE))
 
@@ -100,7 +111,7 @@ class Vault:
             raise Locked()
 
     # ---------------------------------------------------------- إنشاء / فتح
-    def create(self, pw, force=False):
+    def create(self, pw, force=False, seed=None):
         if initialized():
             raise RuntimeError("المدير مُهيّأ مسبقاً")
         if not force and list_backups():
@@ -109,7 +120,7 @@ class Vault:
             raise ValueError("كلمة السر لا تقل عن %d أحرف" % MIN_PW)
         salt = os.urandom(16)
         self.master = _master(pw, salt)
-        priv = Ed25519PrivateKey.generate()
+        priv = Ed25519PrivateKey.from_private_bytes(seed) if seed else Ed25519PrivateKey.generate()
         raw = priv.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
         pub = priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         self.priv, self.reg = priv, {"v": 1, "customers": [], "log": []}
@@ -296,12 +307,7 @@ class Vault:
     def write_build_config(self):
         """ملف غير سري يلتقطه البناء: المفتاح العام + بريد المالك + اسم بوت تيليجرام."""
         st = self.settings()
-        old = []
-        try:
-            old = [k for k in json.load(open(BUILDCFG, encoding="utf-8-sig")).get("public_keys", []) if k != self.public_text()]
-        except Exception:
-            pass
-        cfg = {"public_key": self.public_text(), "public_keys": [self.public_text()] + old, "owner_email": st.get("owner_email", ""), "telegram_bot": st.get("tg", {}).get("bot", "")}
+        cfg = {"public_key": self.public_text(), "owner_email": st.get("owner_email", ""), "telegram_bot": st.get("tg", {}).get("bot", "")}
         _atomic(BUILDCFG, json.dumps(cfg, ensure_ascii=False, indent=1).encode("utf-8"))
 
     @staticmethod

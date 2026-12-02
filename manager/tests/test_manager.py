@@ -181,3 +181,16 @@ def test_expiry_alerts_to_owner(vault):
     t = "\n".join(texts(sent, 777)[n0:]); assert "عميل قريب" in t and "عميل بعيد" not in t and "5 يوم" in t
     assert bot.expiry_alerts() == 0                                                  # لا تكرار لنفس المرحلة
     assert bot.expiry_alerts(date.today() + timedelta(days=6)) == 1                  # بعد الانتهاء: مرحلة جديدة
+
+
+def test_owner_file_makes_same_key_every_install(tmp_path):
+    """نفس ملف المفتاح + أي كلمة سر = نفس المفتاح العام (لا يتغيّر بإعادة التثبيت)."""
+    import json, base64, os
+    from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    seed = os.urandom(32); salt = os.urandom(16); n = os.urandom(12)
+    key = Scrypt(salt=salt, length=32, n=2 ** 15, r=8, p=1).derive(b"ABCDE-12345"); blob = n + AESGCM(key).encrypt(n, seed, b"zkowner-v1")
+    f = tmp_path / "k.zkowner"; f.write_text(json.dumps({"v": 1, "salt": base64.b64encode(salt).decode(), "blob": base64.b64encode(blob).decode()}))
+    got = store.read_owner_file(str(f), " abcde-12345 "); assert got == seed
+    with pytest.raises(store.BadPassword):
+        store.read_owner_file(str(f), "WRONG")

@@ -42,14 +42,10 @@ for d in dirs:
         sys.exit(1)
     mail = "".join(ch for ch in str(cfg.get("owner_email", "")) if ch.isprintable() and ch not in "\"\\").strip()
     bot = "".join(ch for ch in str(cfg.get("telegram_bot", "")) if ch.isalnum() or ch == "_")
-    extra = [str(k).strip() for k in (cfg.get("public_keys") or []) if str(k).strip()]
-    allk = [key] + [k for k in extra if k != key]
-    for k in allk[1:]:
-        try:
-            lf.pub_from_text(k)
-        except Exception:
-            print("ERROR: a key in public_keys is damaged."); sys.exit(1)
-    open(TARGET, "w", encoding="utf-8").write('PUBLIC_KEY = "%s"\nPUBLIC_KEYS = %r\nOWNER_EMAIL = "%s"\nTELEGRAM_BOT = "%s"\n' % (key, tuple(allk), mail, bot))
+    open(TARGET, "w", encoding="utf-8").write('PUBLIC_KEY = "%s"
+OWNER_EMAIL = "%s"
+TELEGRAM_BOT = "%s"
+' % (key, mail, bot))
     print("Public key embedded from:", d, "| owner email:", mail or "-", "| telegram bot:", bot or "-")
     sys.exit(0)
 print("ERROR: public_key.txt / build_config.json not found.")

@@ -95,17 +95,31 @@ def test_doctor_accepts_local_config(tmp_path):
     assert [c for c in C.run_all(x) if c.id == "config"][0].status == C.OK
 
 
-def test_multi_key_trust(monkeypatch):
-    """الكود المُصدر بمفتاح مالك قديم يُقبل ما دام المفتاح في قائمة الثقة؛ والغريب يُرفض."""
+def test_single_key_only(monkeypatch):
+    """مفتاح واحد فقط: كود مفتاح آخر (قديم) يُرفض مع رسالة واضحة، ولا توجد قائمة مفاتيح قديمة."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives import serialization as S
     from zkapp import licformat as lf, license as lic, license_pub
     from datetime import date, timedelta
-    def pair():
-        k = Ed25519PrivateKey.generate(); return k, lf.b32(k.public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw))
-    old, oldp = pair(); new, newp = pair(); _, stranger = pair()
-    code = lf.make_activation(old, "AAAA-BBBB-CCCC", date.today() + timedelta(days=30), ["hr"], 10, 1, "عميل")
-    monkeypatch.setattr(license_pub, "PUBLIC_KEYS", (newp, oldp), raising=False)
-    ok, msg, info = lic.parse(code, "AAAA-BBBB-CCCC"); assert ok, msg
-    monkeypatch.setattr(license_pub, "PUBLIC_KEYS", (newp, stranger), raising=False)
-    ok, msg, _ = lic.parse(code, "AAAA-BBBB-CCCC"); assert not ok and "build_config.json" in msg
+    new, old = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    monkeypatch.setattr(license_pub, "PUBLIC_KEY", lf.b32(new.public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw)))
+    assert not hasattr(license_pub, "PUBLIC_KEYS")
+    mk = lambda k: lf.make_activation(k, "AAAA-BBBB-CCCC", date.today() + timedelta(days=30), ["hr"], 10, 1, "عميل")
+    assert lic.parse(mk(new), "AAAA-BBBB-CCCC")[0]
+    ok, msg, _ = lic.parse(mk(old), "AAAA-BBBB-CCCC"); assert not ok and "يطابق" in msg
+
+
+def test_stale_license_from_old_key_is_removed(tmp_path, monkeypatch):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization as S
+    from zkapp import licformat as lf, license as lic, license_pub
+    from zkdesk.licensing import Licensing
+    from datetime import date, timedelta
+    old, new = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    b32 = lambda k: lf.b32(k.public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw))
+    monkeypatch.setattr(license_pub, "PUBLIC_KEY", b32(old)); monkeypatch.setenv("ZK_CONSUMED_DIR", str(tmp_path / "c"))
+    repo = mk(); L = Licensing(repo.db, str(tmp_path / "license.dat"))
+    code = lf.make_activation(old, lic.machine_id(), date.today() + timedelta(days=30), ["hr"], 10, 1, "ع")
+    assert L.activate(code)[0] and os.path.exists(L.path)
+    monkeypatch.setattr(license_pub, "PUBLIC_KEY", b32(new))                 # نسخة جديدة بمفتاح جديد
+    ok, msg = L.status(); assert not ok and "أُزيل" in msg and not os.path.exists(L.path)

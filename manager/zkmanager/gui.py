@@ -4,7 +4,7 @@ import csv, io, os, sys, time
 from datetime import date, datetime
 from PySide6.QtCore import QEvent, QObject, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QGuiApplication, QIcon, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHeaderView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QInputDialog, QAbstractItemView, QApplication, QHeaderView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QTextBrowser,
                                QPushButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QMenu)
 from zkapp import licformat as lf
@@ -46,7 +46,7 @@ def code_box(text):
 class PasswordDialog(QDialog):
     def __init__(self, first=False, locked=False):
         super().__init__()
-        self.first = first
+        self.first, self.seed = first, None
         self.setWindowTitle("الإعداد الأول - كلمة سر المالك" if first else "مدير التراخيص - دخول")
         self.resize(420, 200)
         f = QFormLayout(self)
@@ -61,11 +61,28 @@ class PasswordDialog(QDialog):
             f.addRow("تأكيد كلمة السر", self.p2)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
         if first:
+            kb = QPushButton("🔑 استيراد مفتاح المالك (ملف .zkowner) — لتطابق مفتاح البرنامج"); kb.clicked.connect(self.import_owner); f.addRow(kb)
+            self.kl = QLabel(""); self.kl.setStyleSheet("color:#34d399"); f.addRow(self.kl)
             rb = QPushButton("♻️ استرجاع من ملف نسخة (.zkvault) — نقل من جهاز آخر"); rb.clicked.connect(self.restore_file); f.addRow(rb)
             last = store.list_backups()
             if last:
                 lb = QLabel("وُجدت نسخ سابقة في %s (آخرها %s). الأفضل استرجاعها بدل إنشاء مفتاح جديد." % (store.backup_dir(), last[0][1])); lb.setWordWrap(True); lb.setStyleSheet("color:#ffb36b"); f.addRow(lb)
         self.fails, self.block = 0, 0.0
+
+    def import_owner(self):
+        p, _ = QFileDialog.getOpenFileName(self, "اختر ملف مفتاح المالك", "", "ZK owner key (*.zkowner)")
+        if not p:
+            return
+        ph, ok = QInputDialog.getText(self, "عبارة المفتاح", "اكتب عبارة المفتاح (XXXXX-XXXXX-XXXXX-XXXXX):", QLineEdit.Normal)
+        if not ok:
+            return
+        try:
+            self.seed = store.read_owner_file(p, ph)
+        except store.BadPassword:
+            return say(self, "العبارة غير صحيحة", True)
+        except ValueError as e:
+            return say(self, str(e), True)
+        self.kl.setText("✔ تم تحميل مفتاح المالك — سيُستعمل عند الإنشاء. أكمل كلمة السر ثم موافق.")
 
     def restore_file(self):
         p, _ = QFileDialog.getOpenFileName(self, "اختر ملف النسخة", store.backup_dir(), "ZK vault (*.zkvault *.zkmbackup)")
@@ -89,12 +106,12 @@ class PasswordDialog(QDialog):
                 if pw != self.p2.text():
                     return say(self, "كلمتا السر غير متطابقتين", True)
                 try:
-                    store_v.create(pw)
+                    store_v.create(pw, seed=self.seed)
                 except store.BackupsExist:
                     if not ask(self, "⚠️ وُجدت نسخ احتياطية سابقة لمفتاحك.\nإنشاء مفتاح جديد يبطل كل أكواد العملاء الحالية وكل البرامج المثبّتة عندهم.\n\nالأفضل الإلغاء واستعمال «استرجاع من ملف نسخة». هل تريد فعلاً إنشاء مفتاح جديد؟") or \
                        not ask(self, "تأكيد أخير: سيتوقف تفعيل كل عملائك الحاليين. متابعة؟"):
                         return
-                    store_v.create(pw, force=True)
+                    store_v.create(pw, force=True, seed=self.seed)
             else:
                 if time.time() < self.block:
                     return say(self, "محاولات كثيرة. انتظر %d ثانية." % (self.block - time.time()), True)
@@ -560,7 +577,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ZK License Manager 5.0.2 - مركز التراخيص"); self.resize(1180, 780)
+        self.setWindowTitle("ZK License Manager 5.0.3 - مركز التراخيص"); self.resize(1180, 780)
         self.last, self.quitting = time.time(), False
         self.bg = AnimatedBackground(theme_name="home"); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(16, 12, 16, 8); root.setSpacing(10)
