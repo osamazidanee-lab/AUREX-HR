@@ -213,8 +213,12 @@ class AutoPage(Page):
         g.addRow("توكن البوت", self.token); g.addRow("رقم المحادثة (Chat ID)", self.chat)
         r1 = QHBoxLayout(); r1.addWidget(self.daily); r1.addWidget(QLabel("الساعة")); r1.addWidget(self.dt); r1.addStretch(); g.addRow(r1)
         r2 = QHBoxLayout(); r2.addWidget(self.weekly); r2.addWidget(QLabel("يوم")); r2.addWidget(self.wd); r2.addWidget(QLabel("الساعة")); r2.addWidget(self.wt); r2.addStretch(); g.addRow(r2)
+        self.monthly = QCheckBox("تقرير شهري (موظفين + رواتب)"); self.mt = QTimeEdit(QTime(9, 0)); self.mt.setDisplayFormat("HH:mm"); self.mt.setLayoutDirection(Qt.LeftToRight)
+        self.md = QSpinBox(); self.md.setRange(1, 28); self.cmds = QCheckBox("تفعيل أوامر البوت (/now /absent /month /payroll)")
+        r4 = QHBoxLayout(); r4.addWidget(self.monthly); r4.addWidget(QLabel("يوم")); r4.addWidget(self.md); r4.addWidget(QLabel("الساعة")); r4.addWidget(self.mt); r4.addStretch(); g.addRow(r4)
+        g.addRow(self.cmds)
         row = QHBoxLayout()
-        for text, fn in (("💾 حفظ", self.save), ("📨 تجربة تقرير يومي", lambda: self.test("daily")), ("📨 تجربة تقرير أسبوعي", lambda: self.test("weekly"))):
+        for text, fn in (("💾 حفظ", self.save), ("📨 تجربة يومي", lambda: self.test("daily")), ("📨 تجربة أسبوعي", lambda: self.test("weekly")), ("🟢 الوضع الآن", lambda: self.test("now")), ("📨 تجربة شهري", lambda: self.test("monthly"))):
             b = QPushButton(text); b.setProperty("perm", "automation"); b.clicked.connect(fn); row.addWidget(b)
         row.addStretch(); g.addRow(row); self.v.addWidget(f)
         self.err = QLabel(""); self.err.setObjectName("hint"); self.err.setWordWrap(True); self.v.addWidget(self.err)
@@ -236,6 +240,7 @@ class AutoPage(Page):
         self.wd.setCurrentIndex(max(0, self.wd.findData(c["weekly_day"])))
         from PySide6.QtCore import QTime
         self.dt.setTime(QTime.fromString(c["daily_time"], "HH:mm")); self.wt.setTime(QTime.fromString(c["weekly_time"], "HH:mm"))
+        self.monthly.setChecked(c["monthly"]); self.md.setValue(c["monthly_day"]); self.mt.setTime(QTime.fromString(c["monthly_time"], "HH:mm")); self.cmds.setChecked(c["commands"])
         self.sync.setValue(int(self.repo.num_setting("sync_min", 0)))
         e = self.repo.setting("tg_last_error", ""); self.err.setText(("⚠️ آخر خطأ: " + e) if e else "")
         self.status.setText(self.repo.setting("sync_status", "لم يُنفّذ بعد"))
@@ -247,6 +252,7 @@ class AutoPage(Page):
         r.set_secret("tg_token", self.token.text().strip()); r.set_setting("tg_chat", self.chat.text().strip())
         r.set_setting("tg_daily", "1" if self.daily.isChecked() else "0"); r.set_setting("tg_weekly", "1" if self.weekly.isChecked() else "0")
         r.set_setting("tg_daily_time", self.dt.time().toString("HH:mm")); r.set_setting("tg_weekly_time", self.wt.time().toString("HH:mm")); r.set_setting("tg_weekly_day", self.wd.currentData())
+        r.set_setting("tg_monthly", "1" if self.monthly.isChecked() else "0"); r.set_setting("tg_monthly_day", self.md.value()); r.set_setting("tg_monthly_time", self.mt.time().toString("HH:mm")); r.set_setting("tg_commands", "1" if self.cmds.isChecked() else "0")
         r.set_setting("sync_min", self.sync.value()); self.log("تعديل إعدادات التقارير الآلية والسحب"); say(self, "تم الحفظ.", False, "إعدادات"); return True
 
     def test(self, kind):

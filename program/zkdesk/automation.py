@@ -58,4 +58,8 @@ def tick(repo, limit=0, factory=None, opener=None, now=None):
         repo.set_setting("sync_last", now.strftime("%Y-%m-%d %H:%M:%S"))
         out["sync"] = sync_all(repo, limit, factory, opener, now)
     out["reports"] = tgreport.run_due(repo, now, opener)
+    try:
+        tgreport.poll_commands(repo, opener)
+    except Exception:
+        pass
     return out

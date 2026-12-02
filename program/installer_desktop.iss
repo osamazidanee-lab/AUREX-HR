@@ -1,7 +1,7 @@
 ; OZ_HR - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "OZ_HR"
-#define AppVer "5.1.0"
+#define AppVer "5.1.1"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 

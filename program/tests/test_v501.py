@@ -123,3 +123,27 @@ def test_stale_license_from_old_key_is_removed(tmp_path, monkeypatch):
     assert L.activate(code)[0] and os.path.exists(L.path)
     monkeypatch.setattr(license_pub, "PUBLIC_KEY", b32(new))                 # نسخة جديدة بمفتاح جديد
     ok, msg = L.status(); assert not ok and "أُزيل" in msg and not os.path.exists(L.path)
+
+
+def test_now_monthly_and_commands():
+    repo = mk(); seed(repo)
+    repo.add_employee(code="2", name_ar="سامي", hourly_rate=10, salary_type="hourly")
+    n = summary.now_report(repo, date(2026, 11, 2), "ش")
+    assert "الوضع الآن" in n and "موجودون" in n
+    assert "الغائبون" in summary.now_report(repo, date(2026, 11, 2), "ش", True)
+    assert "<pre>" in summary.monthly_employees_report(repo, "2026-11") and "كشف الرواتب" in summary.monthly_payroll_report(repo, "2026-11")
+    repo.set_secret("tg_token", "1:abc"); repo.set_setting("tg_chat", "5")
+    assert len(tgreport.build(repo, "monthly", date(2026, 12, 1))) == 2
+    repo.set_setting("tg_monthly", "1"); repo.set_setting("tg_monthly_day", 1); repo.set_setting("tg_monthly_time", "09:00")
+    assert tgreport.due(repo, datetime(2026, 12, 1, 10, 0)) == ["monthly"]
+    tg = Tg(); assert tgreport.run_due(repo, datetime(2026, 12, 1, 10, 0), tg)[0][1] and len(tg.sent) == 2
+    assert tgreport.due(repo, datetime(2026, 12, 1, 11, 0)) == []
+
+    sent = []
+    def op(req):
+        if "getUpdates" in req.full_url:
+            return json.dumps({"ok": True, "result": [
+                {"update_id": 7, "message": {"chat": {"id": 5}, "text": "/now"}},
+                {"update_id": 8, "message": {"chat": {"id": 99}, "text": "/payroll"}}]}).encode()
+        sent.append(json.loads(req.data.decode("utf-8"))); return b'{"ok": true}'
+    assert tgreport.poll_commands(repo, op) == 1 and len(sent) == 1 and repo.num_setting("tg_offset", 0) == 9

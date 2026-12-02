@@ -15,7 +15,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog
 
-VERSION = "5.1.0"
+VERSION = "5.1.1"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -242,8 +242,8 @@ class MainWindow(QMainWindow):
         self.back = QPushButton("  الرئيسية"); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 26)); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
         self.dock_l = QHBoxLayout(); self.dock_l.setSpacing(6); bl.addLayout(self.dock_l)
-        self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); bl.addWidget(self.bkb)
-        self.clock = sys_pages.Clock(); bl.addWidget(self.clock)
+        self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip("نسخ احتياطي واسترجاع"); self.back.setToolTip("العودة للشاشة الرئيسية"); bl.addWidget(self.bkb)
+        self.clock = sys_pages.Clock(); self.clock.setToolTip("الوقت والتاريخ الآن"); bl.addWidget(self.clock)
         who = QLabel("👤 %s" % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
         root.addWidget(self.bar); self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, {}

@@ -106,3 +106,60 @@ def weekly_report(repo, end=None, company=""):
     head = "📈 <b>التقرير الأسبوعي</b>%s\n📅 %s → %s\n" % (" — " + _esc(company) if company else "", start.isoformat(), end.isoformat())
     body = _table(["الموظف", "أيام", "غياب", "تأخر د", "إضافي س", "قسط"], rows, [14, 4, 4, 6, 8, 7]) if rows else "لا توجد بيانات"
     return head + "<pre>" + _esc(body) + "</pre>\n" + "Σ أيام دوام: %d   غياب: %d   تأخير: %d د   إضافي: %.2f س" % tuple(tot)
+
+
+def now_report(repo, day=None, company="", absent_only=False):
+    """الآن: عدد الموجودين (بصموا دخولاً) والغائبين مع الأسماء."""
+    day = day or date.today()
+    acc = _days_rows(repo, day, day, day)
+    inside, left, absent, late = [], [], [], []
+    for emp, drs in sorted(acc.values(), key=lambda x: x[0]["code"]):
+        r = drs[0]
+        if r["kind"] == "absent":
+            absent.append(emp["name"])
+        elif r["first"]:
+            (inside if r["last"] == r["first"] else left).append(emp["name"])
+            if r["kind"] == "late":
+                late.append(emp["name"])
+    co = " — " + _esc(company) if company else ""
+    now = datetime.now().strftime("%H:%M") if day == date.today() else ""
+    if absent_only:
+        return "❌ <b>الغائبون اليوم</b>%s\n📅 %s\n\nالعدد: %d\n%s" % (co, day.isoformat(), len(absent), "\n".join("• " + _esc(n) for n in absent) or "لا يوجد غياب 🎉")
+    head = "🟢 <b>الوضع الآن</b>%s\n📅 %s %s\n" % (co, day.isoformat(), now)
+    body = "\n✅ موجودون (داخل الآن): <b>%d</b>\n🚪 انصرفوا: <b>%d</b>\n⏰ متأخرون: <b>%d</b>\n❌ غائبون: <b>%d</b>" % (len(inside), len(left), len(late), len(absent))
+    if absent:
+        body += "\n\nالغائبون:\n" + "\n".join("• " + _esc(n) for n in absent)
+    if late:
+        body += "\n\nالمتأخرون:\n" + "\n".join("• " + _esc(n) for n in late)
+    return head + body
+
+
+def _prev_month(day):
+    return (day.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+
+
+def monthly_employees_report(repo, month=None, company=""):
+    """تقرير الموظفين الشهري: الموظف | أيام | غياب | تأخر د | إضافي س."""
+    month = month or date.today().strftime("%Y-%m")
+    rows, tot = [], [0, 0, 0, 0.0]
+    for r in sorted(A.month_all(repo, month), key=lambda x: x["emp"]["code"]):
+        s = r["s"]; late = sum(x["late"] for x in r["rows"])
+        w = sum(1 for x in r["rows"] if x["kind"] in ("present", "late", "offwork"))
+        rows.append((r["emp"]["name"], w, s["absent"], late, s["ot"]))
+        tot[0] += w; tot[1] += s["absent"]; tot[2] += late; tot[3] += s["ot"]
+    head = "👥 <b>التقرير الشهري للموظفين</b>%s\n📅 %s\n" % (" — " + _esc(company) if company else "", month)
+    body = _table(["الموظف", "أيام", "غياب", "تأخر د", "إضافي س"], rows, [14, 4, 4, 6, 8]) if rows else "لا توجد بيانات"
+    return head + "<pre>" + _esc(body) + "</pre>\n📌 الإجمالي: أيام %d — غياب %d — تأخير %d د — إضافي %.2f س" % (tot[0], tot[1], tot[2], tot[3])
+
+
+def monthly_payroll_report(repo, month=None, company=""):
+    """تقرير الرواتب الشهري: الموظف | إجمالي | خصم | سلفة | صافي."""
+    month = month or date.today().strftime("%Y-%m")
+    rows, net, gross = [], 0.0, 0.0
+    for r in sorted(A.month_all(repo, month), key=lambda x: x["emp"]["code"]):
+        p = r["pay"]; ded = round(p["deduct"] + p["other_deduct"] + p["ins"] + p["tax"], 2)
+        rows.append((r["emp"]["name"], p["gross"], ded, p["loan"] or "-", p["net"]))
+        net += p["net"]; gross += p["gross"]
+    head = "💰 <b>كشف الرواتب الشهري</b>%s\n📅 %s\n" % (" — " + _esc(company) if company else "", month)
+    body = _table(["الموظف", "أساسي", "خصم", "قسط", "الصافي"], rows, [14, 8, 7, 7, 9]) if rows else "لا توجد بيانات"
+    return head + "<pre>" + _esc(body) + "</pre>\n📌 إجمالي الصافي: <b>%.2f</b>" % net
