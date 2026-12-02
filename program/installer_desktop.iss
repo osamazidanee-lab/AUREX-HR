@@ -65,7 +65,12 @@ Type: files; Name: "{userdesktop}\ZKAttendancePro4.exe"
 Type: files; Name: "{commondesktop}\ZKAttendancePro4.exe"
 
 [Run]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OZ_HR Mobile"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""OZ_HR Mobile"" dir=in action=allow program=""{app}\OZ_HR.exe"" protocol=TCP profile=private enable=yes"; Flags: runhidden
 Filename: "{app}\OZ_HR.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OZ_HR Mobile"""; Flags: runhidden; RunOnceId: "DelFwMobile"
 
 [Code]
 const

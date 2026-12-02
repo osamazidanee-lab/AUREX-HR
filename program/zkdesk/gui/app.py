@@ -219,11 +219,12 @@ SECTIONS = {
     "users": ("المستخدمون", "shield", "#d946ef", "#6366f1", "users", "الصلاحيات"),
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#a78bfa", "audit", "من فعل ماذا"),
     "license": ("الترخيص", "key", "#f59e0b", "#ec4899", "license", "معلومات الجهاز"),
+    "mobile": ("ربط الجوال", "device", "#8b5cf6", "#22c55e", "automation", "تطبيق OZ_HR Mobile"),
     "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
     "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
     "guide": ("دليل الاستخدام", "list", "#6366f1", "#06b6d4", "guide", "شرح كل شيء"),
 }
-GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "reports", "auto")),
+GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "reports", "auto", "mobile")),
           ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "guide"))]
 
 
@@ -252,18 +253,34 @@ class MainWindow(QMainWindow):
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
                    "reports": lambda: pages.ReportsPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc), "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
-                   "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc)}
+                   "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self)}
         for key, (title, ic, c1, c2, perm, sub) in SECTIONS.items():
             w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
             self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
             if self.can(perm):
                 b = QPushButton(); b.setObjectName("dock"); b.setIcon(theme.badge(ic, c1, c2, 36)); b.setIconSize(QSize(34, 34)); b.setToolTip(title); b.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(b)
+        self.mobile = None
+        self.apply_mobile()
         self._auto_busy = False
         self._auto_timer = QTimer(self); self._auto_timer.timeout.connect(self._auto_tick); self._auto_timer.start(60000)
         self._locked, self._closing_restore = False, False
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self.cur = "home"; self.open("home")
+
+    def apply_mobile(self):
+        """يشغّل/يوقف خادم ربط الجوال حسب الإعدادات؛ يرجع نص الخطأ إن فشل."""
+        from .. import mobile
+        try:
+            on, port = self.repo.setting("mobile_enabled", "0") == "1", int(self.repo.num_setting("mobile_port", 8787))
+            if self.mobile and (not on or self.mobile.port != port):
+                self.mobile.stop(); self.mobile = None
+            if on and not self.mobile:
+                self.mobile = mobile.Server(self.repo, port); self.mobile.start()
+            return ""
+        except Exception as e:
+            self.mobile = None
+            return "تعذّر تشغيل خادم الجوال (قد يكون المنفذ مستخدماً): %s" % str(e)[:80]
 
     def can(self, key):
         return key == "guide" or perms.can(self.granted, key)
@@ -324,6 +341,11 @@ class MainWindow(QMainWindow):
             self._closing_restore = True; self._locked = False; self.close()
 
     def closeEvent(self, e):
+        try:
+            if self.mobile:
+                self.mobile.stop()
+        except Exception:
+            pass
         try:
             if not getattr(self, "_closing_restore", False) and self.repo.setting("auto_backup", "1") == "1":
                 backup.auto_backup(self.repo)

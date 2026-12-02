@@ -283,3 +283,121 @@ class AutoPage(Page):
 def tgreport_days():
     from .. import tgreport
     return tgreport.DAYS_AR
+
+
+class MobilePage(Page):
+    """ربط تطبيق الجوال: تفعيل الخادم، إنشاء كود/QR، موافقة على الجهاز، قائمة الأجهزة، ونشر تحديث التطبيق."""
+    def __init__(self, repo, lc, win=None):
+        super().__init__(repo, lc, "ربط الجوال", "تطبيق OZ_HR Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة")
+        self.win = win
+        f = QFrame(); f.setObjectName("card"); g = QFormLayout(f)
+        self.on = QCheckBox("تفعيل الربط مع الجوال"); self.port = QSpinBox(); self.port.setRange(1024, 65000); self.port.setValue(8787); self.port.setLayoutDirection(Qt.LeftToRight)
+        self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
+        self.addr = QLabel(""); self.addr.setTextInteractionFlags(Qt.TextSelectableByMouse); self.addr.setLayoutDirection(Qt.LeftToRight)
+        g.addRow(self.on); g.addRow("المنفذ", self.port); g.addRow(self.pub); g.addRow("عنوان هذا الكمبيوتر", self.addr)
+        r = QHBoxLayout()
+        for text, fn in (("💾 حفظ وتطبيق", self.save), ("🔑 إنشاء كود ربط", self.make_code)):
+            b = QPushButton(text); b.setProperty("perm", "automation"); b.clicked.connect(fn); r.addWidget(b)
+        r.addStretch(); g.addRow(r); self.v.addWidget(f)
+        self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); self.v.addWidget(self.codebox)
+        self.pend = QListWidget(); self.pend.setMaximumHeight(90); self.v.addWidget(QLabel("طلبات ربط بانتظار موافقتك:")); self.v.addWidget(self.pend)
+        r2 = QHBoxLayout()
+        for text, ok in (("✅ موافقة", True), ("⛔ رفض", False)):
+            b = QPushButton(text); b.setProperty("perm", "automation"); b.clicked.connect(lambda _=False, o=ok: self.decide(o)); r2.addWidget(b)
+        r2.addStretch(); self.v.addLayout(r2)
+        self.devs = QListWidget(); self.v.addWidget(QLabel("الأجهزة المرتبطة:")); self.v.addWidget(self.devs)
+        r3 = QHBoxLayout()
+        b = QPushButton("🗑 إلغاء ربط الجهاز المحدد"); b.setProperty("perm", "automation"); b.clicked.connect(self.revoke); r3.addWidget(b)
+        b = QPushButton("📦 نشر تحديث التطبيق (APK)"); b.setProperty("perm", "automation"); b.clicked.connect(self.publish_apk); r3.addWidget(b)
+        r3.addStretch(); self.v.addLayout(r3)
+        self.apkv = QLabel(""); self.apkv.setObjectName("hint"); self.v.addWidget(self.apkv)
+        self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(2000)
+
+    def srv(self):
+        return getattr(self.win, "mobile", None)
+
+    def refresh(self):
+        from .. import mobile
+        r = self.repo
+        self.on.setChecked(r.setting("mobile_enabled", "0") == "1"); self.port.setValue(int(r.num_setting("mobile_port", 8787))); self.pub.setChecked(r.setting("mobile_public", "0") == "1")
+        self.addr.setText("%s:%d" % (mobile.lan_ip(), self.port.value()))
+        v = r.setting("mobile_apk_version", ""); self.apkv.setText("نسخة التطبيق المنشورة للتحديث: %s" % (v or "لا يوجد"))
+        self.tick()
+
+    def tick(self):
+        s = self.srv()
+        if not s:
+            return
+        self.pend.clear()
+        for p in s.state.pending_list():
+            self.pend.addItem("%s — %s [%s]" % (p["name"], p["ip"], p["pair_id"]))
+        sel = self.devs.currentRow(); self.devs.clear()
+        for did, d in s.state.devices().items():
+            if d.get("active"):
+                self.devs.addItem("%s — آخر ظهور: %s — %s [%s]" % (d["name"], d.get("last_seen") or "لم يتصل", d.get("ip", ""), did))
+        if sel >= 0:
+            self.devs.setCurrentRow(min(sel, self.devs.count() - 1))
+
+    @staticmethod
+    def _id(item):
+        return item.text().rsplit("[", 1)[1].rstrip("]") if item else None
+
+    def save(self):
+        if not self.need("automation"):
+            return False
+        r = self.repo
+        r.set_setting("mobile_enabled", "1" if self.on.isChecked() else "0"); r.set_setting("mobile_port", self.port.value()); r.set_setting("mobile_public", "1" if self.pub.isChecked() else "0")
+        err = ""
+        if self.win:
+            err = self.win.apply_mobile()
+        self.log("تعديل إعدادات ربط الجوال")
+        say(self, err or "تم الحفظ.", bool(err), "ربط الجوال"); self.refresh(); return not err
+
+    def make_code(self):
+        if not self.need("automation"):
+            return
+        if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
+            say(self, "فعّل الربط واحفظ أولاً.", True, "ربط الجوال"); return
+        from .. import mobile
+        s = self.srv(); code = s.state.new_code(); payload = s.qr_payload(code)
+        html = "<div dir='rtl' style='font-size:12pt'>كود الربط (صالح 5 دقائق ولمرة واحدة):<br><b style='font-size:28pt;letter-spacing:6px'>%s %s</b><br>%s:%d</div>" % (code[:4], code[4:], mobile.lan_ip(), s.port)
+        pm = None
+        try:
+            import io, qrcode
+            from PySide6.QtGui import QPixmap
+            buf = io.BytesIO(); qrcode.make(payload).save(buf, format="PNG"); pm = QPixmap(); pm.loadFromData(buf.getvalue())
+        except Exception:
+            pm = None
+        if pm and not pm.isNull():
+            self.codebox.setPixmap(pm.scaled(240, 240, Qt.KeepAspectRatio)); self.codebox.setToolTip(payload)
+        else:
+            self.codebox.setText(html + "<br>" + payload)
+        self.log("إنشاء كود ربط جوال")
+
+    def decide(self, ok):
+        if not self.need("automation"):
+            return
+        pid = self._id(self.pend.currentItem()); s = self.srv()
+        if pid and s:
+            s.state.decide(pid, ok); self.tick()
+
+    def revoke(self):
+        if not self.need("automation"):
+            return
+        did = self._id(self.devs.currentItem()); s = self.srv()
+        if did and s:
+            s.state.revoke(did); self.tick()
+
+    def publish_apk(self):
+        if not self.need("automation"):
+            return
+        import shutil
+        from .. import mobile
+        path, _ = QFileDialog.getOpenFileName(self, "اختر ملف التطبيق", "", "تطبيق أندرويد (*.apk)") if not pages.SYNC else ("", "")
+        if not path:
+            return
+        ver, ok = QInputDialog.getText(self, "نسخة التطبيق", "رقم النسخة (مثل 1.0.1):")
+        if not ok or not ver.strip():
+            return
+        shutil.copyfile(path, mobile.apk_path()); self.repo.set_setting("mobile_apk_version", ver.strip()); self.log("نشر تحديث التطبيق %s" % ver.strip())
+        self.refresh(); say(self, "نُشر التحديث. سيظهر للجوالات المرتبطة عند اتصالها.", False, "ربط الجوال")
