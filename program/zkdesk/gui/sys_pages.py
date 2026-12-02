@@ -300,6 +300,7 @@ class MobilePage(Page):
             b = QPushButton(text); b.setProperty("perm", "automation"); b.clicked.connect(fn); r.addWidget(b)
         r.addStretch(); g.addRow(r); self.v.addWidget(f)
         self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); self.v.addWidget(self.codebox)
+        self.paylbl = QLabel(""); self.paylbl.setObjectName("hint"); self.paylbl.setWordWrap(True); self.paylbl.setTextInteractionFlags(Qt.TextSelectableByMouse); self.paylbl.setLayoutDirection(Qt.LeftToRight); self.v.addWidget(self.paylbl)
         self.pend = QListWidget(); self.pend.setMaximumHeight(90); self.v.addWidget(QLabel("طلبات ربط بانتظار موافقتك:")); self.v.addWidget(self.pend)
         r2 = QHBoxLayout()
         for text, ok in (("✅ موافقة", True), ("⛔ رفض", False)):
@@ -369,9 +370,9 @@ class MobilePage(Page):
         except Exception:
             pm = None
         if pm and not pm.isNull():
-            self.codebox.setPixmap(pm.scaled(240, 240, Qt.KeepAspectRatio)); self.codebox.setToolTip(payload)
+            self.codebox.setPixmap(pm.scaled(240, 240, Qt.KeepAspectRatio)); self.codebox.setToolTip(payload); self.paylbl.setText("نص الربط (للّصق في التطبيق إن تعذّر المسح):\n" + payload)
         else:
-            self.codebox.setText(html + "<br>" + payload)
+            self.codebox.setText(html); self.paylbl.setText("نص الربط (للّصق في التطبيق):\n" + payload)
         self.log("إنشاء كود ربط جوال")
 
     def decide(self, ok):

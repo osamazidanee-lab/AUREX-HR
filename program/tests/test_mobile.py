@@ -14,7 +14,7 @@ def mk():
 
 def pair(st, ip="192.168.1.5"):
     code = st.new_code()
-    out = json.loads(mobile.handle(st, "POST", "/api/v1/pair", json.dumps({"code": code, "name": "جوالي", "dev": "abc"}).encode(), {}, ip)[2])
+    out = json.loads(mobile.handle(st, "POST", "/api/v1/pair", json.dumps({"code": code, "name": "جوالي", "dev": "abc", "cert": mobile.CERT_APP_SHA256}).encode(), {}, ip)[2])
     assert st.pending_list() and st.decide(out["pair_id"], True)
     r = json.loads(mobile.handle(st, "POST", "/api/v1/pair/status", json.dumps(out).encode(), {}, ip)[2])
     assert r["status"] == "approved"
@@ -64,15 +64,15 @@ def test_pair_code_lock_expiry_and_single_use():
     code = st.new_code()
     for _ in range(5):
         with pytest.raises(mobile.ApiError):
-            st.pair("00000000" if code != "00000000" else "11111111", "x", "d", "", "192.168.1.5")
+            st.pair("00000000" if code != "00000000" else "11111111", "x", "d", mobile.CERT_APP_SHA256, "192.168.1.5")
     with pytest.raises(mobile.ApiError) as e:
-        st.pair(code, "x", "d", "", "192.168.1.5"); assert e.value.status == 429          # قُفل حتى الكود الصحيح
-    now[0] += 901; code = st.new_code(); st.pair(code, "x", "d", "", "192.168.1.5")
+        st.pair(code, "x", "d", mobile.CERT_APP_SHA256, "192.168.1.5"); assert e.value.status == 429          # قُفل حتى الكود الصحيح
+    now[0] += 901; code = st.new_code(); st.pair(code, "x", "d", mobile.CERT_APP_SHA256, "192.168.1.5")
     with pytest.raises(mobile.ApiError):
-        st.pair(code, "y", "d", "", "192.168.1.5")                                         # لمرة واحدة
+        st.pair(code, "y", "d", mobile.CERT_APP_SHA256, "192.168.1.5")                                         # لمرة واحدة
     code = st.new_code(); now[0] += 301
     with pytest.raises(mobile.ApiError):
-        st.pair(code, "z", "d", "", "192.168.1.5")                                         # انتهت صلاحيته
+        st.pair(code, "z", "d", mobile.CERT_APP_SHA256, "192.168.1.5")                                         # انتهت صلاحيته
 
 
 def test_firewall_public_ip_and_ratelimit_and_disabled():
@@ -128,3 +128,10 @@ def test_activation_files_untouched():
     src = open(mobile.__file__, encoding="utf-8").read().lower()
     for w in ("licens", "license_pub", "consumed", "zklic"):
         assert w not in src.replace("لا علاقة لهذه الوحدة بالتفعيل/الترخيص", "")
+
+
+def test_rejects_unofficial_app_signature():
+    repo = mk(); st = mobile.State(repo); code = st.new_code()
+    for bad in ("", "deadbeef"):
+        with pytest.raises(mobile.ApiError) as e:
+            st.pair(code, "x", "d", bad, "192.168.1.5"); assert e.value.status == 403

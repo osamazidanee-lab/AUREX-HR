@@ -18,7 +18,7 @@ from . import summary
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
 MAX_BODY = 64 * 1024
-CERT_APP_SHA256 = ""        # بصمة شهادة توقيع التطبيق المسموح (تُملأ عند البناء؛ فارغة = لا تحقق)
+CERT_APP_SHA256 = "1136d9b254eb42bcbfa7c8d2e91c8cee9147dee2f0c3d393a23f413f58176347"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
 
 
 class ApiError(Exception):
@@ -128,7 +128,7 @@ class State:
                 if self.code_bad >= 5:
                     self.locked_until = t + 900; self.code = ""
                 raise ApiError(403, "الكود غير صحيح")
-            if CERT_APP_SHA256 and app_cert and not hmac.compare_digest(app_cert.lower(), CERT_APP_SHA256.lower()):
+            if CERT_APP_SHA256 and not hmac.compare_digest((app_cert or "").lower(), CERT_APP_SHA256.lower()):
                 raise ApiError(403, "نسخة التطبيق غير معتمدة")
             self.code = ""                                   # لمرة واحدة
             pid, poll = secrets.token_hex(8), secrets.token_urlsafe(24)
