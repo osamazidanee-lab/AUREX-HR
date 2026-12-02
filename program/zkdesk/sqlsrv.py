@@ -136,8 +136,32 @@ def provision(server, database, master_key, conn_file, admin_connstr=None):
     open(conn_file, "w", encoding="utf-8").write(json.dumps({"server": server, "database": database, "cred": blob}))
 
 
+CANDIDATES = [r".\SQLEXPRESS", r"(local)\SQLEXPRESS", "(local)", ".", r".\MSSQLSERVER", r"(localdb)\MSSQLLocalDB", r".\SQLEXPRESS01", r".\SQL2019", r".\SQL2022"]
+
+
+def detect_server(preferred=None):
+    """يجرّب المرشّحين بالترتيب (المُدخل أولاً) ويرجع أول خادم يقبل الاتصال، وإلا (None, آخر خطأ)."""
+    import pyodbc
+    last = None
+    for sv in ([preferred] if preferred else []) + [c for c in CANDIDATES if c != preferred]:
+        try:
+            pyodbc.connect(conn_string(sv, "master", trusted=True), timeout=5).close()
+            return sv, None
+        except Exception as e:
+            last = e
+    return None, last
+
+
+def provision_local(conn_file, db_file="zkdata.db"):
+    """قاعدة محلية مدمجة (SQLite) تعمل بلا تثبيت أي شيء؛ تُستعمل عند غياب SQL Server."""
+    os.makedirs(os.path.dirname(conn_file), exist_ok=True)
+    open(conn_file, "w", encoding="utf-8").write(json.dumps({"kind": "sqlite", "file": db_file}))
+
+
 def open_db(conn_file, master_key):
     from . import crypto
     cfg = json.load(open(conn_file, encoding="utf-8"))
+    if cfg.get("kind") == "sqlite":
+        return Db.sqlite(os.path.join(os.path.dirname(conn_file), cfg["file"]))
     cred = json.loads(crypto.unseal(crypto.subkey(master_key, "sqlpw"), cfg["cred"], b"conn"))
     return Db.mssql(conn_string(cfg["server"], cfg["database"], cred["login"], cred["pwd"]))

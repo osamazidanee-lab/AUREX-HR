@@ -111,7 +111,7 @@ def c_config(x):
     bad = []
     c = _json(cf) if has_c else None
     k = _json(kf) if has_k else None
-    if has_c and not (c and c.get("server") and c.get("database") and c.get("cred")):
+    if has_c and not (c and (c.get("kind") == "sqlite" and c.get("file") or c.get("server") and c.get("database") and c.get("cred"))):
         bad.append("conn.json تالف")
     if has_k and not (k and len(k) >= 2):
         bad.append("dbkey.json تالف")
@@ -123,7 +123,14 @@ def c_config(x):
     return Check("config", "إعدادات قاعدة البيانات", OK, "conn.json و dbkey.json سليمان.")
 
 
+def _local(x):
+    c = _json(os.path.join(x.app_dir, "conn.json"))
+    return bool(c and c.get("kind") == "sqlite")
+
+
 def c_odbc(x):
+    if _local(x):
+        return Check("odbc", "تعريف ODBC لـ SQL Server", OK, "غير مطلوب: البرنامج يعمل بقاعدة محلية مدمجة.")
     try:
         ds = x.drivers()
     except Exception as e:
@@ -136,6 +143,8 @@ def c_odbc(x):
 
 
 def c_service(x):
+    if _local(x):
+        return Check("service", "خدمة SQL Server", OK, "غير مطلوب (قاعدة محلية مدمجة).")
     try:
         svc = x.services()
     except Exception as e:

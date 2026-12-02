@@ -78,3 +78,18 @@ def test_sync_due_interval():
     repo.set_setting("sync_min", 10); assert automation.sync_due(repo, now) is True
     repo.set_setting("sync_last", "2026-11-02 11:55:00"); assert automation.sync_due(repo, now) is False
     repo.set_setting("sync_last", "2026-11-02 11:49:00"); assert automation.sync_due(repo, now) is True
+
+
+def test_local_fallback_roundtrip(tmp_path):
+    from zkdesk import sqlsrv
+    cf = str(tmp_path / "conn.json"); sqlsrv.provision_local(cf)
+    db = sqlsrv.open_db(cf, b"k" * 32); schema.create(db); r = Repo(db, bytes(range(32))); r.add_shift("ص"); db.raw.commit()
+    db2 = sqlsrv.open_db(cf, b"k" * 32); assert db2.one("select count(*) c from shifts")["c"] >= 1
+
+
+def test_doctor_accepts_local_config(tmp_path):
+    from zkdoctor import checks as C
+    x = C.Ctx(str(tmp_path / "a"), str(tmp_path / "b")); import os; os.makedirs(x.app_dir)
+    from zkdesk import sqlsrv; sqlsrv.provision_local(os.path.join(x.app_dir, "conn.json"))
+    open(os.path.join(x.app_dir, "dbkey.json"), "w").write('{"a":1,"b":2}')
+    assert [c for c in C.run_all(x) if c.id == "config"][0].status == C.OK

@@ -395,7 +395,15 @@ def start_db(app):
                 msg(None, "كلمة السر", bad or "كلمتا السر غير متطابقتين", True); continue
             try:
                 key = os.urandom(32)
-                sqlsrv.provision(dlg.server.text().strip() or DEFAULT_SERVER, "ZKAttendancePro4", key, CONN_FILE)
+                want = dlg.server.text().strip() or DEFAULT_SERVER
+                sv, err = sqlsrv.detect_server(want)
+                if sv:
+                    sqlsrv.provision(sv, "ZKAttendancePro4", key, CONN_FILE)
+                else:
+                    ask = QMessageBox.question(None, "SQL Server", "لم يُعثر على SQL Server على هذا الجهاز أو لا تملك صلاحية عليه.\n\nهل تريد المتابعة بقاعدة بيانات محلية مدمجة؟ (تعمل فوراً دون تثبيت أي شيء، وحقول الرواتب والأسرار تبقى مشفّرة، ويمكنك النقل لاحقاً بالنسخ الاحتياطي).\n\nالسبب: %s" % str(err)[:200])
+                    if ask != QMessageBox.Yes:
+                        continue
+                    sqlsrv.provision_local(CONN_FILE)
                 db = sqlsrv.open_db(CONN_FILE, key)
                 dbpass.create(DBKEY_FILE, pw, key)
             except Exception as ex:
