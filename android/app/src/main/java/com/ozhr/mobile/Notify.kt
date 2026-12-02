@@ -97,7 +97,7 @@ class WatchService : Service() {
         }
     }
 
-    private fun seen(st: Store, k: String): MutableSet<String> = (st.get(k) ?: "").split(",").filter { it.isNotEmpty() }.toMutableSet()
+    private fun seen(st: Store, k: String): MutableSet<String> = (st.get(k) ?: "").split("|").filter { it.isNotEmpty() }.toMutableSet()
 
     private fun check(st: Store, api: Api, first: Boolean) {
         // طلبات جديدة
@@ -106,15 +106,15 @@ class WatchService : Service() {
         var fresh = 0; var who = ""
         for (i in 0 until reqs.length()) { val o = reqs.getJSONObject(i); val id = o.optString("id"); cur.add(id)
             if (id !in old) { fresh++; who = o.optString("emp") + " — " + o.optString("kind") } }
-        st.put("n_req", cur.joinToString(","))
+        st.put("n_req", cur.joinToString("|"))
         if (fresh > 0 && !first) Notifier.alert(this, 100, if (fresh == 1) "طلب جديد بانتظار موافقتك" else "$fresh طلبات جديدة", if (fresh == 1) who else "افتح التطبيق لمراجعتها")
         // متأخرون جدد اليوم
         val now = JSONObject(api.json("GET", "/api/v1/now"))
         val day = now.optString("date"); val oldL = seen(st, "n_late_" + day); val curL = mutableSetOf<String>()
         val late = now.optJSONArray("late_list") ?: JSONArray()
         val names = mutableListOf<String>()
-        for (i in 0 until late.length()) { val o = late.getJSONObject(i); val k = o.optString("code"); curL.add(k); if (k !in oldL) names.add(o.optString("name")) }
-        st.put("n_late_" + day, curL.joinToString(","))
+        for (i in 0 until late.length()) { val o = late.getJSONObject(i); val k = o.optString("name"); curL.add(k); if (k !in oldL) names.add(o.optString("name")) }
+        st.put("n_late_" + day, curL.joinToString("|"))
         if (names.isNotEmpty() && !first) Notifier.alert(this, 101, if (names.size == 1) "تأخر موظف" else "تأخر ${names.size} موظفين", names.take(4).joinToString("، "))
     }
 }
