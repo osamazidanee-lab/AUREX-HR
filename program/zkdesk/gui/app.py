@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window
 
-VERSION = "5.3.4"
+VERSION = "5.3.5"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -264,6 +264,17 @@ class DockButton(QPushButton):
         self._grow_to(6 if self.underMouse() else 0); super().mouseReleaseEvent(e)
 
 
+class DockItem(QWidget):
+    """أيقونة الشريط العلوي الزجاجية + اسم القسم الصغير تحتها (حسب التصميم A المعتمد)."""
+    def __init__(self, title, ic, c1, c2, parent=None):
+        super().__init__(parent)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(3)
+        self.btn = DockButton(); self.btn.setIcon(theme.badge(ic, c1, c2, 40)); self.btn.setIconSize(QSize(36, 36)); self.btn.setToolTip(title)
+        self.cap = QLabel(title); self.cap.setObjectName("dockcap"); self.cap.setAlignment(Qt.AlignCenter)
+        self.cap.setWordWrap(True); self.cap.setMaximumWidth(68)
+        v.addWidget(self.btn, 0, Qt.AlignHCenter); v.addWidget(self.cap, 0, Qt.AlignHCenter)
+
+
 class MainWindow(QMainWindow):
     """شاشة رئيسية بأيقونات زجاجية فوق خلفية متحركة؛ كل قسم يفتح بخلفيته اللونية."""
     def __init__(self, repo, lc, user):
@@ -276,7 +287,7 @@ class MainWindow(QMainWindow):
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي
-        self.bar = QFrame(); self.bar.setObjectName("card"); bl = QHBoxLayout(self.bar); bl.setContentsMargins(12, 6, 12, 6)
+        self.bar = QFrame(); self.bar.setObjectName("card"); bl = QHBoxLayout(self.bar); bl.setContentsMargins(12, 8, 12, 8)
         self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 26)); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
         self.dock_l = QHBoxLayout(); self.dock_l.setSpacing(10); bl.addLayout(self.dock_l)
@@ -298,7 +309,7 @@ class MainWindow(QMainWindow):
             w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
             self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
             if self.can(perm):
-                b = DockButton(); b.setIcon(theme.badge(ic, c1, c2, 40)); b.setIconSize(QSize(36, 36)); b.setToolTip(title); b.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(b)
+                item = DockItem(title, ic, c1, c2); item.btn.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(item)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
