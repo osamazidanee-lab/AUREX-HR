@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window
 
-VERSION = "5.3.2"
+VERSION = "5.3.3"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -232,6 +232,38 @@ GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "s
           ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "guide", "update", "help"))]
 
 
+class DockButton(QPushButton):
+    """زر شريط علوي زجاجي (نمط A المعتمد): يرتفع ويكبر مع توهّج عند المرور، وينكمش عند الضغط — بحركة Qt فعلية."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("dock")
+        self.setMinimumSize(42, 42); self.setMaximumSize(58, 58)
+        self._base = QSize(48, 48)
+        self._anim = QPropertyAnimation(self, b"geometry", self)
+        self._anim.setDuration(160); self._anim.setEasingCurve(QEasingCurve.OutBack)
+
+    def sizeHint(self):
+        return self._base
+
+    def _grow_to(self, delta):
+        c = self.geometry().center()
+        target = QRect(0, 0, self._base.width() + delta, self._base.height() + delta)
+        target.moveCenter(c)
+        self._anim.stop(); self._anim.setStartValue(self.geometry()); self._anim.setEndValue(target); self._anim.start()
+
+    def enterEvent(self, e):
+        self._grow_to(6); super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._grow_to(0); super().leaveEvent(e)
+
+    def mousePressEvent(self, e):
+        self._grow_to(-4); super().mousePressEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        self._grow_to(6 if self.underMouse() else 0); super().mouseReleaseEvent(e)
+
+
 class MainWindow(QMainWindow):
     """شاشة رئيسية بأيقونات زجاجية فوق خلفية متحركة؛ كل قسم يفتح بخلفيته اللونية."""
     def __init__(self, repo, lc, user):
@@ -247,7 +279,7 @@ class MainWindow(QMainWindow):
         self.bar = QFrame(); self.bar.setObjectName("card"); bl = QHBoxLayout(self.bar); bl.setContentsMargins(12, 6, 12, 6)
         self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 26)); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
-        self.dock_l = QHBoxLayout(); self.dock_l.setSpacing(6); bl.addLayout(self.dock_l)
+        self.dock_l = QHBoxLayout(); self.dock_l.setSpacing(10); bl.addLayout(self.dock_l)
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
         self.clock = sys_pages.Clock(); self.clock.setToolTip(T("الوقت والتاريخ الآن")); bl.addWidget(self.clock)
         who = QLabel(T("👤 %s") % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
@@ -266,7 +298,7 @@ class MainWindow(QMainWindow):
             w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
             self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
             if self.can(perm):
-                b = QPushButton(); b.setObjectName("dock"); b.setIcon(theme.badge(ic, c1, c2, 36)); b.setIconSize(QSize(34, 34)); b.setToolTip(title); b.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(b)
+                b = DockButton(); b.setIcon(theme.badge(ic, c1, c2, 40)); b.setIconSize(QSize(36, 36)); b.setToolTip(title); b.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(b)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False

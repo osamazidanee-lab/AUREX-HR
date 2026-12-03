@@ -41,8 +41,10 @@ QTabBar::tab { background: rgba(255,255,255,0.8); border: 1px solid rgba(100,116
 QTabBar::tab:selected { background: #e0e7ff; color: #312e81; font-weight: 700; }
 QScrollArea { background: transparent; border: 1px solid rgba(100,116,180,0.25); border-radius: 12px; }
 QScrollArea > QWidget > QWidget { background: transparent; }
-QPushButton#dock { padding: 0; border-radius: 13px; min-width: 40px; max-width: 40px; min-height: 40px; max-height: 40px; background: transparent; border: 1px solid transparent; }
-QPushButton#dock:hover { background: rgba(99,102,241,0.12); border-color: rgba(99,102,241,0.4); }
+QPushButton#dock { padding: 0; border-radius: 14px;
+  background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #eef2ff, stop:1 #e0e7ff); border: 1px solid rgba(99,102,241,0.25); }
+QPushButton#dock:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #c7d2fe, stop:1 #a5b4fc); border-color: #6366f1; }
+QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #a5b4fc, stop:1 #818cf8); border-color: #6366f1; }
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QPushButton#bk { padding: 6px 12px; }
 QToolTip { background: #ffffff; color: #1e1b4b; border: 1px solid #6366f1; padding: 5px; }
