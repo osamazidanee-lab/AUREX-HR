@@ -482,8 +482,14 @@ class UpdatePage(Page):
         def done(info, err):
             if not selfupdate.UPDATE_REPO:
                 self.status.setText("التحديث التلقائي غير مُفعَّل في هذه النسخة بعد."); return
-            if err or info is None:
-                self.status.setText("أنت على أحدث نسخة، أو تعذّر الفحص (تحقق من الإنترنت)."); return
+            if err:
+                self.status.setText("تعذّر الفحص: %s" % str(err)[:200]); return
+            if info is None:
+                if selfupdate.LAST_ERROR:
+                    self.status.setText("تعذّر الوصول إلى خادم التحديث (%s). تحقّق من الإنترنت أو جدار الحماية وحاول مجدداً." % selfupdate.LAST_ERROR[:160])
+                else:
+                    self.status.setText("أنت على أحدث نسخة (%s)." % self.version)
+                return
             self.info = info
             self.status.setText("يوجد تحديث جديد: النسخة %s" % info.get("version", "")); self.notes.setText(info.get("notes", "")); self.go.show()
         pages.run_bg(self, lambda: selfupdate.check(self.version), done)

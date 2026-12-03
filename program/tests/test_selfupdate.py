@@ -14,6 +14,19 @@ def test_is_newer():
 def test_check_no_repo_configured(monkeypatch):
     monkeypatch.setattr(selfupdate, "MANIFEST_URL", "")
     assert selfupdate.check("5.2.1") is None
+    assert selfupdate.LAST_ERROR
+
+
+def test_check_records_real_error_for_diagnosis(monkeypatch):
+    """عند فشل فعلي (شبكة/DNS الخ) يجب تسجيل السبب في LAST_ERROR بدل ابتلاعه بصمت،
+    حتى تميّز الواجهة "لا يوجد تحديث" عن "تعذّر الفحص فعلاً" وتُظهر السبب للمستخدم."""
+    monkeypatch.setattr(selfupdate, "MANIFEST_URL", "https://x/latest.json")
+
+    def boom(*a, **k):
+        raise OSError("[Errno 11001] getaddrinfo failed")
+    monkeypatch.setattr(selfupdate.urllib.request, "urlopen", boom)
+    assert selfupdate.check("5.2.1") is None
+    assert "getaddrinfo failed" in selfupdate.LAST_ERROR
 
 
 def test_check_parses_manifest(monkeypatch):
@@ -30,9 +43,11 @@ def test_check_parses_manifest(monkeypatch):
             return payload
 
     monkeypatch.setattr(selfupdate, "MANIFEST_URL", "https://x/latest.json")
+    monkeypatch.setattr(selfupdate, "LAST_ERROR", "خطأ سابق متبقٍ من فحص قبله")
     monkeypatch.setattr(selfupdate.urllib.request, "urlopen", lambda *a, **k: R())
     info = selfupdate.check("5.2.1")
     assert info["version"] == "5.3.0"
+    assert selfupdate.LAST_ERROR is None
 
 
 def test_check_returns_none_when_not_newer(monkeypatch):

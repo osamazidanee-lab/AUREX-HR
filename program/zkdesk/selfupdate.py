@@ -27,17 +27,24 @@ def is_newer(remote, local):
     return _ver_tuple(remote) > _ver_tuple(local)
 
 
+LAST_ERROR = None  # سبب فشل آخر فحص (إن وُجد) — لعرضه للمستخدم بدل رسالة غامضة؛ None يعني فحصاً ناجحاً (وجد تحديثاً أو لا)
+
+
 def check(current_version, timeout=6):
-    """يرجع dict {version, url, sha256, notes} إن وُجد تحديث أحدث، وإلا None. لا يرمي عند تعذّر الفحص (لا إنترنت مثلاً)."""
+    """يرجع dict {version, url, sha256, notes} إن وُجد تحديث أحدث، وإلا None. لا يرمي عند تعذّر الفحص (لا إنترنت مثلاً)،
+    لكنه يسجّل السبب في LAST_ERROR حتى تقدر الواجهة تميّز "لا يوجد تحديث" عن "تعذّر الفحص فعلياً"."""
+    global LAST_ERROR
+    LAST_ERROR = None
     if not MANIFEST_URL:
+        LAST_ERROR = "لم يُضبط مستودع التحديث"
         return None
     try:
         with urllib.request.urlopen(MANIFEST_URL, timeout=timeout) as r:
             data = json.loads(r.read().decode("utf-8"))
         if is_newer(data.get("version", "0"), current_version):
             return data
-    except Exception:
-        pass
+    except Exception as e:
+        LAST_ERROR = "%s: %s" % (type(e).__name__, e)
     return None
 
 
