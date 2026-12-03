@@ -370,6 +370,12 @@ def set_backup_dir(d):
     open(BACKUPCFG, "w", encoding="utf-8").write(d)
 
 
+def is_cloud_synced(d):
+    """تخمين بسيط: هل المسار داخل مجلد Google Drive أو OneDrive معروف على هذا الجهاز؟"""
+    low = (d or "").lower()
+    return any(k in low for k in ("google drive", "googledrive", "onedrive", "icloud", "dropbox"))
+
+
 def list_backups():
     """[(اسم، تاريخ، حجم KB، مسار)] الأحدث أولاً. يقبل .zkvault وملفات .zkmbackup القديمة."""
     out = []

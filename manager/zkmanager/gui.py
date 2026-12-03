@@ -560,10 +560,12 @@ class SettingsPage(QWidget):
                 say(self, str(e), True)
 
     def pick_dir(self):
+        """يفتح أيضاً شرحاً لربط المجلد بسحابة Google Drive/OneDrive دون أي حساب إضافي في البرنامج."""
         d = QFileDialog.getExistingDirectory(self, "اختر مجلد النسخ التلقائية (فلاش أو مجلد سحابة)", store.backup_dir())
         if d:
             store.set_backup_dir(d); p = store_v.auto_backup()
-            say(self, "المجلد الجديد: %s\n%s" % (d, "وتم حفظ نسخة فيه الآن." if p else "تعذّر الحفظ فيه: %s" % getattr(store_v, "backup_error", "")), not p)
+            extra = "\n☁️ هذا المجلد يبدو متزامناً مع خدمة سحابية، فستُرفع نسخك تلقائياً." if store.is_cloud_synced(d) else "\nلاحظ: هذا المجلد لا يبدو مجلد سحابة متزامناً. لرفع النسخ لسحابتك تلقائياً دون أي حساب إضافي، اختر مجلد Google Drive أو OneDrive المثبّت على جهازك (مثل C:\\Users\\اسمك\\Google Drive)."
+            say(self, "المجلد الجديد: %s\n%s%s" % (d, "وتم حفظ نسخة فيه الآن." if p else "تعذّر الحفظ فيه: %s" % getattr(store_v, "backup_error", ""), extra), not p)
 
     def backup(self):
         p, _ = QFileDialog.getSaveFileName(self, "نسخة احتياطية", os.path.join(store.backup_dir(), "ZKM-manual-%s.zkvault" % datetime.now().strftime("%Y%m%d_%H%M")), "ZK vault (*.zkvault)")

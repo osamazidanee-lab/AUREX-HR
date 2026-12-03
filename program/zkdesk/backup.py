@@ -120,14 +120,51 @@ def restore(repo, blob, pw, tables=None):
     return n
 
 
-def backup_dir():
+def _cfg_path():
+    base = os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4")
+    return os.path.join(base, "backup_dir.txt")
+
+
+def default_backup_dir():
     base = os.environ.get("ZK_DESK_DIR")
-    d = os.path.join(base, "backups") if base else os.path.join(os.path.expanduser("~"), "Documents", "ZKAttendanceBackups")
+    return os.path.join(base, "backups") if base else os.path.join(os.path.expanduser("~"), "Documents", "ZKAttendanceBackups")
+
+
+def backup_dir():
+    """مجلد النسخ؛ قابل للتغيير (set_backup_dir) ليشير مثلاً لمجلد Google Drive/OneDrive متزامن، فتُرفع النسخ المشفّرة للسحابة تلقائياً دون أي حساب إضافي."""
+    d = ""
+    try:
+        d = open(_cfg_path(), encoding="utf-8").read().strip()
+    except OSError:
+        pass
+    if not d:
+        d = default_backup_dir()
     try:
         os.makedirs(d, exist_ok=True)
     except OSError:
         d = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "ZKAttendancePro4", "backups"); os.makedirs(d, exist_ok=True)
     return d
+
+
+def set_backup_dir(d):
+    """يحفظ مجلد النسخ الجديد (ينشئه إن لم يوجد) ويرجع (نجاح، رسالة خطأ إن فشل)."""
+    d = (d or "").strip()
+    try:
+        os.makedirs(d, exist_ok=True)
+        test = os.path.join(d, ".zkwrite_test")
+        open(test, "w").write("ok"); os.remove(test)
+    except OSError as e:
+        return False, str(e)
+    os.makedirs(os.path.dirname(_cfg_path()), exist_ok=True)
+    tmp = _cfg_path() + ".tmp"
+    open(tmp, "w", encoding="utf-8").write(d); os.replace(tmp, _cfg_path())
+    return True, ""
+
+
+def is_cloud_synced(d):
+    """تخمين بسيط: هل المسار داخل مجلد Google Drive أو OneDrive معروف على هذا الجهاز؟"""
+    low = (d or "").lower()
+    return any(k in low for k in ("google drive", "googledrive", "onedrive", "icloud", "dropbox"))
 
 
 def auto_backup(repo, keep=10):

@@ -4,7 +4,7 @@ from datetime import datetime
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
                                QMenu, QPushButton, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
-from .. import backup, dbpass
+from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
 from .pages import Page, say
@@ -118,9 +118,38 @@ class BackupPage(Page):
         self.auto = QCheckBox("نسخة تلقائية كاملة عند إغلاق البرنامج (تُحفظ آخر 10)"); self.idle = QSpinBox(); self.idle.setRange(0, 240); self.idle.setSpecialValueText("معطّل"); self.idle.setSuffix(" دقيقة")
         g.addRow(self.auto); g.addRow("القفل التلقائي عند عدم النشاط", self.idle)
         sv = QPushButton("حفظ الإعدادات"); sv.setProperty("perm", "backup"); sv.clicked.connect(self.save); g.addRow(sv); self.v.addWidget(f)
+        fc = QFrame(); fc.setObjectName("card"); gc = QFormLayout(fc)
+        self.dirlbl = QLabel(); self.dirlbl.setObjectName("hint"); self.dirlbl.setWordWrap(True)
+        rr = QHBoxLayout()
+        chb = QPushButton("📁 تغيير مجلد النسخ…"); chb.setProperty("perm", "backup"); chb.clicked.connect(self.change_dir)
+        defb = QPushButton("↩️ الافتراضي"); defb.setProperty("perm", "backup"); defb.clicked.connect(self.default_dir)
+        rr.addWidget(chb); rr.addWidget(defb); rr.addStretch()
+        gc.addRow("مجلد النسخ الاحتياطي الحالي", self.dirlbl); gc.addRow(rr)
+        self.cloudhint = QLabel("اربط هذا المجلد بمجلد Google Drive أو OneDrive المتزامن على جهازك لرفع النسخ المشفّرة للسحابة تلقائياً، دون أي حساب إضافي في البرنامج."); self.cloudhint.setObjectName("hint"); self.cloudhint.setWordWrap(True)
+        gc.addRow(self.cloudhint); self.v.addWidget(fc)
         self.v.addWidget(QLabel("النسخ المحفوظة في مجلد النسخ (انقر مرتين للاسترجاع):"))
         self.lst = QListWidget(); self.lst.itemDoubleClicked.connect(self.pick); self.v.addWidget(self.lst, 1)
         self.where = QLabel(); self.where.setObjectName("hint"); self.v.addWidget(self.where)
+
+    def change_dir(self):
+        if not self.need("backup"):
+            return
+        d = QFileDialog.getExistingDirectory(self, "اختر مجلد النسخ الاحتياطي (يُفضَّل مجلد Google Drive/OneDrive المتزامن)", backup.backup_dir())
+        if not d:
+            return
+        ok, err = backup.set_backup_dir(d)
+        if not ok:
+            return say(self, "تعذّر الكتابة في هذا المجلد:\n%s" % err, True, "مجلد النسخ")
+        self.log("تغيير مجلد النسخ الاحتياطي إلى: %s" % d); self.refresh()
+        extra = " هذا المجلد يبدو متزامناً مع خدمة سحابية، فستُرفع النسخ تلقائياً." if backup.is_cloud_synced(d) else " لاحظ: هذا المجلد لا يبدو مجلد سحابة متزامناً؛ تأكد أنه كذلك إن كنت تريد نسخاً سحابية."
+        say(self, "تم تغيير مجلد النسخ.\n" + d + extra, False, "مجلد النسخ")
+
+    def default_dir(self):
+        if not self.need("backup"):
+            return
+        ok, err = backup.set_backup_dir(backup.default_backup_dir())
+        if ok:
+            self.log("إرجاع مجلد النسخ الاحتياطي للافتراضي"); self.refresh()
 
     def refresh(self):
         self.auto.setChecked(self.repo.setting("auto_backup", "1") == "1"); self.idle.setValue(int(self.repo.num_setting("idle_min", 15)))
@@ -128,6 +157,8 @@ class BackupPage(Page):
         for name, ts, kb, fp in backup.list_backups():
             self.lst.addItem("%s     %s     %d KB" % (name, ts, kb)); self.paths.append(fp)
         self.where.setText("المجلد: " + backup.backup_dir())
+        d = backup.backup_dir()
+        self.dirlbl.setText(d + ("   ☁️ (مجلد سحابة متزامن)" if backup.is_cloud_synced(d) else ""))
 
     def save(self):
         if not self.need("backup"):
@@ -426,3 +457,100 @@ class MobilePage(Page):
             return
         shutil.copyfile(path, mobile.apk_path()); self.repo.set_setting("mobile_apk_version", ver.strip()); self.log("نشر تحديث التطبيق %s" % ver.strip())
         self.refresh(); say(self, "نُشر التحديث. سيظهر للجوالات المرتبطة عند اتصالها.", False, "ربط الجوال")
+
+
+class UpdatePage(Page):
+    """فحص تحديث جديد لـ OZ_HR من مستودع عام مخصّص للتحديثات فقط، وتنزيله والتحقق من بصمته وتثبيته بصمت."""
+    def __init__(self, repo, lc, win, version):
+        super().__init__(repo, lc, "التحديث", "فحص نسخة جديدة من OZ_HR وتثبيتها")
+        self.win, self.version, self.info = win, version, None
+        f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
+        v.addWidget(QLabel("النسخة الحالية: <b>%s</b>" % version))
+        self.status = QLabel("اضغط «فحص التحديثات» للتأكد من وجود نسخة أحدث."); self.status.setWordWrap(True); self.status.setObjectName("hint")
+        self.notes = QLabel(""); self.notes.setWordWrap(True)
+        self.bar = pages.QProgressBar() if hasattr(pages, "QProgressBar") else None
+        v.addWidget(self.status); v.addWidget(self.notes)
+        row = QHBoxLayout()
+        self.chk = QPushButton("🔍 فحص التحديثات"); self.chk.clicked.connect(self.do_check)
+        self.go = QPushButton("⬇️ تنزيل وتثبيت الآن"); self.go.clicked.connect(self.do_update); self.go.hide()
+        row.addWidget(self.chk); row.addWidget(self.go); row.addStretch(); v.addLayout(row)
+        self.v.addWidget(f); self.v.addStretch()
+
+    def do_check(self):
+        self.status.setText("جاري الفحص..."); self.go.hide(); self.notes.setText("")
+
+        def done(info, err):
+            if not selfupdate.UPDATE_REPO:
+                self.status.setText("التحديث التلقائي غير مُفعَّل في هذه النسخة بعد."); return
+            if err or info is None:
+                self.status.setText("أنت على أحدث نسخة، أو تعذّر الفحص (تحقق من الإنترنت)."); return
+            self.info = info
+            self.status.setText("يوجد تحديث جديد: النسخة %s" % info.get("version", "")); self.notes.setText(info.get("notes", "")); self.go.show()
+        pages.run_bg(self, lambda: selfupdate.check(self.version), done)
+
+    def do_update(self):
+        if not self.info:
+            return
+        if not pages.ask(self, "سيُنزَّل التحديث ويُثبَّت ويُعاد فتح البرنامج تلقائياً. بياناتك وترخيصك يبقيان كما هما. متابعة؟"):
+            return
+        self.status.setText("جاري التنزيل..."); self.go.setEnabled(False)
+
+        def done(path, err):
+            if err:
+                say(self, str(err), True, "التحديث"); self.go.setEnabled(True); return
+            self.status.setText("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث...")
+            selfupdate.install_and_restart(path)
+        pages.run_bg(self, lambda: selfupdate.download(self.info), done)
+
+
+class HelpPage(Page):
+    """مركز المساعدة: قائمة مواضيع قصيرة، كل موضوع فيديو صامت (تسجيل شاشة حقيقي) + نص الشرح كاملاً تحته."""
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "مركز المساعدة", "فيديوهات قصيرة لكل خطوة، ونص الشرح كاملاً")
+        from .. import helpcenter
+        self.hc = helpcenter
+        h = QHBoxLayout(); self.lst = QListWidget(); self.lst.setObjectName("side"); self.lst.setMaximumWidth(260)
+        for _, title, desc, *_r in helpcenter.TOPICS:
+            it = QListWidgetItem(title); it.setToolTip(desc); self.lst.addItem(it)
+        right = QVBoxLayout()
+        self.player_box = QFrame(); self.player_box.setObjectName("card"); self.pv_layout = QVBoxLayout(self.player_box)
+        self.video_widget, self.player, self.audio = None, None, None
+        self.missing = QLabel(""); self.missing.setWordWrap(True); self.missing.setObjectName("hint"); self.missing.hide()
+        self.title_l = QLabel(""); self.title_l.setObjectName("title")
+        self.script = QTextBrowser()
+        right.addWidget(self.title_l); right.addWidget(self.player_box); right.addWidget(self.missing); right.addWidget(QLabel("نص الشرح (التعليق الصوتي المقترح):")); right.addWidget(self.script, 1)
+        h.addWidget(self.lst); h.addLayout(right, 1); self.v.addLayout(h, 1)
+        self.lst.currentRowChanged.connect(self.show_topic)
+        self.lst.setCurrentRow(0)
+
+    def _ensure_player(self):
+        if self.player is not None:
+            return True
+        try:
+            from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
+            from PySide6.QtMultimediaWidgets import QVideoWidget
+        except Exception:
+            return False
+        self.video_widget = QVideoWidget(); self.video_widget.setMinimumHeight(360)
+        self.player = QMediaPlayer(self); self.audio = QAudioOutput(self); self.player.setAudioOutput(self.audio); self.player.setVideoOutput(self.video_widget)
+        self.pv_layout.addWidget(self.video_widget)
+        row = QHBoxLayout()
+        playb = QPushButton("▶️ تشغيل"); playb.clicked.connect(lambda: (self.player.setPosition(0), self.player.play()))
+        pauseb = QPushButton("⏸ إيقاف مؤقت"); pauseb.clicked.connect(self.player.pause)
+        row.addWidget(playb); row.addWidget(pauseb); row.addStretch(); self.pv_layout.addLayout(row)
+        return True
+
+    def show_topic(self, i):
+        if not (0 <= i < len(self.hc.TOPICS)):
+            return
+        key, title, desc, fname, voice = self.hc.TOPICS[i]
+        self.title_l.setText(title); self.script.setHtml("<body dir='rtl' style='font-size:11pt;line-height:160%%'><p><i>%s</i></p><p>%s</p></body>" % (desc, voice))
+        path = self.hc.video_path(key)
+        if path and self._ensure_player():
+            self.player_box.show(); self.missing.hide()
+            from PySide6.QtCore import QUrl
+            self.player.setSource(QUrl.fromLocalFile(path)); self.player.play()
+        else:
+            if self.player:
+                self.player.stop()
+            self.player_box.hide(); self.missing.setText("فيديو هذا الموضوع غير متوفر في هذه النسخة بعد. اقرأ نص الشرح أدناه."); self.missing.show()
