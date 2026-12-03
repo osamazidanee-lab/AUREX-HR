@@ -413,6 +413,18 @@ class MainWindow(QMainWindow):
         an = QPropertyAnimation(eff, b"opacity", w); an.setDuration(320); an.setStartValue(0.0); an.setEndValue(1.0); an.setEasingCurve(QEasingCurve.OutCubic)
         an.finished.connect(lambda: w.setGraphicsEffect(None)); w._fade_anim = an; an.start()
 
+    def _toggle_lang(self):
+        from PySide6.QtWidgets import QMessageBox
+        i18n.set_lang("en" if i18n.get_lang() == "ar" else "ar")
+        QMessageBox.information(self, "Language / اللغة", "سيُعاد فتح البرنامج الآن لتطبيق اللغة.\nThe app will reopen now to apply the language.")
+        self._closing_restore = True
+        import subprocess, sys as _sys
+        try:
+            subprocess.Popen([_sys.executable] + _sys.argv, close_fds=True)
+        except Exception:
+            pass
+        QApplication.instance().quit()
+
 
 # ------------------------------------------------------------------ التشغيل
 def start_db(app):
@@ -454,18 +466,6 @@ def start_db(app):
             msg(None, "كلمة السر", "كلمة سر قاعدة البيانات غير صحيحة (المحاولة %d من %d)" % (fails, UnlockDialog.MAX_FAILS), True)
         except Exception as ex:
             msg(None, "SQL Server", "تعذّر فتح القاعدة:\n%s" % str(ex)[:400], True)
-
-    def _toggle_lang(self):
-        from PySide6.QtWidgets import QMessageBox
-        i18n.set_lang("en" if i18n.get_lang() == "ar" else "ar")
-        QMessageBox.information(self, "Language / اللغة", "سيُعاد فتح البرنامج الآن لتطبيق اللغة.\nThe app will reopen now to apply the language.")
-        self._closing_restore = True
-        import subprocess, sys as _sys
-        try:
-            subprocess.Popen([_sys.executable] + _sys.argv, close_fds=True)
-        except Exception:
-            pass
-        QApplication.instance().quit()
 
 
 def main():
