@@ -3,7 +3,7 @@ import os, sys, json, urllib.parse
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
+                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
 from .. import backup, crypto, dbpass, schema, sqlsrv, vault
@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.10"
+VERSION = "5.3.11"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -269,8 +269,8 @@ class DockButton(QPushButton):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("dock")
-        self.setMinimumSize(42, 42); self.setMaximumSize(58, 58)
-        self._base = QSize(48, 48)
+        self.setMinimumSize(34, 34); self.setMaximumSize(48, 48)
+        self._base = QSize(38, 38)
         self._anim = QPropertyAnimation(self, b"geometry", self)
         self._anim.setDuration(160); self._anim.setEasingCurve(QEasingCurve.OutBack)
 
@@ -300,10 +300,10 @@ class DockItem(QWidget):
     """أيقونة الشريط العلوي الزجاجية + اسم القسم الصغير تحتها (حسب التصميم A المعتمد)."""
     def __init__(self, title, ic, c1, c2, parent=None):
         super().__init__(parent)
-        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(3)
-        self.btn = DockButton(); self.btn.setIcon(theme.badge(ic, c1, c2, 40)); self.btn.setIconSize(QSize(36, 36)); self.btn.setToolTip(title)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(2)
+        self.btn = DockButton(); self.btn.setIcon(theme.badge(ic, c1, c2, 32)); self.btn.setIconSize(QSize(28, 28)); self.btn.setToolTip(title)
         self.cap = QLabel(title); self.cap.setObjectName("dockcap"); self.cap.setAlignment(Qt.AlignCenter)
-        self.cap.setWordWrap(True); self.cap.setMaximumWidth(68)
+        self.cap.setWordWrap(True); self.cap.setMaximumWidth(56)
         v.addWidget(self.btn, 0, Qt.AlignHCenter); v.addWidget(self.cap, 0, Qt.AlignHCenter)
 
 
@@ -319,18 +319,29 @@ class MainWindow(QMainWindow):
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي
-        self.bar = QFrame(); self.bar.setObjectName("card"); bl = QHBoxLayout(self.bar); bl.setContentsMargins(12, 8, 12, 8)
-        # زر الرئيسية: أيقونة كبيرة ثابتة بزاوية الشريط - لا تُخفى أبداً ولا يضغطها باقي الشريط مهما كبرت
-        # عناصره، فيضل المستخدم يلاقيها دايماً بنفس المكان (كانت أحياناً تختفي أو تنضغط لصغر).
+        self.bar = QFrame(); self.bar.setObjectName("card"); bv = QVBoxLayout(self.bar); bv.setContentsMargins(12, 8, 12, 6); bv.setSpacing(4)
+        # صفّ التحكم العلوي: زر الرئيسية + العنوان + الساعة والمستخدم. صفّ منفصل بذاته عن أيقونات
+        # الأقسام (تحته)، فما في شي بزاحمه أو يطلعه عن حدود الشاشة — يضل ظاهر دايماً بنفس المكان.
+        bl = QHBoxLayout(); bl.setContentsMargins(0, 0, 0, 0)
         self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 30)); self.back.setIconSize(QSize(26, 26))
         self.back.setFixedHeight(46); self.back.setMinimumWidth(46); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
-        self.dock_l = QHBoxLayout(); self.dock_l.setSpacing(10); bl.addLayout(self.dock_l)
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
         self.clock = sys_pages.Clock(); self.clock.setToolTip(T("الوقت والتاريخ الآن")); bl.addWidget(self.clock)
         who = QLabel(T("👤 %s") % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
         langb = QPushButton("EN" if i18n.get_lang() == "ar" else "AR"); langb.setToolTip(T("تغيير اللغة / Switch language")); langb.setFixedWidth(40)
         langb.clicked.connect(self._toggle_lang); bl.addWidget(langb)
+        bv.addLayout(bl)
+        # صفّا أيقونات الأقسام (نص فوق ونص تحت) — داخل شريط يسمح بتمرير أفقي لو ضاق عرض الشاشة
+        # عن احتواء كل الأيقونات، فما في أيقونة تنقطع أو تضيع عند حافة الشاشة أبداً مهما كان حجم اللابتوب.
+        dock_host = QWidget(); dock_v = QVBoxLayout(dock_host); dock_v.setContentsMargins(0, 2, 0, 2); dock_v.setSpacing(4)
+        self.dock_rows = [QHBoxLayout(), QHBoxLayout()]
+        for r in self.dock_rows:
+            r.setSpacing(6); r.addStretch(); dock_v.addLayout(r)
+        dock_scroll = QScrollArea(); dock_scroll.setWidgetResizable(True); dock_scroll.setFrameShape(QFrame.NoFrame)
+        dock_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded); dock_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        dock_scroll.viewport().setAutoFillBackground(False); dock_scroll.setStyleSheet("QScrollArea{background:transparent;border:none}")
+        dock_scroll.setWidget(dock_host); bv.addWidget(dock_scroll)
         root.addWidget(self.bar); self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, {}
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
@@ -341,11 +352,15 @@ class MainWindow(QMainWindow):
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION)}
+        allowed_keys = [key for key in SECTIONS if self.can(SECTIONS[key][4])]
+        half = (len(allowed_keys) + 1) // 2
         for key, (title, ic, c1, c2, perm, sub) in SECTIONS.items():
             w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
             self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
             if self.can(perm):
-                item = DockItem(title, ic, c1, c2); item.btn.clicked.connect(lambda _=False, k=key: self.open(k)); self.dock_l.addWidget(item)
+                item = DockItem(title, ic, c1, c2); item.btn.clicked.connect(lambda _=False, k=key: self.open(k))
+                row = self.dock_rows[0] if allowed_keys.index(key) < half else self.dock_rows[1]
+                row.insertWidget(row.count() - 1, item)  # قبل الـ stretch الموجود بآخر كل صفّ
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
