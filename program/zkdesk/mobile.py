@@ -249,13 +249,16 @@ class State:
 def now_data(repo, day=None):
     day = day or date.today()
     acc = _days_rows(repo, day)
-    out = {"date": day.isoformat(), "time": datetime.now().strftime("%H:%M"), "inside": 0, "left": 0, "late": 0, "absent": 0, "absent_list": [], "late_list": []}
+    out = {"date": day.isoformat(), "time": datetime.now().strftime("%H:%M"), "inside": 0, "left": 0, "late": 0, "absent": 0, "absent_list": [], "late_list": [], "left_list": []}
     for emp, drs in sorted(acc.values(), key=lambda x: x[0]["code"]):
         r = drs[0]
         if r["kind"] == "absent":
             out["absent"] += 1; out["absent_list"].append({"name": emp["name"], "code": emp["code"]})
         elif r["first"]:
-            out["left" if r["last"] != r["first"] else "inside"] += 1
+            if r["last"] != r["first"]:
+                out["left"] += 1; out["left_list"].append({"name": emp["name"], "code": emp["code"], "last": r["last"]})
+            else:
+                out["inside"] += 1
             if r["kind"] == "late" or r["late"]:
                 out["late"] += 1; out["late_list"].append({"name": emp["name"], "first": r["first"], "late": r["late"]})
     return out

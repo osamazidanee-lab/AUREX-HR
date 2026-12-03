@@ -40,7 +40,7 @@ class MainActivity : AppCompatActivity() {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(24)) }
         val scroll = ScrollView(this).apply { addView(content); isFillViewport = true; layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
         val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; background = glass(30, 0xE6FFFFFF.toInt()); elevation = dp(8).toFloat(); setPadding(dp(6), dp(6), dp(6), dp(6))
+            orientation = LinearLayout.HORIZONTAL; background = glass(30); elevation = dp(8).toFloat(); setPadding(dp(6), dp(6), dp(6), dp(6))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(14)) }
         }
         navItems = names.mapIndexed { i, n ->
@@ -53,6 +53,12 @@ class MainActivity : AppCompatActivity() {
         navItems.forEach { nav.addView(it) }
         root.addAll(titleBox, scroll, nav)
         setContentView(glassRoot(root))
+    }
+
+    private fun showHeader(i: Int) {
+        titleBox.removeAllViews()
+        titleBox.addView(topBar(names[i], showBack = i != 0, onBack = { select(0) }, onMenu = { select(4) }))
+        titleBox.addView(text(subs[i], 12.5f, C.MUTED).apply { setPadding(dp(66), 0, dp(18), dp(10)) })
     }
 
     override fun onStart() {
@@ -84,11 +90,11 @@ class MainActivity : AppCompatActivity() {
     private fun select(i: Int) {
         tab = i; gen++
         navItems.forEachIndexed { k, v ->
-            val on = k == i; val col = if (on) C.INDIGO else C.MUTED
-            v.background = if (on) solid(0x264F46E5, 22) else null
+            val on = k == i; val col = if (on) C.DARKTXT else C.MUTED
+            v.background = if (on) solid(C.LIME, 22) else null
             (v.getChildAt(0) as android.widget.ImageView).setColorFilter(col); (v.getChildAt(1) as TextView).setTextColor(col)
         }
-        titleBox.removeAllViews(); titleBox.addView(header(names[i], subs[i])); content.removeAllViews()
+        showHeader(i); content.removeAllViews()
         when (i) { 0 -> home(); 1 -> employees(); 2 -> requests(); 3 -> reports(); else -> settings() }
     }
 
@@ -116,20 +122,28 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun stat(label: String, hint: String, value: Int, color: Int, ic: Int): LinearLayout = card().apply {
+    /** بطاقة إحصائية: filled=true تعني تعبئة لونية صريحة (ليموني/بنفسجي) بنص داكن — بأسلوب "Withdraw/Deposit"
+     * بالصورة المرجعية؛ filled=false تبقى بطاقة زجاجية داكنة عادية برقم ملوّن (للإحصاءات الثانوية). */
+    private fun stat(label: String, hint: String, value: Int, color: Int, ic: Int, filled: Boolean = false): LinearLayout = card().apply {
         layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
-        addView(row(icon(ic, color, 22), text("  $label", 13.5f, C.INK, true)))
-        addView(text(value.toString(), 38f, color, true).apply { setPadding(0, dp(4), 0, 0) })
-        addView(text(hint, 11.5f, C.MUTED))
+        val fg = if (filled) C.DARKTXT else C.INK; val num = if (filled) C.DARKTXT else color; val mut = if (filled) 0xB312160D.toInt() else C.MUTED
+        if (filled) background = solid(color, 22)
+        addView(row(icon(ic, if (filled) C.DARKTXT else color, 22), text("  $label", 13.5f, fg, true)))
+        addView(text(value.toString(), 38f, num, true).apply { setPadding(0, dp(4), 0, 0) })
+        addView(text(hint, 11.5f, mut))
     }
 
     private fun home() = load("/api/v1/now") { s ->
         val j = JSONObject(s)
-        content.addView(card().apply { addView(row(icon(R.drawable.ic_clock, C.INDIGO, 20), text("  آخر تحديث ${j.optString("time")} — ${j.optString("date")}", 13f, C.INK, true))) })
+        content.addView(card().apply {
+            addView(row(icon(R.drawable.ic_home, C.LAVENDER, 22), text("  لوحة OZ_HR", 20f, C.INK, true)))
+            addView(text("آخر تحديث ${j.optString("time")} — ${j.optString("date")}", 12.5f, C.MUTED).apply { setPadding(0, dp(4), 0, 0) })
+        })
+        // صفّ الحضور/الغياب: بطاقتان ممتلئتان ليموني/بنفسجي بأسلوب "Withdraw / Deposit" بالصورة المرجعية
         content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
-            addAll(stat("موجودون", "داخل الشركة الآن", j.optInt("inside"), C.GREEN, R.drawable.ic_check), stat("غائبون", "لم يبصموا اليوم", j.optInt("absent"), C.RED, R.drawable.ic_cross)) })
+            addAll(stat("موجودون", "داخل الشركة الآن", j.optInt("inside"), C.LIME, R.drawable.ic_check, true), stat("غائبون", "لم يبصموا اليوم", j.optInt("absent"), C.LAVENDER, R.drawable.ic_cross, true)) })
         content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
-            addAll(stat("متأخرون", "بصموا بعد المهلة", j.optInt("late"), C.AMBER, R.drawable.ic_clock), stat("انصرفوا", "أنهوا دوامهم", j.optInt("left"), C.INDIGO, R.drawable.ic_exit)) })
+            addAll(stat("متأخرون", "بصموا بعد المهلة", j.optInt("late"), C.AMBER, R.drawable.ic_clock), stat("انصرفوا", "أنهوا دوامهم", j.optInt("left"), C.GREEN, R.drawable.ic_exit)) })
         listBlock("الغائبون اليوم", "لم تُسجَّل لهم بصمة", j.optJSONArray("absent_list"), R.drawable.ic_cross, C.RED) { o -> o.optString("name") to "رقم ${o.optString("code")}" }
         listBlock("المتأخرون", "بصموا بعد وقت الدوام", j.optJSONArray("late_list"), R.drawable.ic_clock, C.AMBER) { o -> o.optString("name") to "بصم ${o.optString("first")} — تأخير ${o.optInt("late")} دقيقة" }
         if (j.optInt("absent") == 0 && j.optInt("late") == 0) content.addView(empty(R.drawable.ic_check, "كل شيء على ما يرام", "لا غياب ولا تأخير حتى الآن"))
@@ -146,8 +160,8 @@ class MainActivity : AppCompatActivity() {
         val a = JSONArray(s); val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val q = input("🔍  ابحث بالاسم أو الرقم"); val chips = LinearLayout(this).apply { setPadding(dp(12), 0, dp(12), 0) }
         var qtext = ""
-        fun label(st: String) = when (st) { "in" -> Triple("موجود", 0xFF166534.toInt(), 0xFFDCFCE7.toInt()); "late" -> Triple("متأخر", 0xFF92400E.toInt(), 0xFFFEF3C7.toInt())
-            "absent" -> Triple("غائب", 0xFF991B1B.toInt(), 0xFFFEE2E2.toInt()); "left" -> Triple("انصرف", 0xFF3730A3.toInt(), 0xFFE0E7FF.toInt()); else -> Triple("لا حركة", C.MUTED, 0xFFE5E7EB.toInt()) }
+        fun label(st: String) = when (st) { "in" -> Triple("موجود", C.GREEN, C.GREEN_BG); "late" -> Triple("متأخر", C.AMBER, C.AMBER_BG)
+            "absent" -> Triple("غائب", C.RED, C.RED_BG); "left" -> Triple("انصرف", C.LAVENDER, C.LAV_BG); else -> Triple("لا حركة", C.MUTED, 0x1FFFFFFF.toInt()) }
         fun fill() {
             list.removeAllViews(); var n = 0
             for (i in 0 until a.length()) {
@@ -177,24 +191,35 @@ class MainActivity : AppCompatActivity() {
         content.addAll(q, chips, list); chipsRow(); fill()
     }
 
-    private fun logoLetter(n: String): TextView = text(n.take(1), 17f, C.INDIGO, true).apply { gravity = Gravity.CENTER; background = solid(0x334F46E5, 14); layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)) }
+    private fun logoLetter(n: String, size: Int = 44, textSize: Float = 17f): TextView = text(n.take(1), textSize, C.LAVENDER, true).apply {
+        gravity = Gravity.CENTER; background = solid(C.LAV_BG, size / 3); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+    }
 
+    /** بطاقة الموظف بأسلوب شاشة "Deposit" بالصورة المرجعية: صورة رمزية مركزية كبيرة، ثم زرّان لونيّان
+     * للتنقل بين الأشهر، وأخيراً قائمة "حركات" الحضور والسلف بنفس شكل قائمة Transactions. */
     private fun employeeCard(id: Int) {
         gen++
         load("/api/v1/employees/$id?month=$month") { s ->
             val j = JSONObject(s)
             content.addView(button("→  رجوع إلى الموظفين", 1) { select(1) })
-            content.addView(card().apply { addView(row(logoLetter(j.optString("name")), LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
-                addView(text(j.optString("name"), 20f, C.INK, true)); addView(text("رقم ${j.optString("code")} · شهر ${j.optString("month")}", 12.5f, C.MUTED)) })) })
+            content.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(6))
+                addView(logoLetter(j.optString("name"), 76, 28f))
+                addView(text(j.optString("name"), 19f, C.INK, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0) })
+                addView(text("رقم ${j.optString("code")} · شهر ${j.optString("month")}", 12.5f, C.MUTED).apply { gravity = Gravity.CENTER })
+            })
+            content.addView(row(
+                button("‹  الشهر السابق", 4) { shiftMonth(-1); employeeCard(id) }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(10), dp(6), dp(6), dp(6)) } },
+                button("الشهر التالي  ›", 0) { shiftMonth(1); employeeCard(id) }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(6), dp(6), dp(10), dp(6)) } }))
             content.addView(section("الحضور هذا الشهر", "أيام الدوام والغياب والتأخر"))
-            fun line(k: String, v: String) = content.addView(card().apply { addView(row(text(k, 14f, C.MUTED), spacer(), text(v, 14.5f, C.INK, true))) })
-            line("أيام الدوام", "${j.optInt("days_worked")} من ${j.optInt("work_days")}"); line("أيام الغياب", j.optInt("absent").toString())
-            line("أيام التأخر", j.optInt("late_days").toString()); line("أيام الإجازة", j.optInt("leave_days").toString())
-            line("ساعات العمل", j.optDouble("hours").toString()); line("الإضافي (ساعة)", j.optDouble("ot_hours").toString())
+            fun line(ic: Int, k: String, v: String) = content.addView(card().apply { addView(row(icon(ic, C.LAVENDER, 18), text("  $k", 14f, C.MUTED), spacer(), text(v, 14.5f, C.INK, true))) })
+            line(R.drawable.ic_check, "أيام الدوام", "${j.optInt("days_worked")} من ${j.optInt("work_days")}"); line(R.drawable.ic_cross, "أيام الغياب", j.optInt("absent").toString())
+            line(R.drawable.ic_clock, "أيام التأخر", j.optInt("late_days").toString()); line(R.drawable.ic_exit, "أيام الإجازة", j.optInt("leave_days").toString())
+            line(R.drawable.ic_clock, "ساعات العمل", j.optDouble("hours").toString()); line(R.drawable.ic_clock, "الإضافي (ساعة)", j.optDouble("ot_hours").toString())
             content.addView(section("السلف والرواتب", "مبالغ هذا الشهر"))
-            line("سلف جديدة", "${j.optInt("loans_new_count")} بقيمة ${j.optDouble("loans_new_amount")}")
-            line("قسط الشهر", j.optDouble("loan_installment").toString()); line("المتبقي من السلف", j.optDouble("loan_remaining").toString())
-            content.addView(card().apply { background = gradient(22); addView(row(text("صافي الراتب", 14.5f, C.WHITE, true), spacer(), text(j.optDouble("net").toString(), 28f, C.WHITE, true))) })
+            line(R.drawable.ic_link, "سلف جديدة", "${j.optInt("loans_new_count")} بقيمة ${j.optDouble("loans_new_amount")}")
+            line(R.drawable.ic_link, "قسط الشهر", j.optDouble("loan_installment").toString()); line(R.drawable.ic_link, "المتبقي من السلف", j.optDouble("loan_remaining").toString())
+            content.addView(card().apply { background = gradient(22); addView(row(text("صافي الراتب", 14.5f, C.DARKTXT, true), spacer(), text(j.optDouble("net").toString(), 28f, C.DARKTXT, true))) })
         }
     }
 
@@ -205,7 +230,7 @@ class MainActivity : AppCompatActivity() {
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i); val id = o.getInt("id")
             content.addView(card().apply {
-                addView(row(icon(R.drawable.ic_exit, C.INDIGO, 22), text("  إجازة ${o.optString("kind")}", 15.5f, C.INK, true), spacer(), chip("بانتظار", 0xFF92400E.toInt(), 0xFFFEF3C7.toInt())))
+                addView(row(icon(R.drawable.ic_exit, C.LAVENDER, 22), text("  إجازة ${o.optString("kind")}", 15.5f, C.INK, true), spacer(), chip("بانتظار", C.AMBER, C.AMBER_BG)))
                 addView(text(o.optString("emp"), 14.5f, C.INK, true).apply { setPadding(0, dp(8), 0, 0) })
                 addView(text("من ${o.optString("start")} إلى ${o.optString("end")} (${o.optInt("days")} يوم)", 13f, C.MUTED))
                 if (o.optString("note").isNotEmpty()) addView(text("ملاحظة: " + o.optString("note"), 12.5f, C.MUTED))
@@ -223,24 +248,39 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun shift(d: Int) {
+    /** ينقل `month` شهراً للأمام أو الخلف فقط (بلا تنقّل بين التبويبات) — تستعمله شاشتا التقارير وبطاقة الموظف. */
+    private fun shiftMonth(d: Int) {
         val c = Calendar.getInstance().apply { set(month.substring(0, 4).toInt(), month.substring(5).toInt() - 1, 1); add(Calendar.MONTH, d) }
-        month = "%04d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1); select(3)
+        month = "%04d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
     }
+
+    private fun shift(d: Int) { shiftMonth(d); select(3) }
 
     private fun reports() = load("/api/v1/reports/monthly?month=$month") { s ->
         val j = JSONObject(s)
         content.addView(card().apply { addView(row(
-            text("‹ السابق", 14f, C.INDIGO, true).apply { setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { shift(-1) } }, spacer(),
+            text("‹ السابق", 14f, C.LIME, true).apply { setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { shift(-1) } }, spacer(),
             text(month, 19f, C.INK, true), spacer(),
-            text("التالي ›", 14f, C.INDIGO, true).apply { setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { shift(1) } })) })
-        content.addView(card().apply { background = gradient(22); addView(text("إجمالي الرواتب الصافية لهذا الشهر", 13f, C.WHITE)); addView(text(j.optDouble("total_net").toString(), 34f, C.WHITE, true)) })
+            text("التالي ›", 14f, C.LIME, true).apply { setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { shift(1) } })) })
+        val e = j.optJSONArray("employees") ?: JSONArray()
+        var days = 0; var absent = 0
+        for (i in 0 until e.length()) { val o = e.getJSONObject(i); days += o.optInt("days"); absent += o.optInt("absent") }
+        val pct = if (days + absent > 0) (100.0 * days / (days + absent)).toInt() else 0
+        // بطاقة الدونات: نسبة الحضور الشهرية، بنفس أسلوب بطاقة "Monthly Limit" بالصورة المرجعية
+        content.addView(ringCard("نسبة الحضور الشهرية", pct, "$days يوم دوام مقابل $absent يوم غياب لكل الموظفين"))
+        content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
+            addAll(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL; background = solid(C.LIME, 22); setPadding(dp(16), dp(13), dp(16), dp(13))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
+                addView(row(icon(R.drawable.ic_chart, C.DARKTXT, 22), text("  صافي الرواتب", 13.5f, C.DARKTXT, true)))
+                addView(text(j.optDouble("total_net").toString(), 24f, C.DARKTXT, true).apply { setPadding(0, dp(4), 0, 0) })
+                addView(text("إجمالي هذا الشهر", 11.5f, 0xB312160D.toInt()))
+            }, stat("الموظفون", "عدد من لهم كشف هذا الشهر", e.length(), C.LAVENDER, R.drawable.ic_users, true)) })
         content.addView(section("كشف الرواتب", "صافي كل موظف بعد الخصومات والأقساط"))
         val p = j.optJSONArray("payroll") ?: JSONArray()
         if (p.length() == 0) content.addView(empty(R.drawable.ic_chart, "لا بيانات لهذا الشهر", "جرّب شهراً آخر"))
         for (i in 0 until p.length()) { val o = p.getJSONObject(i); content.addView(card().apply { addView(row(text(o.optString("name"), 14.5f, C.INK, true), spacer(), text(o.optDouble("net").toString(), 15f, C.GREEN, true))) }) }
         content.addView(section("ملخص الحضور", "أيام الدوام والغياب والتأخير والإضافي"))
-        val e = j.optJSONArray("employees") ?: JSONArray()
         for (i in 0 until e.length()) { val o = e.getJSONObject(i); content.addView(card().apply { addView(text(o.optString("name"), 14.5f, C.INK, true)); addView(text("دوام ${o.optInt("days")} · غياب ${o.optInt("absent")} · تأخير ${o.optInt("late_min")} د · إضافي ${o.optDouble("ot")} س", 12.5f, C.MUTED)) }) }
     }
 
@@ -263,7 +303,16 @@ class MainActivity : AppCompatActivity() {
             if (!Notifier.allowed(this)) Toast.makeText(this, "اسمح بالإشعارات من إعدادات الجوال للتطبيق", Toast.LENGTH_LONG).show()
             else Notifier.alert(this, 102, "تجربة الإشعار", "إذا سمعت الصوت فالتنبيهات تعمل")
         })
+        content.addView(section("تفصيل الإشعارات", "لكل نوع تنبيه صوته وأهميته الخاصة من إعدادات النظام"))
+        content.addView(button("إعدادات إشعارات طلبات الإجازة", 1) { openChannelSettings(Notifier.REQUESTS) })
+        content.addView(button("إعدادات إشعارات الحضور والانصراف", 1) { openChannelSettings(Notifier.ATTENDANCE) })
         content.addView(text("ملاحظة: لا تُغلق التطبيق من قائمة التطبيقات الأخيرة، وفي بعض الأجهزة (شاومي/سامسونج/هواوي) اسمح للتطبيق بالعمل في الخلفية وبدون توفير البطارية.", 12f, C.MUTED))
+        content.addView(section("البطارية", "استثناء التطبيق من توفير الطاقة يمنع إغلاق المراقبة والتنبيهات بالخلفية"))
+        if (Notifier.batteryUnrestricted(this)) content.addView(row(icon(R.drawable.ic_check, C.GREEN, 20), text("  التطبيق مستثنى من توفير الطاقة", 13.5f, C.GREEN, true)).apply { setPadding(dp(16), dp(4), dp(16), dp(8)) })
+        else content.addView(button("استثناء التطبيق من توفير الطاقة", 1) {
+            try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+            catch (e: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        })
         content.addView(section("التحديث", "يُحمَّل من الكمبيوتر مباشرة"))
         content.addView(button("فحص التحديثات", 1) { checkUpdate(true) })
         content.addView(section("إلغاء الربط", "يمسح بيانات الربط من هذا الجوال فقط"))
@@ -271,6 +320,13 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this).setTitle("إلغاء الربط").setMessage("سيُمسح الربط من هذا الجوال ويلزم ربطه من جديد. متابعة؟")
                 .setPositiveButton("نعم") { _, _ -> Notifier.stop(this); store.wipe(); Session.unlocked = false; gate() }.setNegativeButton("لا", null).show()
         })
+    }
+
+    /** يفتح شاشة إعدادات قناة إشعار محدّدة بنظام أندرويد (الصوت/الاهتزاز/الأهمية لكل نوع تنبيه لوحده). */
+    private fun openChannelSettings(channel: String) {
+        Notifier.channels(this)
+        try { startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, channel).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+        catch (e: Exception) { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
     }
 
     private fun changePin() {
@@ -298,7 +354,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (v.isNotEmpty() && newer(v, BuildConfig.VERSION_NAME) && sha.isNotEmpty()) {
                         content.addView(card().apply {
-                            addView(row(icon(R.drawable.ic_link, C.INDIGO, 22), text("  تحديث متاح: النسخة $v", 15f, C.INK, true)))
+                            addView(row(icon(R.drawable.ic_link, C.LAVENDER, 22), text("  تحديث متاح: النسخة $v", 15f, C.INK, true)))
                             addView(text("يُحمَّل من الكمبيوتر مباشرة ويُثبَّت بضغطة واحدة.", 12.5f, C.MUTED))
                             addView(button("تحديث الآن") { download(sha) })
                         })

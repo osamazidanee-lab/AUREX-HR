@@ -33,7 +33,7 @@ class PairActivity : AppCompatActivity() {
         col.addView(section("أو الصق نص الربط", "الظاهر تحت الرمز في البرنامج"))
         val paste = input("نص الربط"); col.addView(paste)
         col.addView(button("بدء الربط", 1) { start(paste.text.toString().trim()) })
-        status = text("", 14f, C.INDIGO, true).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(12), dp(20), 0) }
+        status = text("", 14f, C.LAVENDER, true).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(12), dp(20), 0) }
         col.addView(status)
         setContentView(glassRoot(ScrollView(this).apply { addView(col) }))
     }
