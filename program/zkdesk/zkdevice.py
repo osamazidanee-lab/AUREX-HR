@@ -7,7 +7,11 @@ _AR = re.compile("[؀-ۿ]")
 
 def _factory(dev):
     from zk import ZK
-    return ZK(dev["ip"], port=int(dev["port"]), timeout=8, password=int(dev.get("password") or 0), force_udp=False, ommit_ping=True)
+    # ترميز الاسم على جهاز البصمة: أغلب أجهزة ZKTeco العربية تخزّن الاسم بترميز Windows-1256 (بايت واحد
+    # لكل حرف عربي)، لا UTF-8 الافتراضي في pyzk (يأخذ 2-3 بايت لكل حرف عربي). حقل الاسم على الجهاز محدود
+    # بعدد بايتات ثابت (غالباً 24)، فبترميز UTF-8 كان الاسم العربي يُقصّ منتصفه أو يظهر مشوّهاً. cp1256
+    # يسمح بسحب الاسم العربي كاملاً بلا تشويه ولا قصّ.
+    return ZK(dev["ip"], port=int(dev["port"]), timeout=8, password=int(dev.get("password") or 0), force_udp=False, ommit_ping=True, encoding="cp1256")
 
 
 def _conn(dev, factory=None):

@@ -23,6 +23,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -v tests
+      - name: Install UPX (يضغط الملف التنفيذي ويقلّل حجمه)
+        run: choco install upx -y --no-progress
       - name: Build License Manager EXE
         working-directory: manager
         shell: pwsh
@@ -140,6 +142,8 @@ jobs:
           New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
           foreach ($f in 'build_config.json','public_key.txt') { if (Test-Path $f) { Copy-Item $f "$env:APPDATA\ZKLicenseManager\$f" } }
           python program/tools/prepare_pub.py
+      - name: Install UPX (يضغط الملف التنفيذي ويقلّل حجمه)
+        run: choco install upx -y --no-progress
       - name: Build desktop EXE
         working-directory: program
         shell: pwsh
@@ -151,7 +155,7 @@ jobs:
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_desktop.iss
-          if (-not (Test-Path installer_output\OZ_HR_Setup_5.3.6.exe)) { Write-Error 'installer not produced'; exit 1 }
+          if (-not (Test-Path installer_output\OZ_HR_Setup_5.3.7.exe)) { Write-Error 'installer not produced'; exit 1 }
       - name: Publish to branch builds-desktop
         shell: pwsh
         env:
@@ -159,7 +163,7 @@ jobs:
         run: |
           $tmp = Join-Path $env:RUNNER_TEMP 'builds-desktop'
           New-Item -ItemType Directory -Force $tmp | Out-Null
-          Copy-Item program/installer_output/OZ_HR_Setup_5.3.6.exe $tmp
+          Copy-Item program/installer_output/OZ_HR_Setup_5.3.7.exe $tmp
           Set-Location $tmp
           git init -q
           git checkout -q -b builds-desktop
@@ -185,6 +189,8 @@ jobs:
           New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
           foreach ($f in 'build_config.json','public_key.txt') { if (Test-Path $f) { Copy-Item $f "$env:APPDATA\ZKLicenseManager\$f" } }
           python program/tools/prepare_pub.py
+      - name: Install UPX (يضغط الملف التنفيذي ويقلّل حجمه)
+        run: choco install upx -y --no-progress
       - name: Build Doctor EXE
         working-directory: program
         shell: pwsh
