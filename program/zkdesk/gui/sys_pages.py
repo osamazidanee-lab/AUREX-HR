@@ -3,7 +3,7 @@ import json, os
 from datetime import datetime
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMenu, QPushButton, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
+                               QMenu, QPushButton, QSpinBox, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
@@ -470,20 +470,83 @@ class MobilePage(Page):
         self.refresh(); say(self, "نُشر التحديث. سيظهر للجوالات المرتبطة عند اتصالها.", False, "ربط الجوال")
 
 
+# الشجرة التفصيلية: كيف كل وحدة بالبرنامج مربوطة بالباقي فعلياً بالكود (ثابتة، مش حالة حية) — كل عقدة:
+# (الاسم، الوصف، [أبناء]). تُبنى مرّة وحدة بـ _build_tree. الخانة الرئيسية "القاعدة" لأن كل شيء يمرّ فيها.
+CONNECTION_TREE = ("قاعدة البيانات (SQLite محلي أو SQL Server)", "كل البيانات تُخزَّن هنا؛ كل جزء تحتها يقرأ منها ويكتب فيها عبر طبقة Repo", [
+    ("المستودع Repo (طبقة الوصول للبيانات)", "كل صفحة بالبرنامج تتكلم مع القاعدة من خلاله، لا مباشرة", [
+        ("الموظفون، الأقسام، الورديات، الأنماط", "الجداول الأساسية؛ منها تُبنى كل الحسابات", []),
+        ("الحضور (Punches)", "تُسحب من الأجهزة أو تُدخل يدوياً، وتُحسب منها كل التقارير والرواتب", []),
+        ("الإجازات، السلف، المكافآت والخصومات", "تدخل حساب كشف الرواتب الشهري تلقائياً", []),
+        ("كشف الرواتب", "يُحسب من الحضور + الإجازات + السلف + المكافآت + قواعد الرواتب معاً، لحظة الطلب", []),
+        ("المستخدمون والصلاحيات", "تتحكم بأي صفحة وأي زر يظهر فعّال لكل مستخدم يدخل البرنامج", []),
+        ("سجل التدقيق", "كل عملية حساسة (دخول، حذف، تعديل راتب...) تُسجَّل هون تلقائياً", []),
+        ("الإعدادات (settings/secrets)", "كل مفاتيح وكلمات سر تيليجرام والجوال والنسخ الاحتياطي تُحفظ هون مشفّرة", []),
+    ]),
+    ("أجهزة البصمة (ZKTeco عبر pyzk)", "تتصل بالشبكة المحلية مباشرة من البرنامج؛ السحب/الإرسال يحدّث جدولي الموظفين والحضور بالقاعدة", []),
+    ("السحب التلقائي والتنبيهات (automation.tick)", "مؤقّت داخل البرنامج يعمل كل دقيقة طالما مفتوح؛ يسحب من الأجهزة ويرسل تنبيهات تيليجرام تلقائياً", []),
+    ("ربط الجوال (mobile.Server)", "خادم صغير يعمل بخيط منفصل داخل نفس البرنامج؛ تطبيق الجوال يتصل به بالشبكة المحلية (أو عبر Tailscale/فتح منفذ)، وهو بدوره يقرأ ويكتب بنفس القاعدة عبر Repo", []),
+    ("تقارير تيليجرام (tgreport)", "يقرأ من القاعدة فقط، ويرسل عبر الإنترنت لبوت تيليجرام المضبوط بالإعدادات", []),
+    ("الترخيص (licensing.Licensing)", "يتحقق عند كل فتح للبرنامج؛ يتحكم بحدود عدد الموظفين والأجهزة المسموحة، ولا يلمس بيانات القاعدة", []),
+    ("التحديث التلقائي (selfupdate)", "الوحيد اللي يتصل بالإنترنت خارج الشبكة المحلية دايماً؛ يقرأ ملف الإصدار من مستودع zk-updates على GitHub ويُنزّل المثبّت الجديد فقط عند الموافقة", []),
+    ("النسخ الاحتياطي (backup)", "ينسخ أو يستعيد ملف القاعدة نفسه مباشرة (مشفّراً بكلمة سر)؛ لا علاقة له بالأجهزة أو الإنترنت", []),
+])
+
+
 class ConnectionStatusPage(Page):
-    """شجرة التربيط: فحص دفعة واحدة يوضّح حالة كل جزء مربوط بالبرنامج (القاعدة، الترخيص، أجهزة البصمة، ربط
-    الجوال، تيليجرام) بنقطة خضراء/حمراء وتفصيل مختصر — بدل ما يحتار المستخدم وين المشكلة بالضبط."""
+    """شجرة التربيط: قسمان. فوق فحص دفعة واحدة يوضّح حالة كل جزء مربوط بالبرنامج الآن (القاعدة، الترخيص،
+    أجهزة البصمة، ربط الجوال، تيليجرام) بنقطة خضراء/حمراء. تحته شجرة ثابتة مفصّلة توضّح كيف كل وحدة بالكود
+    مربوطة بالباقي فعلياً، لمين بده يفهم آلية عمل البرنامج من الداخل، لا بس حالتها اللحظية."""
     def __init__(self, repo, lc, win, version):
-        super().__init__(repo, lc, "شجرة التربيط", "حالة اتصال كل جزء من البرنامج ببعضه، بنظرة واحدة")
+        super().__init__(repo, lc, "شجرة التربيط", "حالة اتصال كل جزء من البرنامج ببعضه، وكيف يعمل من الداخل بالتفصيل")
         self.win, self.version = win, version
         f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f)
         self.box = QLabel(""); self.box.setTextFormat(Qt.RichText); self.box.setWordWrap(True); self.box.setTextInteractionFlags(Qt.TextSelectableByMouse)
         fv.addWidget(self.box); self.v.addWidget(f)
         row = QHBoxLayout()
         b = QPushButton(T("🔄 فحص الاتصال الآن")); b.clicked.connect(self.check_now); row.addWidget(b)
+        b2 = QPushButton(T("🛠 إصلاح ملفات النظام")); b2.clicked.connect(self.repair); row.addWidget(b2)
         row.addStretch(); self.v.addLayout(row)
-        self.v.addStretch()
+
+        f2 = QFrame(); f2.setObjectName("card"); fv2 = QVBoxLayout(f2)
+        fv2.addWidget(QLabel("<b>%s</b>" % T("كيف يعمل البرنامج من الداخل — بالتفصيل")))
+        self.tree = QTreeWidget(); self.tree.setHeaderLabels([T("الوحدة"), T("كيف ترتبط بالباقي")])
+        self.tree.setColumnWidth(0, 300); self.tree.setAlternatingRowColors(True); self.tree.setMinimumHeight(360)
+        self._fill_tree(self.tree.invisibleRootItem(), [CONNECTION_TREE]); self.tree.expandAll()
+        fv2.addWidget(self.tree); self.v.addWidget(f2, 1)
         self._render()
+
+    def _fill_tree(self, parent, nodes):
+        for name, desc, children in nodes:
+            it = QTreeWidgetItem([T(name), desc]); parent.addChild(it)
+            self._fill_tree(it, children)
+
+    def repair(self):
+        """إصلاح آمن: يعيد إنشاء أي جدول أو عمود ناقص بالقاعدة (بلا حذف أي بيانات)، يفحص سلامة ملف
+        SQLite نفسه، ويتأكد من وجود مجلدات البرنامج (تذكّر كلمات السر، إلخ). لا يلمس بيانات موجودة إطلاقاً."""
+        if not pages.ask(self, "سيُعاد التحقق من كل جداول قاعدة البيانات وملفات البرنامج، ويُصلَح أي نقص تلقائياً، بلا حذف أي بيانات موجودة عندك. متابعة؟"):
+            return
+        from .. import schema, vault
+        msgs = []
+        try:
+            schema.create(self.repo.db)
+            msgs.append("✅ " + T("تم التحقق من كل جداول القاعدة وإصلاح أي نقص فيها"))
+        except Exception as e:
+            msgs.append("❌ " + (T("تعذّر فحص/إصلاح الجداول: %s") % e))
+        if self.repo.db.kind != "mssql":
+            try:
+                r = self.repo.db.one("PRAGMA integrity_check")
+                ok = bool(r) and list(r.values())[0] == "ok"
+                msgs.append(("✅ " if ok else "⚠️ ") + (T("ملف قاعدة البيانات سليم") if ok else T("فيه مشكلة بملف القاعدة - يُنصح بعمل نسخة احتياطية فوراً والتواصل مع الدعم")))
+            except Exception as e:
+                msgs.append("❌ " + (T("تعذّر فحص سلامة ملف القاعدة: %s") % e))
+        try:
+            os.makedirs(vault._dir(), exist_ok=True)
+            msgs.append("✅ " + T("مجلدات البرنامج موجودة وسليمة"))
+        except Exception as e:
+            msgs.append("❌ " + (T("تعذّر التأكد من مجلدات البرنامج: %s") % e))
+        self.log("إصلاح ملفات النظام")
+        say(self, "\n".join(msgs), any(m.startswith("❌") for m in msgs), "إصلاح ملفات النظام")
+        self.refresh()
 
     def refresh(self):
         self._render()

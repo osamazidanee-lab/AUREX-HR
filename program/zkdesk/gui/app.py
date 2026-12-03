@@ -3,7 +3,7 @@ import os, sys, json, urllib.parse
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
 from .. import backup, crypto, dbpass, schema, sqlsrv, vault
@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.9"
+VERSION = "5.3.10"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -45,7 +45,7 @@ class UnlockDialog(QDialog):
     def __init__(self, first, db_path=None):
         super().__init__()
         self.first, self.fails = first, 0
-        self.setWindowTitle("OZ_HR - " + ("إنشاء قاعدة البيانات" if first else "فتح قاعدة البيانات"))
+        self.setWindowTitle("OZ_HR - " + (T("إنشاء قاعدة البيانات") if first else T("فتح قاعدة البيانات")))
         fit_window(self, 480, 300, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.addWidget(brand_label(200))
         v.addWidget(QLabel(("هذا أول تشغيل: اختر <b>كلمة سر لقاعدة البيانات</b>. ستُطلب عند كل فتح للبرنامج، ولا يمكن استرجاعها إن نُسيت." if first
@@ -79,7 +79,7 @@ class ActivateDialog(QDialog):
     def __init__(self, lc, reason=""):
         super().__init__()
         self.lc = lc
-        self.setWindowTitle("تفعيل البرنامج")
+        self.setWindowTitle(T("تفعيل البرنامج"))
         fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.addWidget(brand_label(200))
         row = QHBoxLayout(); self.mid = QLabel("رقم الجهاز:  <b>%s</b>" % lic.machine_id()); self.mid.setTextInteractionFlags(Qt.TextSelectableByMouse); row.addWidget(self.mid, 1)
@@ -123,7 +123,7 @@ class BackupPwDialog(QDialog):
     """أول تسجيل دخول: اختيار كلمة سر النسخ الاحتياطي (تُستعمل لكل نسخة)."""
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("كلمة سر النسخ الاحتياطي"); fit_window(self, 460, 240, margin=24, min_w=0, min_h=0)
+        self.setWindowTitle(T("كلمة سر النسخ الاحتياطي")); fit_window(self, 460, 240, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self)
         v.addWidget(QLabel("اختر <b>كلمة سر للنسخ الاحتياطي</b>. كل نسخة احتياطية تُشفَّر بها، وتُطلب عند الاسترجاع. احفظها في مكان آمن."))
         f = rtl_form(QFormLayout()); self.a, self.b = QLineEdit(), QLineEdit()
@@ -147,7 +147,7 @@ class LoginDialog(QDialog):
     def __init__(self, repo_db, first, lock_user=None):
         super().__init__()
         self.db, self.first, self.user, self.fails = repo_db, first, None, 0
-        self.setWindowTitle("إنشاء حساب المدير" if first else ("البرنامج مقفل - أدخل كلمة السر" if lock_user else "تسجيل الدخول"))
+        self.setWindowTitle(T("إنشاء حساب المدير") if first else (T("البرنامج مقفل - أدخل كلمة السر") if lock_user else T("تسجيل الدخول")))
         f = rtl_form(QFormLayout(self)); f.addRow(brand_label(190))
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         for w in (self.p, self.p2):
@@ -320,7 +320,10 @@ class MainWindow(QMainWindow):
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي
         self.bar = QFrame(); self.bar.setObjectName("card"); bl = QHBoxLayout(self.bar); bl.setContentsMargins(12, 8, 12, 8)
-        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 26)); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
+        # زر الرئيسية: أيقونة كبيرة ثابتة بزاوية الشريط - لا تُخفى أبداً ولا يضغطها باقي الشريط مهما كبرت
+        # عناصره، فيضل المستخدم يلاقيها دايماً بنفس المكان (كانت أحياناً تختفي أو تنضغط لصغر).
+        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 30)); self.back.setIconSize(QSize(26, 26))
+        self.back.setFixedHeight(46); self.back.setMinimumWidth(46); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
         self.dock_l = QHBoxLayout(); self.dock_l.setSpacing(10); bl.addLayout(self.dock_l)
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
@@ -475,9 +478,10 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(self.index[key])
         w = self.stack.currentWidget()
         if key == "home":
-            self.back.hide(); self.crumb.setText("OZ_HR"); self.dash.refresh()
+            # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
+            self.back.setEnabled(False); self.crumb.setText("OZ_HR"); self.dash.refresh()
         else:
-            self.back.show(); self.crumb.setText("  " + T(SECTIONS[key][0]))
+            self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":
             w.refresh()
         self._fade(w)

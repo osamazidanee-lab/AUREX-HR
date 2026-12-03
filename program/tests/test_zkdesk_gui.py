@@ -39,6 +39,10 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     emp_page = w.page("employees"); w.open("employees")
+    # زر الرئيسية: ظاهر وفعّال بأي صفحة، وظاهر (لكن معطّل) بالرئيسية نفسها - لا يُخفى أبداً
+    assert w.back.isVisible() and w.back.isEnabled()
+    w.open("home"); assert w.back.isVisible() and not w.back.isEnabled()
+    w.open("employees"); assert w.back.isVisible() and w.back.isEnabled()
     assert emp_page.t.rowCount() == 1 and emp_page.t.item(0, 1).text() == "أحمد"
     d = gui.EmployeeDialog(repo, repo.employees()[0]); assert d.name_ar.text() == "أحمد"
     d.name_ar.setText("أحمد علي"); d.hire.setText("2025-01-01"); d.otr.setValue(35); d.pat.setCurrentIndex(d.pat.findData(pid)); d.save(); emp_page.refresh()
@@ -112,5 +116,14 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     assert "قاعدة البيانات" in sp.box.text() and "المدخل" in sp.box.text() and "🟢" in sp.box.text()
     sp._render({"devices": [("المدخل", True, "متصل")], "db_ok": True, "db_err": ""})
     assert "متصل" in sp.box.text()
+    assert sp.tree.topLevelItemCount() == 1 and sp.tree.topLevelItem(0).childCount() >= 7  # شجرة التربيط المفصّلة
+    # زر إصلاح ملفات النظام: يصلح الجداول بلا حذف بيانات، ويبلّغ النتيجة
+    from zkdesk.gui import sys_pages as _sp
+    monkeypatch.setattr(_sp.pages, "ask", lambda *a, **k: True)
+    n_before = len(repo.employees())
+    sp.repair()
+    assert len(repo.employees()) == n_before  # ما انحذفت ولا انضافت بيانات
+
+
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None

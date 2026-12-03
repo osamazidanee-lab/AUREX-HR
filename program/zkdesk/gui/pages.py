@@ -257,7 +257,7 @@ class EmployeeDialog(QDialog):
     def __init__(self, repo, emp=None, can_salary=True):
         super().__init__()
         self.repo, self.emp, self.can_salary = repo, emp, can_salary
-        self.setWindowTitle("بيانات الموظف" if emp else "موظف جديد"); fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
+        self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
         e = emp or {}
         v = QVBoxLayout(self); tabs = QTabWidget(); v.addWidget(tabs)
         g = lambda k: str(e.get(k, "") if e.get(k) is not None else "")
@@ -335,7 +335,7 @@ class EmployeeCardDialog(QDialog):
         from datetime import date as _d
         from .. import summary
         self.repo, self.emp, self.can_salary, self.summary = repo, emp, can_salary, summary
-        self.setWindowTitle("بطاقة الموظف — %s" % emp["name"]); fit_window(self, 760, 560, margin=24, min_w=0, min_h=0)
+        self.setWindowTitle(T("بطاقة الموظف — %s") % emp["name"]); fit_window(self, 760, 560, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self)
         top = QHBoxLayout(); t = QLabel("📇 %s  <span style='color:#64748b'>#%s</span>" % (emp["name"], emp["code"])); t.setObjectName("title"); top.addWidget(t, 1)
         self.m = QComboBox(); n = _d.today(); y, mo = n.year, n.month
@@ -450,7 +450,7 @@ class EmployeesPage(Page):
 # ------------------------------------------------------------------ الأقسام والورديات
 class SimpleDialog(QDialog):
     def __init__(self, title, fields, values=None):
-        super().__init__(); self.setWindowTitle(title); fit_window(self, 380, 160, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self)); self.w = {}
+        super().__init__(); self.setWindowTitle(T(title)); fit_window(self, 380, 160, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self)); self.w = {}
         for k, lbl in fields:
             self.w[k] = QLineEdit((values or {}).get(k, "") or ""); f.addRow(lbl, self.w[k])
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); f.addRow(bb)
@@ -518,7 +518,7 @@ def departments_page(repo, lc):
 
 class ShiftDialog(QDialog):
     def __init__(self, shift=None):
-        super().__init__(); self.setWindowTitle("وردية"); fit_window(self, 420, 420, margin=24, min_w=0, min_h=0); s = shift or {}; f = rtl_form(QFormLayout(self))
+        super().__init__(); self.setWindowTitle(T("وردية")); fit_window(self, 420, 420, margin=24, min_w=0, min_h=0); s = shift or {}; f = rtl_form(QFormLayout(self))
         self.name = QLineEdit(s.get("name", ""))
         self.start, self.end = QTimeEdit(QTime.fromString(s.get("start_t", "08:00"), "HH:mm")), QTimeEdit(QTime.fromString(s.get("end_t", "16:00"), "HH:mm"))
         for t in (self.start, self.end):
@@ -539,7 +539,7 @@ class ShiftDialog(QDialog):
 
 class HolidaysDialog(QDialog):
     def __init__(self, repo):
-        super().__init__(); self.repo = repo; self.setWindowTitle("العطل الرسمية"); fit_window(self, 460, 420, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
+        super().__init__(); self.repo = repo; self.setWindowTitle(T("العطل الرسمية")); fit_window(self, 460, 420, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
         self.t = make_table(["التاريخ", "المناسبة"]); v.addWidget(self.t)
         r = QHBoxLayout(); self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd"); self.n = QLineEdit(); self.n.setPlaceholderText("المناسبة")
         r.addWidget(self.d); r.addWidget(self.n, 1); r.addWidget(btn("إضافة", self.add)); r.addWidget(btn("حذف", self.rm)); v.addLayout(r)
@@ -585,7 +585,7 @@ def shifts_page(repo, lc):
 # ------------------------------------------------------------------ الأجهزة
 class DeviceDialog(QDialog):
     def __init__(self, repo, dev=None):
-        super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle("جهاز بصمة"); fit_window(self, 440, 340, margin=24, min_w=0, min_h=0); d = dev or {}; f = rtl_form(QFormLayout(self))
+        super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle(T("جهاز بصمة")); fit_window(self, 440, 340, margin=24, min_w=0, min_h=0); d = dev or {}; f = rtl_form(QFormLayout(self))
         self.name, self.ip = QLineEdit(d.get("name", "")), QLineEdit(d.get("ip", "")); self.ip.setPlaceholderText("192.168.1.201"); self.ip.setLayoutDirection(Qt.LeftToRight)
         self.port, self.pw = QSpinBox(), QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(d.get("port", 4370))); self.pw.setMaximum(999999); self.pw.setValue(int(d.get("password", 0)))
         for l, w in (("اسم الجهاز", self.name), ("عنوان IP", self.ip), ("المنفذ", self.port), ("كلمة سر الاتصال (0 = بلا)", self.pw)):
@@ -703,7 +703,7 @@ def month_choices(n=18):
 
 class ManualPunchDialog(QDialog):
     def __init__(self, repo):
-        super().__init__(); self.repo = repo; self.setWindowTitle("إضافة بصمة يدوية"); f = rtl_form(QFormLayout(self))
+        super().__init__(); self.repo = repo; self.setWindowTitle(T("إضافة بصمة يدوية")); f = rtl_form(QFormLayout(self))
         self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["code"]) for e in repo.employees()]
         self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd")
         self.t = QTimeEdit(QTime.currentTime()); self.t.setDisplayFormat("HH:mm")
@@ -810,7 +810,7 @@ def save_slip(path, month, x, company=""):
 class PatternsDialog(QDialog):
     """أنظمة التناوب: دورة أيام، كل يوم = وردية أو راحة. مثال: 3 صباحي + 3 مسائي + يومان راحة."""
     def __init__(self, repo):
-        super().__init__(); self.repo = repo; self.setWindowTitle("أنظمة التناوب"); fit_window(self, 620, 560, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
+        super().__init__(); self.repo = repo; self.setWindowTitle(T("أنظمة التناوب")); fit_window(self, 620, 560, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
         v.addWidget(QLabel("اصنع نظاماً يتكرر تلقائياً. ثم اختره للموظف في بطاقته مع تاريخ أول يوم من الدورة (يمكن تحريك البداية بين الموظفين ليتبادلوا)."))
         self.t = make_table(["النظام", "الدورة (أيام)", "الشكل"]); v.addWidget(self.t)
         r = QHBoxLayout()
@@ -844,7 +844,7 @@ class PatternsDialog(QDialog):
 
 class PatternEditor(QDialog):
     def __init__(self, repo, pat=None):
-        super().__init__(); self.repo, self.pat = repo, pat; self.setWindowTitle("نظام تناوب"); fit_window(self, 480, 560, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
+        super().__init__(); self.repo, self.pat = repo, pat; self.setWindowTitle(T("نظام تناوب")); fit_window(self, 480, 560, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
         shifts = repo.shifts()
         if not shifts:
             say(self, "أضف وردية واحدة على الأقل أولاً (مثلاً صباحية ومسائية).", True)
