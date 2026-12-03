@@ -1,8 +1,8 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRect, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
                                QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.11"
+VERSION = "5.3.12"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -264,13 +264,81 @@ GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "s
           ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help"))]
 
 
+class FlowLayout(QLayout):
+    """تخطيط يصفّ عناصره أفقياً ويلتف تلقائياً لسطر جديد كل ما نفد العرض المتاح — بدل صفّ واحد ثابت يفيض
+    عن الشاشة أو صفّين ثابتين بعدد محدّد سلفاً. بهيك شريط الأيقونات يظبط حاله لحاله مع أي مقاس شاشة أو نافذة
+    (صغيرة أو كبيرة، لابتوب أو شاشة خارجية)، فما في أيقونة توقطع أو تضيع عند الحافة أبداً. يدعم اتجاه RTL."""
+    def __init__(self, parent=None, margin=0, hspacing=10, vspacing=8):
+        super().__init__(parent)
+        self._items = []; self._h, self._v = hspacing, vspacing
+        self.setContentsMargins(margin, margin, margin, margin)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientations(Qt.Orientation(0))
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._layout(QRect(0, 0, width, 0), True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._layout(rect, False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        size = QSize()
+        for it in self._items:
+            size = size.expandedTo(it.minimumSize())
+        m = self.contentsMargins()
+        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _layout(self, rect, test_only):
+        m = self.contentsMargins()
+        left, right = rect.x() + m.left(), rect.right() - m.right()
+        rtl = (self.parentWidget().layoutDirection() == Qt.RightToLeft) if self.parentWidget() else False
+        x = right if rtl else left
+        y = rect.y() + m.top(); line_h = 0
+        for it in self._items:
+            sh = it.sizeHint()
+            if rtl:
+                if x - sh.width() < left and line_h > 0:
+                    x = right; y += line_h + self._v; line_h = 0
+                if not test_only:
+                    it.setGeometry(QRect(QPoint(x - sh.width(), y), sh))
+                x -= sh.width() + self._h
+            else:
+                if x + sh.width() > right and line_h > 0:
+                    x = left; y += line_h + self._v; line_h = 0
+                if not test_only:
+                    it.setGeometry(QRect(QPoint(x, y), sh))
+                x += sh.width() + self._h
+            line_h = max(line_h, sh.height())
+        return y + line_h - rect.y() + m.bottom()
+
+
 class DockButton(QPushButton):
     """زر شريط علوي زجاجي (نمط A المعتمد): يرتفع ويكبر مع توهّج عند المرور، وينكمش عند الضغط — بحركة Qt فعلية."""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("dock")
-        self.setMinimumSize(34, 34); self.setMaximumSize(48, 48)
-        self._base = QSize(38, 38)
+        self.setMinimumSize(48, 48); self.setMaximumSize(66, 66)
+        self._base = QSize(56, 56)
         self._anim = QPropertyAnimation(self, b"geometry", self)
         self._anim.setDuration(160); self._anim.setEasingCurve(QEasingCurve.OutBack)
 
@@ -300,10 +368,10 @@ class DockItem(QWidget):
     """أيقونة الشريط العلوي الزجاجية + اسم القسم الصغير تحتها (حسب التصميم A المعتمد)."""
     def __init__(self, title, ic, c1, c2, parent=None):
         super().__init__(parent)
-        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(2)
-        self.btn = DockButton(); self.btn.setIcon(theme.badge(ic, c1, c2, 32)); self.btn.setIconSize(QSize(28, 28)); self.btn.setToolTip(title)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(3)
+        self.btn = DockButton(); self.btn.setIcon(theme.badge(ic, c1, c2, 48)); self.btn.setIconSize(QSize(42, 42)); self.btn.setToolTip(title)
         self.cap = QLabel(title); self.cap.setObjectName("dockcap"); self.cap.setAlignment(Qt.AlignCenter)
-        self.cap.setWordWrap(True); self.cap.setMaximumWidth(56)
+        self.cap.setWordWrap(True); self.cap.setMaximumWidth(88); self.cap.setMinimumWidth(88)
         v.addWidget(self.btn, 0, Qt.AlignHCenter); v.addWidget(self.cap, 0, Qt.AlignHCenter)
 
 
@@ -316,6 +384,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("OZ_HR %s - %s" % (VERSION, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
         fit_window(self, 1320, 840)
+        QTimer.singleShot(0, self._fit_hook)  # يفعّل مراقبة الشاشة بعد إنشاء مقبض النافذة الفعلي (بعد أول عرض)
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي
@@ -332,16 +401,11 @@ class MainWindow(QMainWindow):
         langb = QPushButton("EN" if i18n.get_lang() == "ar" else "AR"); langb.setToolTip(T("تغيير اللغة / Switch language")); langb.setFixedWidth(40)
         langb.clicked.connect(self._toggle_lang); bl.addWidget(langb)
         bv.addLayout(bl)
-        # صفّا أيقونات الأقسام (نص فوق ونص تحت) — داخل شريط يسمح بتمرير أفقي لو ضاق عرض الشاشة
-        # عن احتواء كل الأيقونات، فما في أيقونة تنقطع أو تضيع عند حافة الشاشة أبداً مهما كان حجم اللابتوب.
-        dock_host = QWidget(); dock_v = QVBoxLayout(dock_host); dock_v.setContentsMargins(0, 2, 0, 2); dock_v.setSpacing(4)
-        self.dock_rows = [QHBoxLayout(), QHBoxLayout()]
-        for r in self.dock_rows:
-            r.setSpacing(6); r.addStretch(); dock_v.addLayout(r)
-        dock_scroll = QScrollArea(); dock_scroll.setWidgetResizable(True); dock_scroll.setFrameShape(QFrame.NoFrame)
-        dock_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded); dock_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        dock_scroll.viewport().setAutoFillBackground(False); dock_scroll.setStyleSheet("QScrollArea{background:transparent;border:none}")
-        dock_scroll.setWidget(dock_host); bv.addWidget(dock_scroll)
+        # أيقونات الأقسام: تخطيط FlowLayout يلتف لحاله على أي عدد أسطر يلزم حسب العرض الفعلي المتاح للنافذة —
+        # يضبط نفسه مع أي مقاس شاشة أو نافذة تلقائياً (بدل عدد أسطر ثابت سلفاً)، فما في أيقونة تنقطع أو تضيع.
+        self.dock_host = QWidget()
+        self.dock_flow = FlowLayout(self.dock_host, margin=2, hspacing=14, vspacing=10)
+        bv.addWidget(self.dock_host)
         root.addWidget(self.bar); self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, {}
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
@@ -352,15 +416,12 @@ class MainWindow(QMainWindow):
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION)}
-        allowed_keys = [key for key in SECTIONS if self.can(SECTIONS[key][4])]
-        half = (len(allowed_keys) + 1) // 2
         for key, (title, ic, c1, c2, perm, sub) in SECTIONS.items():
             w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
             self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
             if self.can(perm):
                 item = DockItem(title, ic, c1, c2); item.btn.clicked.connect(lambda _=False, k=key: self.open(k))
-                row = self.dock_rows[0] if allowed_keys.index(key) < half else self.dock_rows[1]
-                row.insertWidget(row.count() - 1, item)  # قبل الـ stretch الموجود بآخر كل صفّ
+                self.dock_flow.addWidget(item)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -383,6 +444,38 @@ class MainWindow(QMainWindow):
         except Exception as e:
             self.mobile = None
             return "تعذّر تشغيل خادم الجوال (قد يكون المنفذ مستخدماً): %s" % str(e)[:80]
+
+    def _fit_hook(self):
+        """يراقب نقل النافذة لشاشة ثانية أو تغيّر دقّة الشاشة الحالية (توصيل/فصل شاشة خارجية، تغيير مقياس
+        العرض)، ويحدّث سقف مقاس النافذة على هذا الأساس. قبل هذا كان السقف يُحسب مرّة وحدة بأول فتح فقط
+        ويبقى ثابتاً على مقاس أول شاشة، فلو انتقل المستخدم لشاشة أكبر كان زر التكبير يضل محدوداً بمقاس
+        الشاشة القديمة الأصغر — وهذا سبب تعطّل "تكبير/تصغير البرنامج حسب مقاس الشاشة"."""
+        wh = self.windowHandle()
+        if wh:
+            try:
+                wh.screenChanged.connect(lambda _s: self._refit())
+            except Exception:
+                pass
+        self._refit()
+
+    def _refit(self):
+        scr = self.screen() or QApplication.primaryScreen()
+        if not scr:
+            return
+        avail = scr.availableGeometry()
+        self.setMaximumSize(avail.width(), avail.height())
+        if self.width() > avail.width() or self.height() > avail.height():
+            w, h = min(self.width(), avail.width()), min(self.height(), avail.height())
+            self.resize(w, h)
+            self.move(avail.x() + max(0, (avail.width() - w) // 2), avail.y() + max(0, (avail.height() - h) // 2))
+        try:
+            scr.availableGeometryChanged.disconnect(self._refit)
+        except Exception:
+            pass
+        try:
+            scr.availableGeometryChanged.connect(self._refit)
+        except Exception:
+            pass
 
     def can(self, key):
         return key == "guide" or perms.can(self.granted, key)
@@ -513,12 +606,24 @@ class MainWindow(QMainWindow):
         i18n.set_lang("en" if i18n.get_lang() == "ar" else "ar")
         QMessageBox.information(self, "Language / اللغة", "سيُعاد فتح البرنامج الآن لتطبيق اللغة.\nThe app will reopen now to apply the language.")
         self._closing_restore = True
+        # لازم نوقف خادم الجوال ونقفل اتصال القاعدة صراحةً *قبل* ما نشغّل النسخة الجديدة من البرنامج، وإلا
+        # ممكن النسخة الجديدة تحاول تفتح نفس ملف القاعدة وهو لسا مقفول من العملية القديمة (سباق تزامن) —
+        # وهذا كان سبب "مشكلة بزر تحويل اللغة" يصير أحياناً بس مو دايماً (حسب توقيت الإقفال).
+        try:
+            if self.mobile:
+                self.mobile.stop(); self.mobile = None
+        except Exception:
+            pass
+        try:
+            self.repo.db.close()
+        except Exception:
+            pass
         import subprocess, sys as _sys
         try:
             subprocess.Popen([_sys.executable] + _sys.argv, close_fds=True)
         except Exception:
             pass
-        QApplication.instance().quit()
+        os._exit(0)  # إنهاء فوري ومضمون للعملية الحالية (بعد التنظيف فوق) بدل الاعتماد على حلقة أحداث Qt
 
 
 # ------------------------------------------------------------------ التشغيل
