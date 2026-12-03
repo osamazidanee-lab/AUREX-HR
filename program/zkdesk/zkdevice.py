@@ -123,9 +123,12 @@ def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
     return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
 
 
+NAME_MAX = 24  # أقصى عدد أحرف يقبله حقل الاسم على جهاز البصمة (بترميز cp1256 بايت واحد لكل حرف)
+
+
 def push_users(repo, dev, factory=None):
     """يرسل الموظفين النشطين (رقم+اسم+بطاقة). البصمات نفسها تُسجَّل على الجهاز مباشرة."""
-    emps, sent, skipped, c = repo.employees(), 0, [], None
+    emps, sent, skipped, truncated, c = repo.employees(), 0, [], [], None
     try:
         c = _conn(dev, factory)
         for e in emps:
@@ -133,12 +136,15 @@ def push_users(repo, dev, factory=None):
             if not (0 < uid <= 65535):
                 skipped.append(e["code"]); continue
             card = int(e["card_no"]) if str(e.get("card_no", "")).isdigit() else 0
-            c.set_user(uid=uid, name=(e.get("name_en") or e.get("name_ar") or e["code"])[:24], privilege=0, password="", group_id="", user_id=e["code"], card=card)
+            full = e.get("name_en") or e.get("name_ar") or e["code"]
+            if len(full) > NAME_MAX:
+                truncated.append("%s (%s)" % (full, e["code"]))
+            c.set_user(uid=uid, name=full[:NAME_MAX], privilege=0, password="", group_id="", user_id=e["code"], card=card)
             sent += 1
     finally:
         if c:
             _bye(c)
-    return {"sent": sent, "skipped": skipped}
+    return {"sent": sent, "skipped": skipped, "truncated": truncated}
 
 
 def set_time(dev, factory=None):

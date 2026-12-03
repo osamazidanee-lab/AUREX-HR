@@ -73,4 +73,8 @@ STRINGS = {
     "البرنامج مقفل - أدخل كلمة السر": "App locked - enter password",
     "اسم المستخدم": "Username", "كلمة السر": "Password", "دخول": "Sign in", "إلغاء": "Cancel",
     "كلمة سر قاعدة البيانات": "Database password",
+    # أزرار إجراءات متكررة عبر شاشات البرنامج (عبر دالة btn المشتركة)
+    "إضافة": "Add", "توليد": "Generate", "حذف": "Delete",
+    "➕ بصمة يدوية": "➕ Manual punch", "💾 حفظ": "💾 Save",
+    "📤 تصدير": "📤 Export", "🔄 تحديث": "🔄 Refresh", "🧾 قسيمة الراتب": "🧾 Payslip",
 }

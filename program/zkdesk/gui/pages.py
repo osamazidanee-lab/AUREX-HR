@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
                                QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, zkdevice
+from ..i18n import T
 
 SYNC = False            # الاختبارات تضبطه True لتنفيذ العمليات الطويلة بدون خيوط
 STATUS_COL = {"leave": "#0d9488", "unpaid": "#d97706", "present": "#16a34a", "late": "#ca8a04", "absent": "#dc2626", "off": "#64748b", "incomplete": "#d97706", "offwork": "#2563eb", "pending": "#475569"}
@@ -91,7 +92,7 @@ def head(title, hint=""):
 
 
 def btn(text, fn, tip="", perm=None):
-    b = QPushButton(text); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm)
+    b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm)
     if tip:
         b.setToolTip(tip)
     return b
@@ -675,8 +676,12 @@ class DevicesPage(Page):
 
     def on_push(self):
         if self.cur() and ask(self, "إرسال الموظفين النشطين (الرقم والاسم والبطاقة) إلى الجهاز؟"):
-            self._go("إرسال الموظفين", lambda d: zkdevice.push_users(self.repo, d, self.factory),
-                     lambda r: "أُرسل %d موظف%s" % (r["sent"], ("، وتخطّى %d بلا رقم جهاز صالح" % len(r["skipped"])) if r["skipped"] else ""))
+            def show(r):
+                msg = "أُرسل %d موظف%s" % (r["sent"], ("، وتخطّى %d بلا رقم جهاز صالح" % len(r["skipped"])) if r["skipped"] else "")
+                if r.get("truncated"):
+                    msg += "\n⚠️ الاسم طويل وانقصّ على الجهاز (حد %d حرفاً) لهؤلاء:\n   " % zkdevice.NAME_MAX + "\n   ".join(r["truncated"])
+                return msg
+            self._go("إرسال الموظفين", lambda d: zkdevice.push_users(self.repo, d, self.factory), show)
 
     def on_time(self):
         self._go("ضبط وقت الجهاز", lambda d: zkdevice.set_time(d, self.factory), lambda r: "تم ضبط وقت الجهاز على وقت هذا الكمبيوتر")

@@ -407,9 +407,19 @@ class MobilePage(Page):
         html = "<div dir='rtl' style='font-size:12pt'>كود الربط (صالح 5 دقائق ولمرة واحدة):<br><b style='font-size:28pt;letter-spacing:6px'>%s %s</b><br>%s:%d</div>" % (code[:4], code[4:], mobile.lan_ip(), s.port)
         pm = None
         try:
-            import io, qrcode
-            from PySide6.QtGui import QPixmap
-            buf = io.BytesIO(); qrcode.make(payload).save(buf, format="PNG"); pm = QPixmap(); pm.loadFromData(buf.getvalue())
+            # نرسم مربعات الكيو آر يدوياً بـ QPainter بدل الاعتماد على Pillow (qrcode[pil]) - يحذف اعتماديّة
+            # ثقيلة كاملة من حجم المثبّت، ولا حاجة لإنتاج PNG وسيط وإعادة تحميله.
+            import qrcode
+            from PySide6.QtGui import QPixmap, QImage, QPainter, QColor
+            qr = qrcode.QRCode(border=2); qr.add_data(payload); qr.make(fit=True)
+            mat = qr.get_matrix(); n = len(mat); scale = max(1, 240 // n); size = n * scale
+            img = QImage(size, size, QImage.Format_RGB32); img.fill(QColor("white"))
+            p = QPainter(img); p.setPen(Qt.NoPen); p.setBrush(QColor("black"))
+            for y, row in enumerate(mat):
+                for x, dark in enumerate(row):
+                    if dark:
+                        p.drawRect(x * scale, y * scale, scale, scale)
+            p.end(); pm = QPixmap.fromImage(img)
         except Exception:
             pm = None
         if pm and not pm.isNull():
