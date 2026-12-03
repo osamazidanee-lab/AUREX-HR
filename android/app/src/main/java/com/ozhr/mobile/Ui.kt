@@ -168,7 +168,7 @@ class RingView(c: Context, private var percent: Int, private val track: Int, pri
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     fun setPercent(v: Int) { percent = v.coerceIn(0, 100); invalidate() }
     override fun onDraw(cv: Canvas) {
-        val stroke = dp(14).toFloat(); val pad = stroke / 2 + dp(2)
+        val stroke = context.dp(14).toFloat(); val pad = stroke / 2 + context.dp(2)
         val r = RectF(pad, pad, width - pad, height - pad)
         p.strokeWidth = stroke; p.color = track; cv.drawArc(r, -90f, 360f, false, p)
         p.color = progress; cv.drawArc(r, -90f, 360f * (percent / 100f), false, p)
