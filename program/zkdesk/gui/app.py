@@ -2,11 +2,11 @@
 import os, sys, json, urllib.parse
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
-from .. import backup, crypto, dbpass, schema, sqlsrv
+from .. import backup, crypto, dbpass, schema, sqlsrv, vault
 from .. import i18n
 from ..i18n import T
 from ..licensing import Licensing
@@ -15,9 +15,9 @@ from .. import perms
 from . import hr_pages as hr, pages, sys_pages, theme
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
-from .pages import EmployeeDialog, fit_window
+from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.5"
+VERSION = "5.3.6"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -50,13 +50,22 @@ class UnlockDialog(QDialog):
         v = QVBoxLayout(self); v.addWidget(brand_label(200))
         v.addWidget(QLabel(("هذا أول تشغيل: اختر <b>كلمة سر لقاعدة البيانات</b>. ستُطلب عند كل فتح للبرنامج، ولا يمكن استرجاعها إن نُسيت." if first
                             else "أدخل كلمة سر قاعدة البيانات لفتح البرنامج.")))
-        f = QFormLayout(); self.pw, self.pw2, self.server = QLineEdit(), QLineEdit(), QLineEdit(DEFAULT_SERVER)
+        f = rtl_form(QFormLayout()); self.pw, self.pw2, self.server = QLineEdit(), QLineEdit(), QLineEdit(DEFAULT_SERVER)
         for w in (self.pw, self.pw2):
             w.setEchoMode(QLineEdit.Password)
         f.addRow("كلمة سر قاعدة البيانات", self.pw)
         if first:
             f.addRow("تأكيد كلمة السر", self.pw2); f.addRow("خادم SQL Server", self.server)
         v.addLayout(f)
+        self.remember_pw = QCheckBox("تذكّر كلمة السر على هذا الجهاز (لن تُطلب عند كل فتح)")
+        if vault.supported():
+            v.addWidget(self.remember_pw)
+            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيفتح البرنامج تلقائياً بلا كلمة سر."); hint.setWordWrap(True); hint.setObjectName("hint")
+            v.addWidget(hint)
+            if not first:
+                saved = vault.recall("dbpass")
+                if saved:
+                    self.pw.setText(saved); self.remember_pw.setChecked(True)
         self.err = QLabel(""); self.err.setStyleSheet("color:#dc2626"); v.addWidget(self.err)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
         self.pw.setFocus()
@@ -114,7 +123,7 @@ class BackupPwDialog(QDialog):
         self.setWindowTitle("كلمة سر النسخ الاحتياطي"); fit_window(self, 460, 240, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self)
         v.addWidget(QLabel("اختر <b>كلمة سر للنسخ الاحتياطي</b>. كل نسخة احتياطية تُشفَّر بها، وتُطلب عند الاسترجاع. احفظها في مكان آمن."))
-        f = QFormLayout(); self.a, self.b = QLineEdit(), QLineEdit()
+        f = rtl_form(QFormLayout()); self.a, self.b = QLineEdit(), QLineEdit()
         for w in (self.a, self.b):
             w.setEchoMode(QLineEdit.Password)
         f.addRow("كلمة السر", self.a); f.addRow("تأكيد", self.b); v.addLayout(f)
@@ -136,7 +145,7 @@ class LoginDialog(QDialog):
         super().__init__()
         self.db, self.first, self.user, self.fails = repo_db, first, None, 0
         self.setWindowTitle("إنشاء حساب المدير" if first else ("البرنامج مقفل - أدخل كلمة السر" if lock_user else "تسجيل الدخول"))
-        f = QFormLayout(self); f.addRow(brand_label(190))
+        f = rtl_form(QFormLayout(self)); f.addRow(brand_label(190))
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         for w in (self.p, self.p2):
             w.setEchoMode(QLineEdit.Password)
@@ -147,6 +156,17 @@ class LoginDialog(QDialog):
             self.u.setText(lock_user); self.u.setReadOnly(True)
         if first:
             f.addRow("تأكيد كلمة السر", self.p2)
+        self.remember = QCheckBox("تذكّر اسم المستخدم وكلمة السر على هذا الجهاز")
+        if vault.supported() and not first:
+            f.addRow(self.remember)
+            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."); hint.setWordWrap(True); hint.setObjectName("hint")
+            f.addRow(hint)
+            su, sp = vault.recall("login_user"), vault.recall("login_pass")
+            if su and (not lock_user or lock_user == su):
+                if not lock_user:
+                    self.u.setText(su)
+                if sp:
+                    self.p.setText(sp); self.remember.setChecked(True)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
 
     def go(self):
@@ -176,6 +196,11 @@ class LoginDialog(QDialog):
             self.db.x("UPDATE users SET last_login=? WHERE id=?", (now, r["id"])); self.db.insert("audit", {"ts": now + ":00", "usr": u, "what": "تسجيل دخول"})
         except Exception:
             pass
+        if vault.supported() and not self.first:
+            if self.remember.isChecked():
+                vault.remember("login_user", u); vault.remember("login_pass", p)
+            else:
+                vault.forget("login_user"); vault.forget("login_pass")
         self.accept()
 
 
@@ -498,9 +523,11 @@ def start_db(app):
                 dbpass.create(DBKEY_FILE, pw, key)
             except Exception as ex:
                 msg(None, "SQL Server", "تعذّر الاتصال/التجهيز:\n%s\n\nتأكد أن SQL Server يعمل وأن لديك صلاحية مدير على هذا الجهاز عند أول تشغيل." % str(ex)[:400], True); continue
+            (vault.remember("dbpass", pw) if dlg.remember_pw.isChecked() else vault.forget("dbpass"))
             return db, key
         try:
             key = dbpass.unlock(DBKEY_FILE, pw)
+            (vault.remember("dbpass", pw) if dlg.remember_pw.isChecked() else vault.forget("dbpass"))
             return sqlsrv.open_db(CONN_FILE, key), key
         except crypto.BadKey:
             fails += 1

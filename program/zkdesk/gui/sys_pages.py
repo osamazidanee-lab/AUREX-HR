@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog
 from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
-from .pages import Page, say
+from .pages import Page, rtl_form, say
 
 AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 AR_MON = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
@@ -114,11 +114,11 @@ class BackupPage(Page):
         for text, fn in (("💾 نسخة احتياطية كاملة الآن", self.full), ("♻️ استرجاع من ملف", self.restore), ("🔑 تغيير كلمة سر النسخ", self.change_bk), ("🗝 تغيير كلمة سر قاعدة البيانات", self.change_db)):
             b = QPushButton(text); b.setProperty("perm", "backup"); b.clicked.connect(fn); r.addWidget(b)
         r.addStretch(); self.v.addLayout(r)
-        f = QFrame(); f.setObjectName("card"); g = QFormLayout(f)
+        f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
         self.auto = QCheckBox("نسخة تلقائية كاملة عند إغلاق البرنامج (تُحفظ آخر 10)"); self.idle = QSpinBox(); self.idle.setRange(0, 240); self.idle.setSpecialValueText("معطّل"); self.idle.setSuffix(" دقيقة")
         g.addRow(self.auto); g.addRow("القفل التلقائي عند عدم النشاط", self.idle)
         sv = QPushButton("حفظ الإعدادات"); sv.setProperty("perm", "backup"); sv.clicked.connect(self.save); g.addRow(sv); self.v.addWidget(f)
-        fc = QFrame(); fc.setObjectName("card"); gc = QFormLayout(fc)
+        fc = QFrame(); fc.setObjectName("card"); gc = rtl_form(QFormLayout(fc))
         self.dirlbl = QLabel(); self.dirlbl.setObjectName("hint"); self.dirlbl.setWordWrap(True)
         rr = QHBoxLayout()
         chb = QPushButton("📁 تغيير مجلد النسخ…"); chb.setProperty("perm", "backup"); chb.clicked.connect(self.change_dir)
@@ -233,7 +233,7 @@ class AutoPage(Page):
         super().__init__(repo, lc, "التقارير الآلية والسحب التلقائي", "تقرير حضور بجدول على تيليجرام + سحب البصمات تلقائياً + تنبيه انقطاع الجهاز")
         from PySide6.QtWidgets import QComboBox, QTimeEdit
         from PySide6.QtCore import QTime
-        f = QFrame(); f.setObjectName("card"); g = QFormLayout(f)
+        f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
         self.token, self.chat = QLineEdit(), QLineEdit(); self.token.setEchoMode(QLineEdit.Password); self.token.setLayoutDirection(Qt.LeftToRight); self.chat.setLayoutDirection(Qt.LeftToRight)
         self.token.setPlaceholderText("123456:ABC... (من @BotFather)"); self.chat.setPlaceholderText("رقم المحادثة أو المجموعة (مثل 123456789)")
         self.daily, self.weekly = QCheckBox("تقرير يومي"), QCheckBox("تقرير أسبوعي")
@@ -256,7 +256,7 @@ class AutoPage(Page):
             b = QPushButton(text); b.setProperty("perm", "automation"); b.clicked.connect(fn); row.addWidget(b)
         row.addStretch(); g.addRow(row); self.v.addWidget(f)
         self.err = QLabel(""); self.err.setObjectName("hint"); self.err.setWordWrap(True); self.v.addWidget(self.err)
-        f2 = QFrame(); f2.setObjectName("card"); g2 = QFormLayout(f2)
+        f2 = QFrame(); f2.setObjectName("card"); g2 = rtl_form(QFormLayout(f2))
         self.sync = QSpinBox(); self.sync.setRange(0, 1440); self.sync.setSpecialValueText("معطّل"); self.sync.setSuffix(" دقيقة")
         g2.addRow("سحب البصمات تلقائياً كل", self.sync)
         r3 = QHBoxLayout(); b = QPushButton("🔄 سحب الآن من كل الأجهزة"); b.setProperty("perm", "automation"); b.clicked.connect(self.sync_now); r3.addWidget(b)
@@ -321,7 +321,7 @@ class MobilePage(Page):
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "ربط الجوال", "تطبيق OZ_HR Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة")
         self.win = win
-        f = QFrame(); f.setObjectName("card"); g = QFormLayout(f)
+        f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
         self.on = QCheckBox("تفعيل الربط مع الجوال"); self.port = QSpinBox(); self.port.setRange(1024, 65000); self.port.setValue(8787); self.port.setLayoutDirection(Qt.LeftToRight)
         self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
         self.addr = QLabel(""); self.addr.setTextInteractionFlags(Qt.TextSelectableByMouse); self.addr.setLayoutDirection(Qt.LeftToRight)

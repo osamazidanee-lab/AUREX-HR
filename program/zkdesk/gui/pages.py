@@ -31,6 +31,13 @@ def fit_window(widget, want_w, want_h, margin=48, min_w=1000, min_h=620):
         widget.showMaximized()
 
 
+def rtl_form(f):
+    """يصحّح محاذاة عناوين QFormLayout لليمين. Qt يجعلها لليسار افتراضياً حتى مع اتجاه RTL (هذا سبب ظهور بعض
+    عناوين الحقول العربية مائلة لجهة خطأ في نوافذ مثل تسجيل الدخول). استخدمها فور إنشاء أي QFormLayout."""
+    f.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    return f
+
+
 def say(parent, text, error=False, title="OZ_HR"):
     if SYNC:                                  # اختبارات: بلا نوافذ حاجبة
         LAST_MSG.append((title, text, error)); return
@@ -258,13 +265,13 @@ class EmployeeDialog(QDialog):
         for cb, key in ((self.dept, "dept_id"), (self.shift, "shift_id"), (self.pat, "pattern_id")):
             cb.setCurrentIndex(max(cb.findData(e.get(key)), 0))
         self.active = QCheckBox("موظف نشط"); self.active.setChecked(bool(e.get("active", 1)))
-        t1 = QWidget(); f = QFormLayout(t1)
+        t1 = QWidget(); f = rtl_form(QFormLayout(t1))
         for lbl, w in (("رقم الموظف", self.code), ("الاسم بالعربي", self.name_ar), ("الاسم بالإنجليزي", self.name_en), ("المسمى الوظيفي", self.job), ("القسم", self.dept),
                        ("الوردية الثابتة", self.shift), ("نظام التناوب", self.pat), ("بداية دورة التناوب (أول يوم من الدورة)", self.pat_start), ("تاريخ التعيين", self.hire), ("", self.active)):
             f.addRow(lbl, w)
         tabs.addTab(t1, "الأساسية")
         self.phone, self.nid, self.email, self.notes = QLineEdit(g("phone")), QLineEdit(g("national_id")), QLineEdit(g("email")), QPlainTextEdit(g("notes"))
-        t2 = QWidget(); f = QFormLayout(t2)
+        t2 = QWidget(); f = rtl_form(QFormLayout(t2))
         for lbl, w in (("الهاتف (مشفّر)", self.phone), ("رقم الهوية (مشفّر)", self.nid), ("البريد (مشفّر)", self.email), ("ملاحظات", self.notes)):
             f.addRow(lbl, w)
         tabs.addTab(t2, "الشخصية")
@@ -272,7 +279,7 @@ class EmployeeDialog(QDialog):
         self.rate, self.base, self.allow, self.otr = QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
         for w, k in ((self.rate, "hourly_rate"), (self.base, "base_salary"), (self.allow, "allowances"), (self.otr, "ot_rate")):
             w.setMaximum(10 ** 7); w.setDecimals(2); w.setValue(float(e.get(k) or 0))
-        t3 = QWidget(); f = QFormLayout(t3)
+        t3 = QWidget(); f = rtl_form(QFormLayout(t3))
         for lbl, w in (("نوع الراتب", self.stype), ("أجر الساعة", self.rate), ("الراتب الأساسي الشهري", self.base), ("بدلات ثابتة شهرية", self.allow), ("سعر ساعة الإضافي (0 = الأجر × معامل الوردية)", self.otr)):
             f.addRow(lbl, w)
         f.addRow(QLabel("الأجور مشفّرة داخل قاعدة البيانات."))
@@ -281,7 +288,7 @@ class EmployeeDialog(QDialog):
         self.card, self.uid = QLineEdit(g("card_no")), QSpinBox(); self.uid.setMaximum(65535); self.uid.setValue(int(e.get("device_uid") or 0))
         have = set((e.get("auth_methods") or "finger,palm,password,card,face").split(","))
         self.meth = {k: QCheckBox(t) for k, t in self.METHODS}; [self.meth[k].setChecked(k in have) for k in self.meth]
-        t4 = QWidget(); f = QFormLayout(t4); f.addRow("رقم البطاقة", self.card); f.addRow("رقم المستخدم على الجهاز (UID)", self.uid)
+        t4 = QWidget(); f = rtl_form(QFormLayout(t4)); f.addRow("رقم البطاقة", self.card); f.addRow("رقم المستخدم على الجهاز (UID)", self.uid)
         for k in self.meth:
             f.addRow("", self.meth[k])
         f.addRow(QLabel("البصمات نفسها (إصبع/كف/وجه) تُسجَّل على الجهاز مباشرة، والبرنامج يرسل الرقم والاسم والبطاقة."))
@@ -436,7 +443,7 @@ class EmployeesPage(Page):
 # ------------------------------------------------------------------ الأقسام والورديات
 class SimpleDialog(QDialog):
     def __init__(self, title, fields, values=None):
-        super().__init__(); self.setWindowTitle(title); fit_window(self, 380, 160, margin=24, min_w=0, min_h=0); f = QFormLayout(self); self.w = {}
+        super().__init__(); self.setWindowTitle(title); fit_window(self, 380, 160, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self)); self.w = {}
         for k, lbl in fields:
             self.w[k] = QLineEdit((values or {}).get(k, "") or ""); f.addRow(lbl, self.w[k])
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); f.addRow(bb)
@@ -504,7 +511,7 @@ def departments_page(repo, lc):
 
 class ShiftDialog(QDialog):
     def __init__(self, shift=None):
-        super().__init__(); self.setWindowTitle("وردية"); fit_window(self, 420, 420, margin=24, min_w=0, min_h=0); s = shift or {}; f = QFormLayout(self)
+        super().__init__(); self.setWindowTitle("وردية"); fit_window(self, 420, 420, margin=24, min_w=0, min_h=0); s = shift or {}; f = rtl_form(QFormLayout(self))
         self.name = QLineEdit(s.get("name", ""))
         self.start, self.end = QTimeEdit(QTime.fromString(s.get("start_t", "08:00"), "HH:mm")), QTimeEdit(QTime.fromString(s.get("end_t", "16:00"), "HH:mm"))
         for t in (self.start, self.end):
@@ -571,7 +578,7 @@ def shifts_page(repo, lc):
 # ------------------------------------------------------------------ الأجهزة
 class DeviceDialog(QDialog):
     def __init__(self, repo, dev=None):
-        super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle("جهاز بصمة"); fit_window(self, 440, 340, margin=24, min_w=0, min_h=0); d = dev or {}; f = QFormLayout(self)
+        super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle("جهاز بصمة"); fit_window(self, 440, 340, margin=24, min_w=0, min_h=0); d = dev or {}; f = rtl_form(QFormLayout(self))
         self.name, self.ip = QLineEdit(d.get("name", "")), QLineEdit(d.get("ip", "")); self.ip.setPlaceholderText("192.168.1.201"); self.ip.setLayoutDirection(Qt.LeftToRight)
         self.port, self.pw = QSpinBox(), QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(d.get("port", 4370))); self.pw.setMaximum(999999); self.pw.setValue(int(d.get("password", 0)))
         for l, w in (("اسم الجهاز", self.name), ("عنوان IP", self.ip), ("المنفذ", self.port), ("كلمة سر الاتصال (0 = بلا)", self.pw)):
@@ -685,7 +692,7 @@ def month_choices(n=18):
 
 class ManualPunchDialog(QDialog):
     def __init__(self, repo):
-        super().__init__(); self.repo = repo; self.setWindowTitle("إضافة بصمة يدوية"); f = QFormLayout(self)
+        super().__init__(); self.repo = repo; self.setWindowTitle("إضافة بصمة يدوية"); f = rtl_form(QFormLayout(self))
         self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["code"]) for e in repo.employees()]
         self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd")
         self.t = QTimeEdit(QTime.currentTime()); self.t.setDisplayFormat("HH:mm")

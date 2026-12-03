@@ -4,7 +4,7 @@ from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from .. import perms
-from .pages import Page, ar, ask, btn, card, export_table, fill, fit_window, make_table, month_choices, say
+from .pages import Page, ar, ask, btn, card, export_table, fill, fit_window, make_table, month_choices, rtl_form, say
 
 KIND_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
 STATUS_AR = {"pending": "بانتظار الاعتماد", "approved": "معتمدة", "rejected": "مرفوضة"}
@@ -27,7 +27,7 @@ def date_edit(d=None):
 # ------------------------------------------------------------------ الإجازات
 class LeaveDialog(QDialog):
     def __init__(self, repo, can_approve):
-        super().__init__(); self.repo = repo; self.setWindowTitle("إجازة جديدة"); fit_window(self, 420, 320, margin=24, min_w=0, min_h=0); f = QFormLayout(self)
+        super().__init__(); self.repo = repo; self.setWindowTitle("إجازة جديدة"); fit_window(self, 420, 320, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self))
         self.emp = emp_combo(repo); self.kind = QComboBox(); [self.kind.addItem(v, k) for k, v in KIND_AR.items()]
         self.a, self.b = date_edit(), date_edit(); self.note = QLineEdit(); self.ok = QCheckBox("اعتماد مباشر"); self.ok.setChecked(can_approve); self.ok.setEnabled(can_approve)
         self.info = QLabel(""); self.info.setObjectName("hint")
@@ -105,7 +105,7 @@ class LeavesPage(Page):
 # ------------------------------------------------------------------ السلف
 class LoanDialog(QDialog):
     def __init__(self, repo):
-        super().__init__(); self.repo = repo; self.setWindowTitle("سلفة / قرض"); fit_window(self, 400, 280, margin=24, min_w=0, min_h=0); f = QFormLayout(self)
+        super().__init__(); self.repo = repo; self.setWindowTitle("سلفة / قرض"); fit_window(self, 400, 280, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self))
         self.emp = emp_combo(repo); self.amount, self.inst = QDoubleSpinBox(), QDoubleSpinBox()
         for w in (self.amount, self.inst):
             w.setMaximum(10 ** 7); w.setDecimals(2)
@@ -178,7 +178,7 @@ KIND_ADJ = {"bonus": "مكافأة", "deduction": "خصم", "overtime": "ساع�
 
 class AdjustDialog(QDialog):
     def __init__(self, repo, month):
-        super().__init__(); self.repo = repo; self.setWindowTitle("مكافأة / خصم / ساعات إضافية"); fit_window(self, 440, 340, margin=24, min_w=0, min_h=0); f = QFormLayout(self)
+        super().__init__(); self.repo = repo; self.setWindowTitle("مكافأة / خصم / ساعات إضافية"); fit_window(self, 440, 340, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self))
         self.emp = emp_combo(repo); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.setCurrentIndex(max(0, self.m.findText(month)))
         self.kind = QComboBox(); [self.kind.addItem(v, k) for k, v in KIND_ADJ.items()]
         self.amount, self.hours, self.rate = QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
@@ -245,7 +245,7 @@ class AdjustPage(Page):
 class UserDialog(QDialog):
     def __init__(self, repo, user=None):
         super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle("مستخدم" if user else "مستخدم جديد"); fit_window(self, 620, 640, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
-        f = QFormLayout(); self.u, self.fn, self.pw = QLineEdit(user["username"] if user else ""), QLineEdit(user["full_name"] if user else ""), QLineEdit()
+        f = rtl_form(QFormLayout()); self.u, self.fn, self.pw = QLineEdit(user["username"] if user else ""), QLineEdit(user["full_name"] if user else ""), QLineEdit()
         self.u.setEnabled(user is None); self.pw.setEchoMode(QLineEdit.Password); self.pw.setPlaceholderText("12 حرفاً فأكثر مع أحرف وأرقام" if not user else "اتركها فارغة للإبقاء")
         self.role = QComboBox(); [self.role.addItem(t, k) for k, (t, _) in perms.ROLES.items()]
         self.active = QCheckBox("حساب نشط"); self.active.setChecked(bool(user["active"]) if user else True)
@@ -358,7 +358,7 @@ class AuditPage(Page):
 class RulesPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "قواعد الرواتب والإجازات", "تُطبَّق على كل كشوف الرواتب")
-        f = QFormLayout(); self.days, self.ins, self.tax = QSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
+        f = rtl_form(QFormLayout()); self.days, self.ins, self.tax = QSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
         self.days.setRange(0, 90); self.ins.setRange(0, 50); self.tax.setRange(0, 60); self.ins.setDecimals(2); self.tax.setDecimals(2)
         f.addRow("رصيد الإجازة السنوية (يوم/سنة)", self.days); f.addRow("التأمين الاجتماعي على الموظف (%)", self.ins); f.addRow("ضريبة الدخل (%) — نسبة مبسّطة ثابتة", self.tax)
         self.v.addLayout(f); self.v.addWidget(btn("💾 حفظ", self.save, perm="payroll.rules"))
