@@ -11,7 +11,7 @@ import tempfile
 import urllib.request
 
 # اسم المستودع العام المخصص لملف التحديث فقط (owner/repo). يُضبط من هنا بعد إنشائه.
-UPDATE_REPO = os.environ.get("ZK_UPDATE_REPO", "")
+UPDATE_REPO = os.environ.get("ZK_UPDATE_REPO", "osamazidanee-lab/zk-updates")
 MANIFEST_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % UPDATE_REPO if UPDATE_REPO else ""
 
 
