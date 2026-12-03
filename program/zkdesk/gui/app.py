@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.8"
+VERSION = "5.3.9"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -59,13 +59,16 @@ class UnlockDialog(QDialog):
         v.addLayout(f)
         self.remember_pw = QCheckBox("تذكّر كلمة السر على هذا الجهاز (لن تُطلب عند كل فتح)")
         if vault.supported():
+            # افتراضياً مفعّلة: أغلب الأجهزة التي يُنزَّل عليها البرنامج جهاز شخصي واحد لموظف واحد، فتذكّر كلمة
+            # السر هو الخيار الأنسب لمعظم المستخدمين. تبقى اختيارية ويقدر أي مستخدم يلغي تفعيلها متى شاء.
+            self.remember_pw.setChecked(True)
             v.addWidget(self.remember_pw)
             hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيفتح البرنامج تلقائياً بلا كلمة سر."); hint.setWordWrap(True); hint.setObjectName("hint")
             v.addWidget(hint)
             if not first:
                 saved = vault.recall("dbpass")
                 if saved:
-                    self.pw.setText(saved); self.remember_pw.setChecked(True)
+                    self.pw.setText(saved)
         self.err = QLabel(""); self.err.setStyleSheet("color:#dc2626"); v.addWidget(self.err)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
         self.pw.setFocus()
@@ -158,6 +161,9 @@ class LoginDialog(QDialog):
             f.addRow("تأكيد كلمة السر", self.p2)
         self.remember = QCheckBox("تذكّر اسم المستخدم وكلمة السر على هذا الجهاز")
         if vault.supported() and not first:
+            # افتراضياً مفعّلة لنفس السبب: الجهاز شخصي غالباً، فتذكّر بيانات الدخول أنسب لمعظم المستخدمين،
+            # ويقدر أي مستخدم يلغي تفعيلها.
+            self.remember.setChecked(True)
             f.addRow(self.remember)
             hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."); hint.setWordWrap(True); hint.setObjectName("hint")
             f.addRow(hint)
@@ -166,7 +172,7 @@ class LoginDialog(QDialog):
                 if not lock_user:
                     self.u.setText(su)
                 if sp:
-                    self.p.setText(sp); self.remember.setChecked(True)
+                    self.p.setText(sp)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
 
     def go(self):
@@ -252,9 +258,10 @@ SECTIONS = {
     "guide": ("دليل الاستخدام", "list", "#6366f1", "#06b6d4", "guide", "شرح كل شيء"),
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
     "help": ("مركز المساعدة", "list", "#f97316", "#ec4899", "guide", "فيديوهات قصيرة لكل خطوة"),
+    "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
 GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "reports", "auto", "mobile")),
-          ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "guide", "update", "help"))]
+          ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help"))]
 
 
 class DockButton(QPushButton):
@@ -329,7 +336,8 @@ class MainWindow(QMainWindow):
                    "reports": lambda: pages.ReportsPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc), "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
-                   "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc)}
+                   "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
+                   "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION)}
         for key, (title, ic, c1, c2, perm, sub) in SECTIONS.items():
             w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
             self.pages[key] = w; self.index[key] = self.stack.addWidget(w)

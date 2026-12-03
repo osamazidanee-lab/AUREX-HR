@@ -24,6 +24,10 @@ def fit_window(widget, want_w, want_h, margin=48, min_w=1000, min_h=620):
     avail = scr.availableGeometry() if scr else QRect(0, 0, want_w, want_h)
     w = min(want_w, max(avail.width() - margin, 1))
     h = min(want_h, max(avail.height() - margin, 1))
+    # سقف صارب لمقاس النافذة بحجم الشاشة الفعلي: هذا الاستدعاء بيصير مرّة وحدة بأول فتح البرنامج، قبل ما تنضاف
+    # صفحات تقيلة (جداول عريضة بالتقارير/الرواتب) للـ QStackedWidget - من دون هاد السقف، محتوى هاي الصفحات لاحقاً
+    # كان ممكن يكبّر النافذة نفسها لفوق مقاس الشاشة حتى لو كانت نقطة البداية صح. setMaximumSize يمنع هيك نهائياً.
+    widget.setMaximumSize(avail.width(), avail.height())
     widget.resize(w, h)
     x = avail.x() + (avail.width() - w) // 2
     y = avail.y() + (avail.height() - h) // 2
@@ -42,18 +46,20 @@ def rtl_form(f):
 def say(parent, text, error=False, title="OZ_HR"):
     if SYNC:                                  # اختبارات: بلا نوافذ حاجبة
         LAST_MSG.append((title, text, error)); return
-    (QMessageBox.warning if error else QMessageBox.information)(parent, title, text)
+    (QMessageBox.warning if error else QMessageBox.information)(parent, T(title), T(text))
 
 
 def ask(parent, text):
-    return QMessageBox.question(parent, "تأكيد", text) == QMessageBox.Yes
+    return QMessageBox.question(parent, T("تأكيد"), T(text)) == QMessageBox.Yes
 
 
 def ar(bb):
+    # ملاحظة: الاسم تاريخي (Arabic) بس هلق بيترجم فعلياً - كانت هاي الأزرار (موافق/إلغاء/حفظ/إغلاق) عربي
+    # ثابت بكل حوارات البرنامج حتى بوضع الإنجليزي، وهاد سبب رئيسي لعدم اكتمال الترجمة.
     for std, text in ((QDialogButtonBox.Ok, "موافق"), (QDialogButtonBox.Cancel, "إلغاء"), (QDialogButtonBox.Save, "حفظ"), (QDialogButtonBox.Close, "إغلاق")):
         b = bb.button(std)
         if b:
-            b.setText(text)
+            b.setText(T(text))
     return bb
 
 
@@ -85,9 +91,9 @@ def card(big="0", cap="", accent="#4f46e5"):
 
 def head(title, hint=""):
     w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-    t = QLabel(title); t.setObjectName("title"); v.addWidget(t)
+    t = QLabel(T(title)); t.setObjectName("title"); v.addWidget(t)
     if hint:
-        h = QLabel(hint); h.setObjectName("hint"); h.setWordWrap(True); v.addWidget(h)
+        h = QLabel(T(hint)); h.setObjectName("hint"); h.setWordWrap(True); v.addWidget(h)
     return w
 
 

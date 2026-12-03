@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 19 and w.can("payroll")
+    assert len(w.pages) == 20 and w.can("payroll")
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     emp_page = w.page("employees"); w.open("employees")
@@ -107,5 +107,10 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     assert sys_pages.do_restore(w, repo, None, "all", "admin", p1, "wrong") is None
     assert repo.employees()[0]["hourly_rate"] == 10 and repo.employees()[0]["phone"] == "059"
     w.open("guide"); assert w.page("guide").tb.toPlainText().strip()
+    # شجرة التربيط: تعرض حالة كل جزء دون حاجة لفحص شبكة فعلي
+    sp = w.page("status"); w.open("status")
+    assert "قاعدة البيانات" in sp.box.text() and "المدخل" in sp.box.text() and "🟢" in sp.box.text()
+    sp._render({"devices": [("المدخل", True, "متصل")], "db_ok": True, "db_err": ""})
+    assert "متصل" in sp.box.text()
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None

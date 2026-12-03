@@ -1,5 +1,5 @@
 """صفحات النظام: النسخ الاحتياطي والإعدادات، دليل الاستخدام، الساعة، وحوارات النسخ/الاسترجاع."""
-import os
+import json, os
 from datetime import datetime
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog
 from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
-from .pages import Page, rtl_form, say
+from .pages import Page, rtl_form, run_bg, say
+from ..i18n import T
 
 AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 AR_MON = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
@@ -467,6 +468,92 @@ class MobilePage(Page):
             return
         shutil.copyfile(path, mobile.apk_path()); self.repo.set_setting("mobile_apk_version", ver.strip()); self.log("نشر تحديث التطبيق %s" % ver.strip())
         self.refresh(); say(self, "نُشر التحديث. سيظهر للجوالات المرتبطة عند اتصالها.", False, "ربط الجوال")
+
+
+class ConnectionStatusPage(Page):
+    """شجرة التربيط: فحص دفعة واحدة يوضّح حالة كل جزء مربوط بالبرنامج (القاعدة، الترخيص، أجهزة البصمة، ربط
+    الجوال، تيليجرام) بنقطة خضراء/حمراء وتفصيل مختصر — بدل ما يحتار المستخدم وين المشكلة بالضبط."""
+    def __init__(self, repo, lc, win, version):
+        super().__init__(repo, lc, "شجرة التربيط", "حالة اتصال كل جزء من البرنامج ببعضه، بنظرة واحدة")
+        self.win, self.version = win, version
+        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f)
+        self.box = QLabel(""); self.box.setTextFormat(Qt.RichText); self.box.setWordWrap(True); self.box.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        fv.addWidget(self.box); self.v.addWidget(f)
+        row = QHBoxLayout()
+        b = QPushButton(T("🔄 فحص الاتصال الآن")); b.clicked.connect(self.check_now); row.addWidget(b)
+        row.addStretch(); self.v.addLayout(row)
+        self.v.addStretch()
+        self._render()
+
+    def refresh(self):
+        self._render()
+
+    def check_now(self):
+        from .. import zkdevice
+        devs = self.repo.devices()
+
+        def work():
+            live = []
+            for d in devs:
+                steps = zkdevice.test(d)
+                ok = steps[-1][1] if steps else False
+                live.append((d["name"], ok, steps[-1][2] if steps else ""))
+            try:
+                self.repo.db.one("SELECT 1")
+                db_ok, db_err = True, ""
+            except Exception as e:
+                db_ok, db_err = False, str(e)
+            return {"devices": live, "db_ok": db_ok, "db_err": db_err}, None
+
+        def done(res, err):
+            self._render(res if not err else None)
+            if err:
+                say(self, "تعذّر إتمام الفحص: %s" % err, True)
+        run_bg(self, lambda: work()[0], done)
+
+    def _row(self, rows, label, ok, detail):
+        dot = "🟢" if ok is True else ("🔴" if ok is False else "⚪")
+        rows.append("<tr><td>%s</td><td><b>%s</b></td><td>%s</td></tr>" % (dot, T(label), detail))
+
+    def _render(self, live=None):
+        r, rows = self.repo, []
+        kind = "SQL Server" if r.db.kind == "mssql" else "SQLite (%s)" % T("محلي")
+        if live and "db_ok" in live:
+            self._row(rows, "قاعدة البيانات", live["db_ok"], kind + (" — " + T("متصلة") if live["db_ok"] else " — %s" % live["db_err"]))
+        else:
+            self._row(rows, "قاعدة البيانات", True, kind + " — " + T("متصلة (البرنامج مفتوح ويعمل عليها الآن)"))
+        i = self.lc.info or {}
+        self._row(rows, "الترخيص", bool(i), (T("نشط — حتى %s") % (i.get("exp") or T("دائم"))) if i else T("غير مفعّل"))
+        devs = r.devices()
+        if not devs:
+            self._row(rows, "أجهزة البصمة", None, T("لا يوجد جهاز مضاف بعد"))
+        elif live and "devices" in live:
+            for name, ok, m in live["devices"]:
+                self._row(rows, T("جهاز: %s") % name, ok, m)
+        else:
+            for d in devs:
+                self._row(rows, T("جهاز: %s") % d["name"], None, "%s:%s — %s: %s" % (d["ip"], d["port"], T("آخر سحب"), d["last_sync"] or T("لم يُسحب بعد")))
+        on = r.setting("mobile_enabled", "0") == "1"
+        if on:
+            from .. import mobile
+            running = bool(self.win and getattr(self.win, "mobile", None))
+            try:
+                ndev = sum(1 for d in json.loads(r.setting("mobile_devices", "{}")).values() if d.get("active"))
+            except ValueError:
+                ndev = 0
+            addr = mobile.lan_ip() if running else ""
+            self._row(rows, "ربط الجوال", running, (T("يعمل على %s — %d جهاز مرتبط") % (addr, ndev)) if running else T("مفعّل في الإعدادات لكن الخادم متوقف"))
+        else:
+            self._row(rows, "ربط الجوال", None, T("غير مفعّل"))
+        from .. import tgreport
+        c = tgreport.conf(r)
+        if c["token"]:
+            e = r.setting("tg_last_error", "")
+            self._row(rows, "تقارير تيليجرام", not e, e or T("مضبوط، لا يوجد خطأ مسجّل"))
+        else:
+            self._row(rows, "تقارير تيليجرام", None, T("غير مضبوط"))
+        self._row(rows, "نسخة البرنامج", True, self.version)
+        self.box.setText("<table cellpadding='7' style='font-size:11pt'>" + "".join(rows) + "</table>")
 
 
 class UpdatePage(Page):
