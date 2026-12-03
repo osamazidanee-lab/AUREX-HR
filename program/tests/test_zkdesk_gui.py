@@ -36,6 +36,8 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
     assert len(w.pages) == 19 and w.can("payroll")
+    avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
+    assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     emp_page = w.page("employees"); w.open("employees")
     assert emp_page.t.rowCount() == 1 and emp_page.t.item(0, 1).text() == "أحمد"
     d = gui.EmployeeDialog(repo, repo.employees()[0]); assert d.name_ar.text() == "أحمد"

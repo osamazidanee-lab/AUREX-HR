@@ -1,6 +1,6 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
@@ -15,9 +15,9 @@ from .. import perms
 from . import hr_pages as hr, pages, sys_pages, theme
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
-from .pages import EmployeeDialog
+from .pages import EmployeeDialog, fit_window
 
-VERSION = "5.3.1"
+VERSION = "5.3.2"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -46,7 +46,7 @@ class UnlockDialog(QDialog):
         super().__init__()
         self.first, self.fails = first, 0
         self.setWindowTitle("OZ_HR - " + ("إنشاء قاعدة البيانات" if first else "فتح قاعدة البيانات"))
-        self.resize(480, 300)
+        fit_window(self, 480, 300, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.addWidget(brand_label(200))
         v.addWidget(QLabel(("هذا أول تشغيل: اختر <b>كلمة سر لقاعدة البيانات</b>. ستُطلب عند كل فتح للبرنامج، ولا يمكن استرجاعها إن نُسيت." if first
                             else "أدخل كلمة سر قاعدة البيانات لفتح البرنامج.")))
@@ -68,7 +68,7 @@ class ActivateDialog(QDialog):
         super().__init__()
         self.lc = lc
         self.setWindowTitle("تفعيل البرنامج")
-        self.resize(560, 520)
+        fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.addWidget(brand_label(200))
         row = QHBoxLayout(); self.mid = QLabel("رقم الجهاز:  <b>%s</b>" % lic.machine_id()); self.mid.setTextInteractionFlags(Qt.TextSelectableByMouse); row.addWidget(self.mid, 1)
         cp = QPushButton("نسخ رقم الجهاز"); cp.clicked.connect(lambda: QApplication.clipboard().setText(lic.machine_id())); row.addWidget(cp); v.addLayout(row)
@@ -111,7 +111,7 @@ class BackupPwDialog(QDialog):
     """أول تسجيل دخول: اختيار كلمة سر النسخ الاحتياطي (تُستعمل لكل نسخة)."""
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("كلمة سر النسخ الاحتياطي"); self.resize(460, 240)
+        self.setWindowTitle("كلمة سر النسخ الاحتياطي"); fit_window(self, 460, 240, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self)
         v.addWidget(QLabel("اختر <b>كلمة سر للنسخ الاحتياطي</b>. كل نسخة احتياطية تُشفَّر بها، وتُطلب عند الاسترجاع. احفظها في مكان آمن."))
         f = QFormLayout(); self.a, self.b = QLineEdit(), QLineEdit()
@@ -240,7 +240,7 @@ class MainWindow(QMainWindow):
         self.granted = perms.parse(user)
         self.setWindowTitle("OZ_HR %s - %s" % (VERSION, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
-        self.resize(1320, 840)
+        fit_window(self, 1320, 840)
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي
@@ -469,6 +469,14 @@ def start_db(app):
 
 
 def main():
+    # يسمح لويندوز بإعطاء الدقة والمقاسات الحقيقية للشاشة بدل تكبيرها/تصغيرها هو بنفسه (DPI virtualization)،
+    # وهو السبب المعتاد وراء ظهور النافذة بمقاس أو خط غير صحيحين على شاشات اللابتوب ذات التكبير (125%/150%).
+    try:
+        from PySide6.QtCore import Qt as _Qt
+        QApplication.setHighDpiScaleFactorRoundingPolicy(_Qt.HighDpiScaleFactorRoundingPolicy.PassThroughByDpi)
+    except Exception:
+        pass
+    os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
     app = QApplication(sys.argv)
     app.setApplicationName("OZ_HR"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
     app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
