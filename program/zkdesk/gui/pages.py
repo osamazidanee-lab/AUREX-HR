@@ -588,22 +588,59 @@ def shifts_page(repo, lc):
 
 
 # ------------------------------------------------------------------ الأجهزة
+BRANDS = (("ZKTeco (بروتوكول مباشر — بصمة/وجه/بطاقة)", "zkteco"),
+          ("Hikvision (عبر ISAPI — بصمة/وجه/بطاقة)", "hikvision"))
+
+
 class DeviceDialog(QDialog):
     def __init__(self, repo, dev=None):
-        super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle(T("جهاز بصمة")); fit_window(self, 440, 340, margin=24, min_w=0, min_h=0); d = dev or {}; f = rtl_form(QFormLayout(self))
+        super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle(T("جهاز بصمة")); fit_window(self, 460, 420, margin=24, min_w=0, min_h=0); d = dev or {}; f = rtl_form(QFormLayout(self))
         self.name, self.ip = QLineEdit(d.get("name", "")), QLineEdit(d.get("ip", "")); self.ip.setPlaceholderText("192.168.1.201"); self.ip.setLayoutDirection(Qt.LeftToRight)
-        self.port, self.pw = QSpinBox(), QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(d.get("port", 4370))); self.pw.setMaximum(999999); self.pw.setValue(int(d.get("password", 0)))
-        for l, w in (("اسم الجهاز", self.name), ("عنوان IP", self.ip), ("المنفذ", self.port), ("كلمة سر الاتصال (0 = بلا)", self.pw)):
-            f.addRow(l, w)
+        self.brand = QComboBox()
+        for label, val in BRANDS:
+            self.brand.addItem(label, val)
+        self.brand.setCurrentIndex(1 if (d.get("brand") or "zkteco") == "hikvision" else 0)
+        self.port = QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(d.get("port") or 4370))
+        self.pw = QSpinBox(); self.pw.setMaximum(999999); self.pw.setValue(int(d.get("password") or 0))
+        self.http_user = QLineEdit(d.get("http_user", "")); self.http_user.setLayoutDirection(Qt.LeftToRight)
+        self.http_pass = QLineEdit(d.get("http_pass", "")); self.http_pass.setEchoMode(QLineEdit.Password); self.http_pass.setLayoutDirection(Qt.LeftToRight)
+
+        f.addRow("اسم الجهاز", self.name)
+        f.addRow("عنوان IP", self.ip)
+        f.addRow("نوع الجهاز", self.brand)
+        f.addRow("المنفذ", self.port)
+        self.pw_lab = QLabel("كلمة سر الاتصال (0 = بلا)"); f.addRow(self.pw_lab, self.pw)
+        self.user_lab = QLabel("اسم المستخدم (ISAPI)"); f.addRow(self.user_lab, self.http_user)
+        self.pass_lab = QLabel("كلمة المرور (ISAPI)"); f.addRow(self.pass_lab, self.http_pass)
+
+        self.brand.currentIndexChanged.connect(self._sync_brand)
+        self._first_sync = True
+        self._sync_brand()
+
         self.tbtn = QPushButton("🔌 فحص الاتصال بالجهاز الآن"); self.tbtn.clicked.connect(self.check); f.addRow(self.tbtn)
         self.res = QLabel(""); self.res.setWordWrap(True); f.addRow(self.res)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
         self.factory = None
 
+    def _cur_brand(self):
+        return self.brand.currentData()
+
+    def _sync_brand(self):
+        """يبدّل الحقول الظاهرة حسب نوع الجهاز، ويقترح المنفذ الشائع لكل نوع (دون الكتابة فوق قيمة أدخلها المستخدم يدوياً)."""
+        is_hik = self._cur_brand() == "hikvision"
+        if self._first_sync:
+            self._first_sync = False
+        elif int(self.port.value()) in (4370, 80, 443):
+            self.port.setValue(80 if is_hik else 4370)
+        self.pw_lab.setVisible(not is_hik); self.pw.setVisible(not is_hik)
+        for w in (self.user_lab, self.http_user, self.pass_lab, self.http_pass):
+            w.setVisible(is_hik)
+
     def check(self):
         """يفحص الجهاز بالقيم المكتوبة قبل الحفظ (الشبكة، الاتصال، المعلومات، الساعة)."""
         from .. import zkdevice
-        d = {"ip": self.ip.text().strip(), "port": self.port.value(), "password": self.pw.value()}
+        d = {"ip": self.ip.text().strip(), "port": self.port.value(), "password": self.pw.value(),
+             "brand": self._cur_brand(), "http_user": self.http_user.text().strip(), "http_pass": self.http_pass.text()}
         if not d["ip"]:
             return say(self, "اكتب عنوان IP أولاً", True)
         self.res.setText("⏳ جارٍ الفحص ..."); self.tbtn.setEnabled(False)
@@ -617,7 +654,8 @@ class DeviceDialog(QDialog):
 
     def save(self):
         try:
-            self.repo.save_device(self.dev["id"] if self.dev else None, self.name.text(), self.ip.text(), self.port.value(), self.pw.value())
+            self.repo.save_device(self.dev["id"] if self.dev else None, self.name.text(), self.ip.text(), self.port.value(), self.pw.value(),
+                                   brand=self._cur_brand(), http_user=self.http_user.text().strip(), http_pass=self.http_pass.text())
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()
@@ -625,8 +663,8 @@ class DeviceDialog(QDialog):
 
 class DevicesPage(Page):
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "أجهزة البصمة", "أجهزة ZKTeco على الشبكة: اختبار الاتصال، سحب الحضور والمستخدمين، إرسال الموظفين، ضبط الوقت")
-        self.t = make_table(["الجهاز", "العنوان", "المنفذ", "السيريال", "آخر سحب"]); self.v.addWidget(self.t, 1)
+        super().__init__(repo, lc, "أجهزة البصمة", "أجهزة ZKTeco أو Hikvision على الشبكة: اختبار الاتصال، سحب الحضور والمستخدمين، إرسال الموظفين، ضبط الوقت")
+        self.t = make_table(["الجهاز", "النوع", "العنوان", "المنفذ", "السيريال", "آخر سحب"]); self.v.addWidget(self.t, 1)
         r1, r2 = QHBoxLayout(), QHBoxLayout()
         for text, fn in (("➕ إضافة جهاز", self.on_add), ("✏️ تعديل", self.on_edit), ("🗑 حذف", self.on_del)):
             r1.addWidget(btn(text, fn, perm="devices.ops"))
@@ -637,7 +675,9 @@ class DevicesPage(Page):
         self.rows = []; self.factory = None; self.refresh()
 
     def refresh(self):
-        self.rows = self.repo.devices(); fill(self.t, [(d["name"], d["ip"], d["port"], d["serial"], d["last_sync"] or "—") for d in self.rows])
+        self.rows = self.repo.devices()
+        fill(self.t, [(d["name"], "Hikvision" if (d.get("brand") or "zkteco") == "hikvision" else "ZKTeco",
+                       d["ip"], d["port"], d["serial"], d["last_sync"] or "—") for d in self.rows])
 
     def cur(self):
         i = self.t.currentRow()
