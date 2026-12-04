@@ -1,9 +1,10 @@
 """صفحات النظام: النسخ الاحتياطي والإعدادات، دليل الاستخدام، الساعة، وحوارات النسخ/الاسترجاع."""
 import json, os
 from datetime import datetime
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMenu, QPushButton, QSpinBox, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QMenu, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
@@ -495,6 +496,84 @@ CONNECTION_TREE = ("قاعدة البيانات (SQLite محلي أو SQL Server
 ])
 
 
+class ConnectionDiagram(QWidget):
+    """رسم «شجرة الترابط» كنظام أيقونات متصلة بخطوط — بدل جدول نصي بعمودين كان صعب القراءة بنظرة واحدة.
+    كل وحدة = شارة أيقونة ملوّنة باسمها، وخط يصلها بالوحدة الأم (الجذر = القاعدة، وتحت «المستودع Repo»
+    تحديداً أبناؤه السبعة بخط منفصل يوصلهم فيه هو بالذات لا بالجذر مباشرة). التفاصيل الكاملة بتلميحة (tooltip)
+    عند المرور فوق أي عقدة، فما يضل محتاج يقرأ كل سطر نص عشان يفهم الصورة العامة."""
+    NODE_W, NODE_H, HGAP, VGAP = 168, 86, 14, 44
+
+    def __init__(self, tree, parent=None):
+        super().__init__(parent)
+        self.root_name, self.root_desc, self.root_icon, self.children = tree
+        self._rects = []
+        self.setMinimumHeight(420)
+
+    def sizeHint(self):
+        return QSize(900, self.minimumHeight())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self.update()
+
+    def _rows(self, items, top_y, width):
+        per_row = max(1, int((width - 20 + self.HGAP) // (self.NODE_W + self.HGAP)))
+        rects, y = [], top_y
+        for i in range(0, len(items), per_row):
+            row = items[i:i + per_row]
+            row_w = len(row) * self.NODE_W + (len(row) - 1) * self.HGAP
+            start_x = (width - row_w) / 2
+            for j in range(len(row)):
+                rects.append(QRectF(start_x + j * (self.NODE_W + self.HGAP), y, self.NODE_W, self.NODE_H))
+            y += self.NODE_H + self.VGAP
+        return rects, y
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); w = self.width(); self._rects = []
+        root_rect = QRectF((w - self.NODE_W) / 2, 14, self.NODE_W, self.NODE_H)
+        self._draw_node(p, root_rect, self.root_name, self.root_icon)
+        self._rects.append((root_rect, self.root_name, self.root_desc))
+        child_rects, y = self._rows(self.children, root_rect.bottom() + self.VGAP, w)
+        pen = QPen(QColor(100, 116, 139, 150)); pen.setWidthF(1.6)
+        rb = (root_rect.center().x(), root_rect.bottom())
+        for rect, (name, desc, icon, kids) in zip(child_rects, self.children):
+            self._draw_node(p, rect, name, icon); self._rects.append((rect, name, desc))
+            p.setPen(pen); p.drawLine(int(rb[0]), int(rb[1]), int(rect.center().x()), int(rect.top()))
+        for rect, (name, desc, icon, kids) in zip(child_rects, self.children):
+            if kids:
+                grandchild_rects, gy = self._rows(kids, y, w)
+                pb = (rect.center().x(), rect.bottom()); pen2 = QPen(QColor(100, 116, 139, 110)); pen2.setWidthF(1.2)
+                for grect, (gname, gdesc, gicon, _) in zip(grandchild_rects, kids):
+                    self._draw_node(p, grect, gname, gicon, small=True); self._rects.append((grect, gname, gdesc))
+                    p.setPen(pen2); p.drawLine(int(pb[0]), int(pb[1]), int(grect.center().x()), int(grect.top()))
+                y = gy
+        if int(y) + 10 != self.minimumHeight():
+            self.setMinimumHeight(int(y) + 10)
+        p.end()
+
+    def _draw_node(self, p, rect, name, icon, small=False):
+        path = QPainterPath(); path.addRoundedRect(rect, 14, 14)
+        bg = QLinearGradient(rect.topLeft(), rect.bottomRight()); bg.setColorAt(0, QColor(255, 255, 255, 235)); bg.setColorAt(1, QColor(238, 242, 255, 215))
+        p.fillPath(path, bg); p.setPen(QPen(QColor(99, 102, 241, 100), 1.2)); p.drawPath(path)
+        sz = 28 if small else 34
+        if icon:
+            ic, c1, c2 = icon
+            pm = theme.badge(ic, c1, c2, sz).pixmap(sz, sz)
+            p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 7), pm)
+        f = QFont(p.font()); f.setPointSizeF(7.6 if small else 8.4); f.setBold(True); p.setFont(f); p.setPen(QColor("#1e1b4b"))
+        txt = QRectF(rect.x() + 4, rect.top() + 7 + sz + 4, rect.width() - 8, rect.height() - (7 + sz + 8))
+        p.drawText(txt, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, name)
+
+    def event(self, e):
+        if e.type() == e.Type.ToolTip:
+            pos = e.pos()
+            for rect, name, desc in self._rects:
+                if rect.contains(pos):
+                    QToolTip.showText(e.globalPos(), "<b>%s</b><br>%s" % (name, desc), self)
+                    return True
+            QToolTip.hideText()
+        return super().event(e)
+
+
 class ConnectionStatusPage(Page):
     """شجرة التربيط: قسمان. فوق فحص دفعة واحدة يوضّح حالة كل جزء مربوط بالبرنامج الآن (القاعدة، الترخيص،
     أجهزة البصمة، ربط الجوال، تيليجرام) بنقطة خضراء/حمراء. تحته شجرة ثابتة مفصّلة توضّح كيف كل وحدة بالكود
@@ -511,21 +590,11 @@ class ConnectionStatusPage(Page):
         row.addStretch(); self.v.addLayout(row)
 
         f2 = QFrame(); f2.setObjectName("card"); fv2 = QVBoxLayout(f2)
-        fv2.addWidget(QLabel("<b>%s</b>" % T("كيف يعمل البرنامج من الداخل — بالتفصيل")))
-        self.tree = QTreeWidget(); self.tree.setHeaderLabels([T("الوحدة"), T("كيف ترتبط بالباقي")])
-        self.tree.setColumnWidth(0, 300); self.tree.setAlternatingRowColors(True); self.tree.setMinimumHeight(360)
-        self.tree.setIconSize(QSize(24, 24)); self.tree.setIndentation(26)
-        self._fill_tree(self.tree.invisibleRootItem(), [CONNECTION_TREE]); self.tree.expandAll()
-        fv2.addWidget(self.tree); self.v.addWidget(f2, 1)
+        fv2.addWidget(QLabel("<b>%s</b>" % T("كيف يعمل البرنامج من الداخل — نظام أيقونات متصلة ببعضها (مرّر الفأرة فوق أي أيقونة للتفاصيل)")))
+        self.diagram = ConnectionDiagram(CONNECTION_TREE)
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.diagram)
+        fv2.addWidget(sc, 1); self.v.addWidget(f2, 1)
         self._render()
-
-    def _fill_tree(self, parent, nodes):
-        for name, desc, icon, children in nodes:
-            it = QTreeWidgetItem([T(name), desc]); parent.addChild(it)
-            if icon:
-                ic, c1, c2 = icon
-                it.setIcon(0, theme.badge(ic, c1, c2, 26))
-            self._fill_tree(it, children)
 
     def repair(self):
         """إصلاح آمن: يعيد إنشاء أي جدول أو عمود ناقص بالقاعدة (بلا حذف أي بيانات)، يفحص سلامة ملف

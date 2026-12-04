@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.24"
+VERSION = "5.3.25"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -500,6 +500,21 @@ class MainWindow(QMainWindow):
             item.rescale(scale)
         for tile in self.findChildren(GlassTile):
             tile.set_scale(scale)
+        # عطل حقيقي (مش طبيعي) اكتشفناه بالفحص المباشر على جهاز المستخدم: QVBoxLayout (bv) اللي فيه
+        # dock_host لا يعيد حساب ارتفاعه تلقائياً بشكل موثوق ليطابق عدد أسطر FlowLayout الفعلي عند تضييق
+        # النافذة — فإطار الشريط العلوي الداكن (self.bar) يبقى بارتفاعه القديم (الأقصر)، وتطلع مجموعات
+        # أقسام كاملة (مثلاً «الإدارة» و«الرواتب» لما يصيرو 3-4 أسطر بدل سطرين) فعلياً خارج حدوده وتتراكب
+        # فوق محتوى الصفحة تحته (بالضبط "الأيقونات تُخفى تحت الشاشة" اللي وصفه المستخدم). الحل: نفرض ارتفاع
+        # dock_host صراحة من heightForWidth الحقيقي لـ FlowLayout بدل الاعتماد على تحديث Qt التلقائي غير
+        # الموثوق مع تخطيطات مخصّصة كهاي.
+        try:
+            w = self.dock_host.width()
+            if w > 0:
+                h = self.dock_flow.heightForWidth(w)
+                self.dock_host.setMinimumHeight(h)
+                self.bar.layout().activate()
+        except Exception:
+            pass
 
     def apply_mobile(self):
         """يشغّل/يوقف خادم ربط الجوال حسب الإعدادات؛ يرجع نص الخطأ إن فشل."""

@@ -118,7 +118,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     assert "قاعدة البيانات" in sp.box.text() and "المدخل" in sp.box.text() and "🟢" in sp.box.text()
     sp._render({"devices": [("المدخل", True, "متصل")], "db_ok": True, "db_err": ""})
     assert "متصل" in sp.box.text()
-    assert sp.tree.topLevelItemCount() == 1 and sp.tree.topLevelItem(0).childCount() >= 7  # شجرة التربيط المفصّلة
+    assert len(sp.diagram.children) >= 7  # شجرة التربيط المفصّلة (رسم أيقونات متصلة بخطوط بدل جدول نصي)
     # زر إصلاح ملفات النظام: يصلح الجداول بلا حذف بيانات، ويبلّغ النتيجة
     from zkdesk.gui import sys_pages as _sp
     monkeypatch.setattr(_sp.pages, "ask", lambda *a, **k: True)
