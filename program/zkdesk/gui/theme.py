@@ -3,97 +3,97 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 
 QSS = """
-QMainWindow, QDialog { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #ffffff, stop:1 #fdf6e3); }
+/* نمط "زجاجي باستيل" (Pastel Glass) — هوية اللون الأساسية تحوّلت من الذهبي القديم لبنفسجي/وردي ناعم مع
+   خلفية فاتحة لافندر-وردي-نعناعي، حسب التصميم اللي اختاره المستخدم من 3 مقترحات. */
+QMainWindow, QDialog { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #eef2ff, stop:0.5 #fdf2f8, stop:1 #ecfeff); }
 QWidget { color: #1e293b; font-size: 13px; }
 QStackedWidget, QStackedWidget > QWidget { background: transparent; }
 QLabel { background: transparent; }
-QGroupBox { background: rgba(255,255,255,0.75); border: 1px solid rgba(184,134,11,0.35); border-radius: 14px; margin-top: 16px; padding: 14px 10px 10px 10px; font-weight: 600; }
-QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top right; right: 16px; padding: 0 8px; color: #92400e; }
-QListWidget, QTableWidget, QPlainTextEdit, QTextEdit, QTextBrowser { background: rgba(255,255,255,0.88); border: 1px solid rgba(184,134,11,0.32); border-radius: 12px; gridline-color: rgba(184,134,11,0.18); selection-background-color: rgba(212,175,55,0.32); selection-color: #1e1b4b; alternate-background-color: rgba(212,175,55,0.06); }
-QHeaderView::section { background: rgba(212,175,55,0.18); color: #78350f; border: none; padding: 6px; font-weight: 700; }
-QTableCornerButton::section { background: rgba(212,175,55,0.18); border: none; }
-QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: rgba(255,255,255,0.95); border: 1px solid rgba(184,134,11,0.45); border-radius: 10px; padding: 6px 10px; selection-background-color: #b8860b; selection-color: white; }
-QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus, QTimeEdit:focus, QDoubleSpinBox:focus { border: 1px solid #b8860b; background: #ffffff; }
-QComboBox QAbstractItemView { background: #ffffff; color: #1e293b; selection-background-color: #fde9b0; selection-color: #1e1b4b; border: 1px solid #e9c46a; border-radius: 8px; }
-QPushButton { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.98), stop:1 rgba(253,233,176,0.85)); border: 1px solid rgba(184,134,11,0.5); border-radius: 11px; padding: 7px 16px; font-weight: 600; color: #1e1b4b; }
-QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #fef3c7, stop:1 #fde68a); border-color: #b8860b; }
-QPushButton:pressed { background: #eab308; }
+QGroupBox { background: rgba(255,255,255,0.75); border: 1px solid rgba(167,139,250,0.35); border-radius: 14px; margin-top: 16px; padding: 14px 10px 10px 10px; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top right; right: 16px; padding: 0 8px; color: #6d28d9; }
+QListWidget, QTableWidget, QPlainTextEdit, QTextEdit, QTextBrowser { background: rgba(255,255,255,0.88); border: 1px solid rgba(167,139,250,0.32); border-radius: 12px; gridline-color: rgba(167,139,250,0.18); selection-background-color: rgba(167,139,250,0.32); selection-color: #1e1b4b; alternate-background-color: rgba(167,139,250,0.06); }
+QHeaderView::section { background: rgba(167,139,250,0.18); color: #6d28d9; border: none; padding: 6px; font-weight: 700; }
+QTableCornerButton::section { background: rgba(167,139,250,0.18); border: none; }
+QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: rgba(255,255,255,0.95); border: 1px solid rgba(167,139,250,0.45); border-radius: 10px; padding: 6px 10px; selection-background-color: #7c3aed; selection-color: white; }
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus, QTimeEdit:focus, QDoubleSpinBox:focus { border: 1px solid #7c3aed; background: #ffffff; }
+QComboBox QAbstractItemView { background: #ffffff; color: #1e293b; selection-background-color: #ede9fe; selection-color: #4c1d95; border: 1px solid #c4b5fd; border-radius: 8px; }
+QPushButton { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.98), stop:1 rgba(237,233,254,0.85)); border: 1px solid rgba(167,139,250,0.5); border-radius: 11px; padding: 7px 16px; font-weight: 600; color: #1e1b4b; }
+QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #ede9fe, stop:1 #ddd6fe); border-color: #7c3aed; }
+QPushButton:pressed { background: #a78bfa; }
 QPushButton:disabled { color: rgba(30,41,59,0.38); border-color: rgba(100,116,180,0.2); background: rgba(241,245,249,0.8); }
-QPushButton:default { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #d4af37, stop:1 #b8860b); color: #1e1b0a; border: 1px solid #92400e; }
+QPushButton:default { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #a78bfa, stop:1 #7c3aed); color: #ffffff; border: 1px solid #6d28d9; }
 /* أزرار أيقونة صغيرة بحجم ثابت (🔌✏️🗑 ببطاقة الجهاز، 🔄 سحب اسم الجهاز، EN/AR): padding الافتراضي أعلاه
    (7px 16px) يعني 32px حشو أفقي وحده — أكبر من عرض هذه الأزرار (30-40px) بالكامل، فما يضل أي مساحة لرسم
    الرمز/النص، ويظهر الزر فارغاً تماماً بلا أي أيقونة ظاهرة. حشو أصغر بكثير يحل المشكلة. */
 QPushButton#iconbtn { padding: 2px; }
 QCheckBox, QRadioButton { spacing: 8px; background: transparent; }
-QListWidget#side { background: rgba(255,255,255,0.8); border: 1px solid rgba(184,134,11,0.35); border-radius: 18px; padding: 8px; outline: none; }
+QListWidget#side { background: rgba(255,255,255,0.8); border: 1px solid rgba(167,139,250,0.35); border-radius: 18px; padding: 8px; outline: none; }
 QListWidget#side::item { padding: 11px 10px; margin: 3px 2px; border-radius: 12px; }
-QListWidget#side::item:hover { background: rgba(212,175,55,0.12); }
-QListWidget#side::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(212,175,55,0.35), stop:1 rgba(184,134,11,0.28)); border: 1px solid rgba(184,134,11,0.55); color: #1e1b4b; }
-QScrollBar:vertical { background: transparent; width: 10px; } QScrollBar::handle:vertical { background: rgba(184,134,11,0.4); border-radius: 5px; min-height: 24px; }
-QScrollBar:horizontal { background: transparent; height: 10px; } QScrollBar::handle:horizontal { background: rgba(184,134,11,0.4); border-radius: 5px; }
+QListWidget#side::item:hover { background: rgba(167,139,250,0.12); }
+QListWidget#side::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(167,139,250,0.35), stop:1 rgba(244,114,182,0.28)); border: 1px solid rgba(124,58,237,0.5); color: #1e1b4b; }
+QScrollBar:vertical { background: transparent; width: 10px; } QScrollBar::handle:vertical { background: rgba(167,139,250,0.4); border-radius: 5px; min-height: 24px; }
+QScrollBar:horizontal { background: transparent; height: 10px; } QScrollBar::handle:horizontal { background: rgba(167,139,250,0.4); border-radius: 5px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QMessageBox, QMessageBox QLabel { background: #ffffff; color: #1e293b; }
-QFrame#card { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(255,255,255,0.92), stop:1 rgba(253,243,199,0.80)); border: 1px solid rgba(184,134,11,0.38); border-radius: 18px; }
-QFrame#card QLabel#big { font-size: 34px; font-weight: 700; color: #92400e; }
+QFrame#card { background: rgba(255,255,255,0.72); border: 1px solid rgba(255,255,255,0.9); border-radius: 18px; }
+QFrame#card QLabel#big { font-size: 34px; font-weight: 700; color: #6d28d9; }
 QFrame#card QLabel#cap { font-size: 13px; color: #475569; }
-/* بطاقات إحصائية بشارة أيقونة فوق الرقم (تصميم Main-Final.dc.html) — نفس شكل card لكن أبيض ناصع بلا
-   تدرّج ذهبي، لأنها تظهر الآن تحت شريط علوي داكن + شريط ذهبي، فالتباين الذهبي الخفيف صار بلا داعي هون. */
-QFrame#statcard { background: rgba(255,255,255,0.97); border: 1px solid rgba(100,116,139,0.18); border-radius: 18px; }
+/* بطاقات إحصائية بشارة أيقونة فوق الرقم: زجاجية باهتة (شبه شفافة) تناسب الخلفية الفاتحة الجديدة بدل
+   الأبيض الناصع القديم (كان مصمَّم ليبرز فوق شريط علوي داكن ما عاد موجوداً). */
+QFrame#statcard { background: rgba(255,255,255,0.78); border: 1px solid rgba(255,255,255,0.9); border-radius: 20px; }
 QFrame#statcard QLabel#big { font-size: 30px; font-weight: 700; color: #1e1b4b; }
-QFrame#statcard QLabel#cap { font-size: 12px; color: #64748b; }
-/* الشريط العلوي الجديد (نمط Main-Final.dc.html): خلفية داكنة كحلية بدل الزجاج الذهبي الفاتح القديم —
-   فالتسميات الفاتحة (hint/title/clock/date) تحته تحتاج ألوان مضادة، محصورة بمحدِّد ابن (descendant) حتى ما
-   تتأثر نفس التسميات بصفحات ثانية بخلفية فاتحة بباقي البرنامج. */
-QFrame#navheader { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0f1733, stop:1 #1b2550); border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; }
-QFrame#navheader QLabel#title { color: #f8fafc; }
-QFrame#navheader QLabel#hint { color: rgba(241,245,249,0.75); }
-QFrame#navheader QLabel#clock { color: #f5d37a; }
-QFrame#navheader QLabel#date { color: rgba(241,245,249,0.6); }
-/* شريط ذهبي رفيع زخرفي تحت الشريط العلوي الداكن مباشرة (نفس العنصر بتصميم Main-Final.dc.html). */
-QFrame#brandstrip { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #f5d37a, stop:0.5 #d4af37, stop:1 #b8860b); border: none; border-radius: 3px; }
-/* فاصل رفيع + تسمية صغيرة بين كل مجموعة أقسام وأخرى بالشريط العلوي، بدل تتابع كل الأيقونات بصفّ واحد بلا
-   أي تمييز للمجموعات — تطابقاً مع تجميع Main-Final.dc.html (كل مجموعة أقسام مفصولة بخط + عنوان صغير). */
-QFrame#navdivider { background: rgba(255,255,255,0.16); border: none; }
-QLabel#navgrouptag { color: rgba(241,245,249,0.5); font-size: 10px; font-weight: 700; background: transparent; }
-/* تذييل داكن بأسفل الصفحة الرئيسية (شريط تواصل/علامة تجارية، كما بتصميم Main-Final.dc.html). */
-QFrame#navfooter { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0f1733, stop:1 #1b2550); border-radius: 16px; }
-QFrame#navfooter QLabel { color: rgba(241,245,249,0.85); font-size: 12px; }
-/* الدرج الجانبي الجديد (القوائم + الإحصائيات): مخفي افتراضياً، يظهر فقط بزر ☰ — بدل شريط أيقونات ضخم
-   ظاهر دائماً كان ياخذ مساحة الشاشة أكبر من اللازم (طلب المستخدم المباشر). */
-QFrame#navdrawer { background: rgba(255,255,255,0); border: none; border-right: 1px solid rgba(184,134,11,0.28); }
+QFrame#statcard QLabel#cap { font-size: 12px; color: #7c3aed; }
+/* الشريط العلوي: زجاجي فاتح شبه شفاف (Pastel Glass) بدل الخلفية الكحلية الداكنة القديمة — يبرز فوق خلفية
+   اللافندر/الوردي المتحركة بدل التضارب معها. التسميات تحته صارت نصوص داكنة/بنفسجية بدل الفاتحة القديمة. */
+QFrame#navheader { background: rgba(255,255,255,0.65); border: 1px solid rgba(255,255,255,0.8); border-radius: 22px; }
+QFrame#navheader QLabel#title { color: #312e81; }
+QFrame#navheader QLabel#hint { color: #7c3aed; }
+QFrame#navheader QLabel#clock { color: #7c3aed; }
+QFrame#navheader QLabel#date { color: #a78bfa; }
+/* شريط رفيع زخرفي بتدرّج بنفسجي-وردي-سماوي تحت الشريط العلوي مباشرة (بدل الشريط الذهبي القديم). */
+QFrame#brandstrip { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #a78bfa, stop:0.5 #f472b6, stop:1 #67e8f9); border: none; border-radius: 3px; }
+/* فاصل رفيع + تسمية صغيرة بين كل مجموعة أقسام وأخرى بالدرج الجانبي. */
+QFrame#navdivider { background: rgba(124,58,237,0.16); border: none; }
+QLabel#navgrouptag { color: rgba(76,29,149,0.55); font-size: 10px; font-weight: 700; background: transparent; }
+/* تذييل بأسفل الصفحة الرئيسية بتدرّج بنفسجي-وردي (بدل الكحلي الداكن القديم) — نفس روح الفوتر بالتصميم
+   المرجعي "الزجاجي الباستيل". */
+QFrame#navfooter { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #7c3aed, stop:1 #ec4899); border-radius: 16px; }
+QFrame#navfooter QLabel { color: rgba(255,255,255,0.92); font-size: 12px; }
+/* الدرج الجانبي (القوائم + الإحصائيات): مخفي افتراضياً، يظهر فقط بزر ☰. */
+QFrame#navdrawer { background: rgba(255,255,255,0); border: none; border-right: 1px solid rgba(167,139,250,0.28); }
 QWidget#drawerinner { background: transparent; }
-QFrame#navsep { background: rgba(184,134,11,0.3); border: none; }
+QFrame#navsep { background: rgba(167,139,250,0.3); border: none; }
 QPushButton#menubtn { font-size: 18px; font-weight: 700; padding: 4px; border-radius: 10px; }
-QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #d4af37, stop:1 #b8860b); color: #1e1b0a; border: 1px solid #92400e; padding: 9px 22px; font-size: 14px; }
-QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #f5d37a, stop:1 #d4af37); }
-/* بانر ترحيبي أعلى الصفحة الرئيسية (بديل عن خلفية مكتب فوتوغرافية بالتصميم المرجعي — تدرّج داكن/ذهبي
-   بنفس روح الصورة بانتظار صورة حقيقية لاحقاً). */
-QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0b1020, stop:0.55 #1b2550, stop:1 #3a2a0f); border-radius: 20px; border: 1px solid rgba(212,175,55,0.35); }
-QFrame#hero QLabel#herotitle { color: #f8fafc; font-size: 26px; font-weight: 800; }
-QFrame#hero QLabel#herosub { color: #f5d37a; font-size: 14px; font-weight: 700; }
-QFrame#hero QLabel#herotag { color: rgba(241,245,249,0.75); font-size: 12px; }
+QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #a78bfa, stop:1 #7c3aed); color: #ffffff; border: 1px solid #6d28d9; padding: 9px 22px; font-size: 14px; }
+QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #c4b5fd, stop:1 #a78bfa); }
+/* بانر ترحيبي أعلى الصفحة الرئيسية: زجاجي باستيل بتدرّج بنفسجي-وردي شفاف (بدل الكحلي/الذهبي الداكن القديم)
+   — التصميم المرجعي اللي اختاره المستخدم (زجاجي باستيل). */
+QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(167,139,250,0.4), stop:1 rgba(244,114,182,0.32)); border-radius: 24px; border: 1px solid rgba(255,255,255,0.75); }
+QFrame#hero QLabel#herotitle { color: #312e81; font-size: 26px; font-weight: 800; }
+QFrame#hero QLabel#herosub { color: #7c3aed; font-size: 14px; font-weight: 700; }
+QFrame#hero QLabel#herotag { color: rgba(109,40,217,0.75); font-size: 12px; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #0f172a; }
 QLabel#hint { color: #64748b; }
-QLabel#clock { font-size: 20px; font-weight: 700; color: #92400e; }
+QLabel#clock { font-size: 20px; font-weight: 700; color: #7c3aed; }
 QLabel#date { font-size: 11px; color: #64748b; }
-QTabWidget::pane { border: 1px solid rgba(184,134,11,0.35); border-radius: 12px; background: rgba(255,255,255,0.7); top: -1px; }
-QTabBar::tab { background: rgba(255,255,255,0.8); border: 1px solid rgba(184,134,11,0.32); padding: 7px 16px; margin: 2px; border-radius: 10px; }
-QTabBar::tab:selected { background: #fde9b0; color: #78350f; font-weight: 700; }
-QScrollArea { background: transparent; border: 1px solid rgba(184,134,11,0.28); border-radius: 12px; }
+QTabWidget::pane { border: 1px solid rgba(167,139,250,0.35); border-radius: 12px; background: rgba(255,255,255,0.7); top: -1px; }
+QTabBar::tab { background: rgba(255,255,255,0.8); border: 1px solid rgba(167,139,250,0.32); padding: 7px 16px; margin: 2px; border-radius: 10px; }
+QTabBar::tab:selected { background: #ede9fe; color: #6d28d9; font-weight: 700; }
+QScrollArea { background: transparent; border: 1px solid rgba(167,139,250,0.28); border-radius: 12px; }
 QScrollArea > QWidget > QWidget { background: transparent; }
-/* أيقونات الشريط العلوي: تُستخدم فقط داخل الشريط الداكن الجديد (navheader)، فحوّلنا شكلها لحبّة زجاجية
-   شفّافة فاتحة فوق خلفية كحلية بدل الزجاج الذهبي القديم اللي كان على خلفية فاتحة. */
+/* أيقونات الدرج الجانبي: حبّة زجاجية بنفسجية فاتحة فوق خلفية شبه شفافة (تناسب الخلفية الفاتحة الجديدة
+   بدل الزجاج الأبيض على خلفية داكنة القديم). */
 QPushButton#dock { padding: 0; border-radius: 14px;
-  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); }
-QPushButton#dock:hover { background: rgba(255,255,255,0.16); border-color: rgba(255,255,255,0.32); }
-QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #d4af37, stop:1 #b8860b); border-color: #f5d37a; }
-QLabel#dockcap { color: rgba(241,245,249,0.82); font-size: 11px; font-weight: 700; background: transparent; }
+  background: rgba(124,58,237,0.08); border: 1px solid rgba(124,58,237,0.18); }
+QPushButton#dock:hover { background: rgba(124,58,237,0.16); border-color: rgba(124,58,237,0.35); }
+QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #a78bfa, stop:1 #7c3aed); border-color: #7c3aed; }
+QLabel#dockcap { color: #4c1d95; font-size: 11px; font-weight: 700; background: transparent; }
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QPushButton#bk { padding: 6px 12px; }
-QToolTip { background: #0b1220; color: #fde9b0; border: 1px solid #b8860b; padding: 5px; }
+QToolTip { background: #1e1b4b; color: #ede9fe; border: 1px solid #7c3aed; padding: 5px; }
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0; border: none; }
-QProgressBar { border: 1px solid rgba(184,134,11,0.45); border-radius: 8px; text-align: center; background: white; }
-QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #d4af37, stop:1 #b8860b); border-radius: 7px; }
+QProgressBar { border: 1px solid rgba(167,139,250,0.45); border-radius: 8px; text-align: center; background: white; }
+QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #a78bfa, stop:1 #7c3aed); border-radius: 7px; }
 """
 
 
