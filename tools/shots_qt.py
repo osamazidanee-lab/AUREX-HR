@@ -74,7 +74,6 @@ else:
         repo.add_employee(code=str(i), name_ar=n, phone=ph, job_title=job, dept_id=dep, shift_id=sa, salary_type=st, hourly_rate=pay if st == "hourly" else 0, base_salary=pay if st == "monthly" else 0,
                           allowances=100, hire_date="2024-03-01", ot_rate=30 if i == 1 else 0, pattern_id=pid if rot else None, pattern_start=start0 if rot else "")
     repo.save_device(None, "بوابة الدخول الرئيسية", "192.168.1.201"); repo.save_device(None, "مدخل المستودع", "192.168.1.202"); repo.mark_synced(1, "CKPA2133700012")
-    repo.save_device(None, "جهاز الاستقبال (Hikvision)", "192.168.1.210", 80, brand="hikvision", http_user="admin")
     import zkdesk.attendance as AT
     emps = {e["code"]: e for e in repo.employees()}; shifts = {s["id"]: s for s in repo.shifts()}; pats = {p["id"]: p for p in repo.patterns()}
     today = date.today(); rows = []
@@ -122,16 +121,7 @@ else:
     snap(hr_pages.AdjustDialog(repo, cur), "33_adjust_dialog", (460, 380))
     snap(hr_pages.LeaveDialog(repo, True), "34_leave_dialog", (440, 340))
     snap(pages.ShiftDialog(repo.shifts()[1]), "35_shift_dialog", (440, 520))
-    dd = pages.DeviceDialog(repo, repo.devices()[0]); dd.res.setText("✅ <b>الوصول للشبكة</b>: المنفذ 4370 على 192.168.1.201 مفتوح (12 ms)<br>✅ <b>الاتصال بالجهاز</b>: تم الاتصال بنجاح<br>✅ <b>معلومات الجهاز</b>: الاسم: F18 | السيريال: CKPA2133700012<br>✅ <b>ساعة الجهاز</b>: فرق 2 ثانية"); snap(dd, "36_device_dialog", (460, 440))
-    # جهاز جديد بالنوع الافتراضي ZKTeco (رقم سري) قبل أي اختيار
-    dd_new = pages.DeviceDialog(repo); snap(dd_new, "36a_device_dialog_new_zkteco", (460, 440))
-    # نفس نافذة الإضافة بعد اختيار "Hikvision" من قائمة نوع الجهاز — تتبدّل الحقول لاسم مستخدم/كلمة مرور
-    dd_new_hik = pages.DeviceDialog(repo); dd_new_hik.brand.setCurrentIndex(1); dd_new_hik._sync_brand(); app.processEvents()
-    snap(dd_new_hik, "36b_device_dialog_new_hikvision", (460, 440))
-    # تعديل جهاز Hikvision محفوظ مسبقاً: يفتح مباشرة على نوعه وبياناته الصحيحة
-    hik_dev = next(d for d in repo.devices() if d["brand"] == "hikvision")
-    dd_edit_hik = pages.DeviceDialog(repo, hik_dev); dd_edit_hik.res.setText("✅ <b>الاتصال بالجهاز</b>: تم الاتصال بنجاح<br>✅ <b>معلومات الجهاز</b>: الاسم: DS-K1T341 | الموديل: DS-K1T341 | السيريال: HIK2024001")
-    snap(dd_edit_hik, "36c_device_dialog_edit_hikvision", (460, 440))
+    dd = pages.DeviceDialog(repo, repo.devices()[0]); dd.res.setText("✅ <b>الوصول للشبكة</b>: المنفذ 4370 على 192.168.1.201 مفتوح (12 ms)<br>✅ <b>الاتصال بالجهاز</b>: تم الاتصال بنجاح<br>✅ <b>معلومات الجهاز</b>: الاسم: F18 | السيريال: CKPA2133700012<br>✅ <b>ساعة الجهاز</b>: فرق 2 ثانية"); snap(dd, "36_device_dialog", (460, 380))
     snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "37_employee_card", (760, 560))
     snap(gui.UnlockDialog(True), "40_unlock_first"); snap(gui.UnlockDialog(False), "40b_unlock"); snap(gui.ActivateDialog(type("L", (), {})()), "42_activate"); snap(gui.BackupPwDialog(), "43_backup_pw")
     snap(gui.LoginDialog(db, False), "41_login_dialog")
