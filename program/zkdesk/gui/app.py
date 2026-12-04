@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.26"
+VERSION = "5.3.27"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -444,6 +444,7 @@ class MainWindow(QMainWindow):
         self.drawer = QFrame(); self.drawer.setObjectName("navdrawer"); self.drawer.setFixedWidth(300)
         dv = QVBoxLayout(self.drawer); dv.setContentsMargins(0, 0, 0, 0); dv.setSpacing(0)
         drawer_scroll = QScrollArea(); drawer_scroll.setWidgetResizable(True); drawer_scroll.setFrameShape(QFrame.NoFrame)
+        drawer_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         drawer_inner = QWidget(); drawer_inner.setObjectName("drawerinner"); dv2 = QVBoxLayout(drawer_inner); dv2.setContentsMargins(14, 14, 14, 14); dv2.setSpacing(12)
         hd = QHBoxLayout(); hd.addWidget(brand_label(70))
         tl = QVBoxLayout(); t = QLabel(T("مرحباً، %s 👋") % (user.get("full_name") or user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:16px")
@@ -458,7 +459,6 @@ class MainWindow(QMainWindow):
         self.dock_flow = FlowLayout(self.dock_host, margin=2, hspacing=10, vspacing=10)
         dv2.addWidget(self.dock_host); dv2.addStretch()
         drawer_scroll.setWidget(drawer_inner); dv.addWidget(drawer_scroll)
-        self.drawer.setVisible(False)  # مخفي افتراضياً — "اخفي كل شي، يظهر بس بزر جانبي" كما طلب المستخدم
         body.addWidget(self.drawer)
         self.stack = QStackedWidget(); body.addWidget(self.stack, 1)
         root.addLayout(body, 1)
@@ -504,6 +504,13 @@ class MainWindow(QMainWindow):
         self._rescale_timer = QTimer(self); self._rescale_timer.setSingleShot(True); self._rescale_timer.timeout.connect(self._rescale_icons_now)
         self.cur = "home"; self.open("home")
         self._rescale_icons_now()
+        # عطل حقيقي اكتشفناه بالفحص المباشر على جهاز المستخدم: استدعاء setVisible(False) على self.drawer
+        # وهو لسا بلا أب (parent) — قبل body.addWidget(self.drawer) — ما كان يثبت فعلياً: بمجرد ما يصير
+        # للودجت أب داخل نافذة ظاهرة، Qt بيعيد اعتبارها ظاهرة افتراضياً بصرف النظر عن استدعاء الإخفاء
+        # المبكر هذا. النتيجة: الدرج كان يظهر دائماً من أول فتح للبرنامج بدل ما يكون مخفياً كما هو مطلوب
+        # بالضبط. الحل: نخفيه هون، بعد اكتمال بناء النافذة بالكامل وتفعيل كل التخطيطات (layout.activate)،
+        # فيثبت الإخفاء هذه المرة فعلياً.
+        self.drawer.setVisible(False)
 
     def resizeEvent(self, e):
         """تكبير/تصغير النافذة يدوي بالكامل (cap_max=False أعلاه)، وهون بالذات رح نستخدمه: نعيد حساب حجم
@@ -736,7 +743,7 @@ class MainWindow(QMainWindow):
                 except Exception:
                     online = False
             dot = "🟢" if online else "⚪"
-            gl.addWidget(QLabel("%s %s — %s" % (dot, d.get("name", ""), ls or T("لم يُسحب بعد"))))
+            lbl = QLabel("%s %s — %s" % (dot, d.get("name", ""), ls or T("لم يُسحب بعد"))); lbl.setWordWrap(True); gl.addWidget(lbl)
         return f
 
     def open(self, key):

@@ -96,7 +96,7 @@ def card(big="0", cap="", accent="#4f46e5", ic=None, c1=None, c2=None):
         v.setSpacing(2)
         il = QLabel(); il.setAlignment(Qt.AlignCenter); il.setPixmap(theme.badge(ic, c1 or accent, c2 or accent, 40).pixmap(40, 40)); v.addWidget(il)
     b = QLabel(str(big)); b.setObjectName("big"); b.setAlignment(Qt.AlignCenter); b.setStyleSheet("color:%s" % accent)
-    c = QLabel(cap); c.setObjectName("cap"); c.setAlignment(Qt.AlignCenter)
+    c = QLabel(cap); c.setObjectName("cap"); c.setAlignment(Qt.AlignCenter); c.setWordWrap(True)
     v.addWidget(b); v.addWidget(c); f.big = b
     return f
 
@@ -226,12 +226,22 @@ class DashboardPage(Page):
         self.compact = compact
         if compact:
             self.v.itemAt(0).widget().hide()
-        g = QHBoxLayout()
         stats = (("الموظفون النشطون", "#2563eb", "emp", "#3b82f6", "#8b5cf6"), ("حضروا اليوم", "#16a34a", "finger", "#22c55e", "#16a34a"),
                  ("متأخرون اليوم", "#ca8a04", "shift", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "finger", "#f87171", "#dc2626"),
                  ("في إجازة اليوم", "#0d9488", "leave", "#14b8a6", "#0d9488"), ("الأجهزة", "#7c3aed", "device", "#8b5cf6", "#7c3aed"))
         self.c = [card(0, t, a, ic=ic, c1=c1, c2=c2) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
-        [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
+        if compact:
+            # عطل حقيقي اكتشفناه بالفحص المباشر: صفّ أفقي واحد بلا التفاف (QHBoxLayout) لستّ بطاقات كان
+            # مصمَّماً أصلاً لصفحة رئيسية عريضة — بعد ما صارت هذه اللوحة تُعرض بالدرج الجانبي الضيّق (300px)،
+            # الصف كان يفيض عن عرض الدرج فتظهر البطاقات مقصوصة/شبه فارغة (مربع كريمي فاضي بلا أي رقم ظاهر).
+            # شبكة عمودين (QGridLayout) تلتف تلقائياً بدل الفيض، فتبقى كل بطاقة ظاهرة وبحجم معقول مهما
+            # كان عرض الحاوية.
+            g = QGridLayout(); g.setSpacing(8)
+            for i, c in enumerate(self.c):
+                g.addWidget(c, i // 2, i % 2)
+            self.v.addLayout(g)
+        else:
+            g = QHBoxLayout(); [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         if not compact:
             row = QHBoxLayout()
             left = QVBoxLayout(); left.addWidget(QLabel("<b>آخر البصمات</b>")); self.t = make_table(["الموظف", "الوقت", "الجهاز"]); left.addWidget(self.t)
