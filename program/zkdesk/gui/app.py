@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.14"
+VERSION = "5.3.15"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -383,8 +383,12 @@ class MainWindow(QMainWindow):
         self.granted = perms.parse(user)
         self.setWindowTitle("OZ_HR %s - %s" % (VERSION, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
-        fit_window(self, 1320, 840)
-        QTimer.singleShot(0, self._fit_hook)  # يفعّل مراقبة الشاشة بعد إنشاء مقبض النافذة الفعلي (بعد أول عرض)
+        # cap_max=False: المقاس الأولي فقط بيتحسب حسب الشاشة، وبعدها التحكم الكامل بالتكبير/التصغير يدوي
+        # بالكامل (زر التكبير + سحب الحواف) بلا أي سقف لاحق يفرضه البرنامج — قبل هيك كان setMaximumSize يقفل
+        # التكبير عند مقاس خاطئ (خصوصاً بجلسات AnyDesk اللي بترجع مقاس شاشة أصغر من الحقيقي)، فيصير البرنامج
+        # "ثابت" ما بيتكبر ولا بياخد مساحة الشاشة الحقيقية مهما حاول المستخدم.
+        fit_window(self, 1320, 840, cap_max=False)
+        self.setMinimumSize(900, 560)  # حد أدنى معقول بس بلا حد أقصى
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي
@@ -444,45 +448,6 @@ class MainWindow(QMainWindow):
         except Exception as e:
             self.mobile = None
             return "تعذّر تشغيل خادم الجوال (قد يكون المنفذ مستخدماً): %s" % str(e)[:80]
-
-    def _fit_hook(self):
-        """يراقب نقل النافذة لشاشة ثانية أو تغيّر دقّة الشاشة الحالية (توصيل/فصل شاشة خارجية، تغيير مقياس
-        العرض)، ويحدّث سقف مقاس النافذة على هذا الأساس. قبل هذا كان السقف يُحسب مرّة وحدة بأول فتح فقط
-        ويبقى ثابتاً على مقاس أول شاشة، فلو انتقل المستخدم لشاشة أكبر كان زر التكبير يضل محدوداً بمقاس
-        الشاشة القديمة الأصغر — وهذا سبب تعطّل "تكبير/تصغير البرنامج حسب مقاس الشاشة"."""
-        wh = self.windowHandle()
-        if wh:
-            try:
-                wh.screenChanged.connect(lambda _s: self._refit())
-            except Exception:
-                pass
-        self._refit()
-        # إعادة الحساب بعد لحظات (مش مرّة وحدة بس): على بعض الأجهزة (خصوصاً جلسات ريموت ديسكتوب/AnyDesk
-        # أو عند وجود أكثر من شاشة)، القيمة اللي يرجّعها availableGeometry() أول ما تُفتح النافذة ممكن
-        # تكون غير صحيحة مؤقتاً (مقاس شاشة افتراضي/قديم)، وما كانت تتصحح لاحقاً لأن الإشارات اللي بتعتمد
-        # عليها (screenChanged/availableGeometryChanged) ما تنطلق بهالحالات. هذا كان يسبب نافذة "عالقة"
-        # على مقاس أصغر من الشاشة الحقيقية بشكل دائم طول فترة تشغيل البرنامج.
-        for delay in (200, 800, 2000):
-            QTimer.singleShot(delay, self._refit)
-
-    def _refit(self):
-        scr = self.screen() or QApplication.primaryScreen()
-        if not scr:
-            return
-        avail = scr.availableGeometry()
-        self.setMaximumSize(avail.width(), avail.height())
-        if self.width() > avail.width() or self.height() > avail.height():
-            w, h = min(self.width(), avail.width()), min(self.height(), avail.height())
-            self.resize(w, h)
-            self.move(avail.x() + max(0, (avail.width() - w) // 2), avail.y() + max(0, (avail.height() - h) // 2))
-        try:
-            scr.availableGeometryChanged.disconnect(self._refit)
-        except Exception:
-            pass
-        try:
-            scr.availableGeometryChanged.connect(self._refit)
-        except Exception:
-            pass
 
     def can(self, key):
         return key == "guide" or perms.can(self.granted, key)

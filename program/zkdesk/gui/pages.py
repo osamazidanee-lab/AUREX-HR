@@ -16,18 +16,23 @@ STATUS_COL = {"leave": "#0d9488", "unpaid": "#d97706", "present": "#16a34a", "la
 LAST_MSG = []
 
 
-def fit_window(widget, want_w, want_h, margin=48, min_w=1000, min_h=620):
+def fit_window(widget, want_w, want_h, margin=48, min_w=1000, min_h=620, cap_max=True):
     """يحسب مقاس النافذة ومكانها حسب شاشة المستخدم الفعلية (بدقتها الحقيقية) بدل مقاس ثابت قد يكبر الشاشة
-    أو يخرج خارجها أو يظهر صغيراً جداً على شاشة كبيرة. min_w/min_h=0 يعطّل التكبير التلقائي (مناسب للحوارات الصغيرة)."""
+    أو يخرج خارجها أو يظهر صغيراً جداً على شاشة كبيرة. min_w/min_h=0 يعطّل التكبير التلقائي (مناسب للحوارات الصغيرة).
+    cap_max=False يترك للمستخدم التحكم الكامل يدوياً بالتكبير/التصغير بعد الفتح الأول (بلا أي سقف لاحق) — مهم
+    خصوصاً بجلسات ريموت ديسكتوب (AnyDesk) حيث قد يرجّع availableGeometry() مقاس شاشة أصغر من الحقيقي، وبالتالي
+    setMaximumSize كان يقفل زر التكبير والسحب اليدوي عند ذاك المقاس الخاطئ بشكل دائم."""
     from PySide6.QtWidgets import QApplication
     scr = widget.screen() or QApplication.primaryScreen()
     avail = scr.availableGeometry() if scr else QRect(0, 0, want_w, want_h)
     w = min(want_w, max(avail.width() - margin, 1))
     h = min(want_h, max(avail.height() - margin, 1))
-    # سقف صارب لمقاس النافذة بحجم الشاشة الفعلي: هذا الاستدعاء بيصير مرّة وحدة بأول فتح البرنامج، قبل ما تنضاف
-    # صفحات تقيلة (جداول عريضة بالتقارير/الرواتب) للـ QStackedWidget - من دون هاد السقف، محتوى هاي الصفحات لاحقاً
-    # كان ممكن يكبّر النافذة نفسها لفوق مقاس الشاشة حتى لو كانت نقطة البداية صح. setMaximumSize يمنع هيك نهائياً.
-    widget.setMaximumSize(avail.width(), avail.height())
+    if cap_max:
+        # سقف صارب لمقاس النافذة بحجم الشاشة الفعلي: هذا الاستدعاء بيصير مرّة وحدة بأول فتح البرنامج، قبل ما تنضاف
+        # صفحات تقيلة (جداول عريضة بالتقارير/الرواتب) للـ QStackedWidget - من دون هاد السقف، محتوى هاي الصفحات لاحقاً
+        # كان ممكن يكبّر النافذة نفسها لفوق مقاس الشاشة حتى لو كانت نقطة البداية صح. setMaximumSize يمنع هيك نهائياً.
+        # (مناسب للحوارات الصغيرة فقط؛ النافذة الرئيسية تستخدم cap_max=False).
+        widget.setMaximumSize(avail.width(), avail.height())
     widget.resize(w, h)
     x = avail.x() + (avail.width() - w) // 2
     y = avail.y() + (avail.height() - h) // 2
