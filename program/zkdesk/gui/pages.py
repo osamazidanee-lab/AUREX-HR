@@ -479,6 +479,7 @@ class GenericPage(Page):
     def __init__(self, repo, lc, title, hint, headers, loader, add=None, edit=None, delete=None, extra=(), perm=None):
         super().__init__(repo, lc, title, hint)
         self.loader, self._add, self._edit, self._del, self.perm = loader, add, edit, delete, perm
+        self._title, self._headers = title, headers
         self.t = make_table(headers); self.t.doubleClicked.connect(self.on_edit); self.v.addWidget(self.t, 1)
         row = QHBoxLayout()
         for text, fn, ok in (("➕ إضافة", self.on_add, add), ("✏️ تعديل", self.on_edit, edit), ("🗑 حذف", self.on_del, delete)):
@@ -486,7 +487,10 @@ class GenericPage(Page):
                 row.addWidget(btn(text, fn, perm=perm))
         for text, fn in extra:
             row.addWidget(btn(text, fn, perm=perm))
-        row.addStretch(); self.v.addLayout(row); self.rows = []; self.refresh()
+        row.addWidget(btn("📤 تصدير Excel", self.on_export, perm=perm)); row.addStretch(); self.v.addLayout(row); self.rows = []; self.refresh()
+
+    def on_export(self):
+        export_table(self, self._title, self._headers, [r[1] for r in self.rows], self._title)
 
     def refresh(self):
         self.rows = self.loader(); fill(self.t, [r[1] for r in self.rows])
@@ -781,6 +785,7 @@ class DevicesPage(Page):
             r1.addWidget(btn(text, fn, perm="devices.ops"))
         for text, fn in (("⬇️ سحب الحضور", self.on_collect), ("👥 سحب المستخدمين", self.on_pull), ("⬆️ إرسال الموظفين للجهاز", self.on_push), ("🕒 ضبط الوقت", self.on_time)):
             r2.addWidget(btn(text, fn, perm="devices.ops"))
+        r2.addWidget(btn("📤 تصدير Excel", self.on_export, perm="devices.ops"))
         r1.addStretch(); self.v.addLayout(r1); self.v.addLayout(r2)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame)
         self.list_host = QWidget(); self.list_v = QVBoxLayout(self.list_host); self.list_v.setSpacing(8); self.list_v.addStretch()
@@ -788,6 +793,12 @@ class DevicesPage(Page):
         self.log_box = QPlainTextEdit(); self.log_box.setReadOnly(True); self.log_box.setMaximumHeight(120); self.v.addWidget(self.log_box)
         self.rows, self.cards, self.selected_id, self.factory = [], [], None, None
         self.refresh()
+
+    def on_export(self):
+        heads = ["الاسم", "العنوان", "المنفذ", "النوع", "الغرض", "آخر سحب"]
+        rows = [(d.get("name", ""), d.get("ip", ""), d.get("port", ""), d.get("brand", "") or "ZKTeco",
+                 "🔐 فتح أبواب" if (d.get("punch_mode") or "attendance") == "door" else "👆 حضور وانصراف", d.get("last_sync") or "لم يُسحب بعد") for d in self.rows]
+        export_table(self, "أجهزة البصمة", heads, rows, "devices")
 
     def refresh(self):
         self.rows = self.repo.devices()

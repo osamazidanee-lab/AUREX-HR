@@ -67,7 +67,12 @@ class LeavesPage(Page):
         r = QHBoxLayout()
         for text, fn, pm in (("➕ إجازة جديدة", self.add, "leaves"), ("✅ اعتماد", self.approve, "leaves.approve"), ("⛔ رفض", self.reject, "leaves.approve"), ("🗑 حذف", self.rm, "leaves.approve")):
             r.addWidget(btn(text, fn, perm=pm))
-        r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+        r.addWidget(btn("📤 تصدير Excel", self.export, perm="leaves")); r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+
+    def export(self):
+        names = {e["id"]: e["name"] for e in self.repo.employees(False)}
+        rows = [(names.get(l["emp_id"], "؟"), KIND_AR.get(l["kind"], l["kind"]), l["start_d"], l["end_d"], l["days"], STATUS_AR.get(l["status"], l["status"]), l["note"]) for l in self.rows]
+        export_table(self, "الإجازات", self.HEAD, rows, "leaves")
 
     def refresh(self):
         eid = self.e.currentData(); names = {e["id"]: e["name"] for e in self.repo.employees(False)}
@@ -143,7 +148,10 @@ class LoansPage(Page):
         self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
         for text, fn in (("➕ سلفة جديدة", self.add), ("⏯ إيقاف / استئناف", self.toggle), ("🗑 حذف", self.rm)):
             r.addWidget(btn(text, fn, perm="loans"))
-        r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+        r.addWidget(btn("📤 تصدير Excel", self.export, perm="loans")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+
+    def export(self):
+        export_table(self, "السلف والقروض", self.HEAD, self._disp, "loans")
 
     def refresh(self):
         names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.loans(); now = date.today().strftime("%Y-%m"); out = []
@@ -153,7 +161,7 @@ class LoansPage(Page):
                 paid += self.repo.loan_due({**l, "stopped": 0}, m); y, mo = int(m[:4]), int(m[5:7]); y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1); m = "%04d-%02d" % (y, mo)
             left = max(0.0, l["amount"] - paid)
             out.append((names.get(l["emp_id"], "؟"), "%.2f" % l["amount"], "%.2f" % l["installment"], l["start_month"], "%.2f" % paid, "%.2f" % left, "موقوفة" if l["stopped"] else ("مسدّدة" if left <= 0 else "جارية"), l["note"]))
-        fill(self.t, out)
+        fill(self.t, out); self._disp = out
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
@@ -225,12 +233,15 @@ class AdjustPage(Page):
         self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
         for text, fn in (("➕ إضافة", self.add), ("🗑 حذف", self.rm)):
             r.addWidget(btn(text, fn, perm="adjust"))
-        r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+        r.addWidget(btn("📤 تصدير Excel", self.export, perm="adjust")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+
+    def export(self):
+        export_table(self, "المكافآت والخصومات والإضافي %s" % self.m.currentText(), self.HEAD, self._disp, "adjust_%s" % self.m.currentText())
 
     def refresh(self):
         names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.adjustments(self.m.currentText())
-        fill(self.t, [(names.get(a["emp_id"], "؟"), a["month"], KIND_ADJ[a["kind"]], a["hours"] or "", ("%.2f" % (a["amount"] / a["hours"])) if a["hours"] else "", "%.2f" % a["amount"], a["note"]) for a in self.rows],
-             ["#16a34a" if a["kind"] != "deduction" else "#dc2626" for a in self.rows])
+        self._disp = [(names.get(a["emp_id"], "؟"), a["month"], KIND_ADJ[a["kind"]], a["hours"] or "", ("%.2f" % (a["amount"] / a["hours"])) if a["hours"] else "", "%.2f" % a["amount"], a["note"]) for a in self.rows]
+        fill(self.t, self._disp, ["#16a34a" if a["kind"] != "deduction" else "#dc2626" for a in self.rows])
 
     def add(self):
         if self.need("adjust") and AdjustDialog(self.repo, self.m.currentText()).exec() == QDialog.Accepted:
@@ -307,13 +318,16 @@ class UsersPage(Page):
         self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.edit); self.v.addWidget(self.t, 1); r = QHBoxLayout()
         for text, fn in (("➕ مستخدم جديد", self.add), ("✏️ تعديل / صلاحيات", self.edit), ("🗑 حذف", self.rm)):
             r.addWidget(btn(text, fn, perm="users"))
-        r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+        r.addWidget(btn("📤 تصدير Excel", self.export, perm="users")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+
+    def export(self):
+        export_table(self, "المستخدمون والصلاحيات", self.HEAD, self._disp, "users")
 
     def refresh(self):
         self.rows = self.repo.users(); out = []
         for u in self.rows:
             g = perms.parse(u); out.append((u["username"], u["full_name"], perms.ROLES.get(u["role"], ("", 0))[0] or u["role"], "كل الصلاحيات" if "*" in g else "%d صلاحية" % len(g), "نشط" if u["active"] else "موقوف", u["last_login"]))
-        fill(self.t, out, [None if u["active"] else "#94a3b8" for u in self.rows])
+        self._disp = out; fill(self.t, out, [None if u["active"] else "#94a3b8" for u in self.rows])
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
