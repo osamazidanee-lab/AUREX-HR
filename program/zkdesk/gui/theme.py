@@ -36,6 +36,28 @@ QMessageBox, QMessageBox QLabel { background: #ffffff; color: #1e293b; }
 QFrame#card { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(255,255,255,0.92), stop:1 rgba(253,243,199,0.80)); border: 1px solid rgba(184,134,11,0.38); border-radius: 18px; }
 QFrame#card QLabel#big { font-size: 34px; font-weight: 700; color: #92400e; }
 QFrame#card QLabel#cap { font-size: 13px; color: #475569; }
+/* بطاقات إحصائية بشارة أيقونة فوق الرقم (تصميم Main-Final.dc.html) — نفس شكل card لكن أبيض ناصع بلا
+   تدرّج ذهبي، لأنها تظهر الآن تحت شريط علوي داكن + شريط ذهبي، فالتباين الذهبي الخفيف صار بلا داعي هون. */
+QFrame#statcard { background: rgba(255,255,255,0.97); border: 1px solid rgba(100,116,139,0.18); border-radius: 18px; }
+QFrame#statcard QLabel#big { font-size: 30px; font-weight: 700; color: #1e1b4b; }
+QFrame#statcard QLabel#cap { font-size: 12px; color: #64748b; }
+/* الشريط العلوي الجديد (نمط Main-Final.dc.html): خلفية داكنة كحلية بدل الزجاج الذهبي الفاتح القديم —
+   فالتسميات الفاتحة (hint/title/clock/date) تحته تحتاج ألوان مضادة، محصورة بمحدِّد ابن (descendant) حتى ما
+   تتأثر نفس التسميات بصفحات ثانية بخلفية فاتحة بباقي البرنامج. */
+QFrame#navheader { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0f1733, stop:1 #1b2550); border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; }
+QFrame#navheader QLabel#title { color: #f8fafc; }
+QFrame#navheader QLabel#hint { color: rgba(241,245,249,0.75); }
+QFrame#navheader QLabel#clock { color: #f5d37a; }
+QFrame#navheader QLabel#date { color: rgba(241,245,249,0.6); }
+/* شريط ذهبي رفيع زخرفي تحت الشريط العلوي الداكن مباشرة (نفس العنصر بتصميم Main-Final.dc.html). */
+QFrame#brandstrip { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #f5d37a, stop:0.5 #d4af37, stop:1 #b8860b); border: none; border-radius: 3px; }
+/* فاصل رفيع + تسمية صغيرة بين كل مجموعة أقسام وأخرى بالشريط العلوي، بدل تتابع كل الأيقونات بصفّ واحد بلا
+   أي تمييز للمجموعات — تطابقاً مع تجميع Main-Final.dc.html (كل مجموعة أقسام مفصولة بخط + عنوان صغير). */
+QFrame#navdivider { background: rgba(255,255,255,0.16); border: none; }
+QLabel#navgrouptag { color: rgba(241,245,249,0.5); font-size: 10px; font-weight: 700; background: transparent; }
+/* تذييل داكن بأسفل الصفحة الرئيسية (شريط تواصل/علامة تجارية، كما بتصميم Main-Final.dc.html). */
+QFrame#navfooter { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0f1733, stop:1 #1b2550); border-radius: 16px; }
+QFrame#navfooter QLabel { color: rgba(241,245,249,0.85); font-size: 12px; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #0f172a; }
 QLabel#hint { color: #64748b; }
 QLabel#clock { font-size: 20px; font-weight: 700; color: #92400e; }
@@ -45,11 +67,13 @@ QTabBar::tab { background: rgba(255,255,255,0.8); border: 1px solid rgba(184,134
 QTabBar::tab:selected { background: #fde9b0; color: #78350f; font-weight: 700; }
 QScrollArea { background: transparent; border: 1px solid rgba(184,134,11,0.28); border-radius: 12px; }
 QScrollArea > QWidget > QWidget { background: transparent; }
+/* أيقونات الشريط العلوي: تُستخدم فقط داخل الشريط الداكن الجديد (navheader)، فحوّلنا شكلها لحبّة زجاجية
+   شفّافة فاتحة فوق خلفية كحلية بدل الزجاج الذهبي القديم اللي كان على خلفية فاتحة. */
 QPushButton#dock { padding: 0; border-radius: 14px;
-  background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #fff7e0, stop:1 #fde9b0); border: 1px solid rgba(184,134,11,0.3); }
-QPushButton#dock:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #fde68a, stop:1 #eab308); border-color: #b8860b; }
-QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #eab308, stop:1 #b8860b); border-color: #92400e; }
-QLabel#dockcap { color: #64748b; font-size: 11px; font-weight: 700; background: transparent; }
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); }
+QPushButton#dock:hover { background: rgba(255,255,255,0.16); border-color: rgba(255,255,255,0.32); }
+QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #d4af37, stop:1 #b8860b); border-color: #f5d37a; }
+QLabel#dockcap { color: rgba(241,245,249,0.82); font-size: 11px; font-weight: 700; background: transparent; }
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QPushButton#bk { padding: 6px 12px; }
 QToolTip { background: #0b1220; color: #fde9b0; border: 1px solid #b8860b; padding: 5px; }

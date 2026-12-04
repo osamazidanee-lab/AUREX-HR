@@ -3,7 +3,7 @@ import os, sys, json, urllib.parse
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
-                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
+                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
 from .. import backup, crypto, dbpass, schema, sqlsrv, vault
@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.22"
+VERSION = "5.3.23"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -414,8 +414,8 @@ class MainWindow(QMainWindow):
         fit_window(self, 1320, 840, cap_max=False)
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
-        # شريط علوي
-        self.bar = QFrame(); self.bar.setObjectName("card"); bv = QVBoxLayout(self.bar); bv.setContentsMargins(12, 8, 12, 6); bv.setSpacing(4)
+        # شريط علوي: داكن كحلي (navheader) بدل الزجاج الذهبي الفاتح القديم — تصميم Main-Final.dc.html المعتمد.
+        self.bar = QFrame(); self.bar.setObjectName("navheader"); bv = QVBoxLayout(self.bar); bv.setContentsMargins(12, 8, 12, 6); bv.setSpacing(4)
         # صفّ التحكم العلوي: زر الرئيسية + العنوان + الساعة والمستخدم. صفّ منفصل بذاته عن أيقونات
         # الأقسام (تحته)، فما في شي بزاحمه أو يطلعه عن حدود الشاشة — يضل ظاهر دايماً بنفس المكان.
         bl = QHBoxLayout(); bl.setContentsMargins(0, 0, 0, 0)
@@ -433,7 +433,10 @@ class MainWindow(QMainWindow):
         self.dock_host = QWidget()
         self.dock_flow = FlowLayout(self.dock_host, margin=2, hspacing=14, vspacing=10)
         bv.addWidget(self.dock_host)
-        root.addWidget(self.bar); self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
+        root.addWidget(self.bar)
+        # شريط ذهبي رفيع زخرفي تحت الشريط الداكن مباشرة (كما بتصميم Main-Final.dc.html).
+        self.brandstrip = QFrame(); self.brandstrip.setObjectName("brandstrip"); self.brandstrip.setFixedHeight(6); root.addWidget(self.brandstrip)
+        self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages, self.dock_items = {}, {}, {}, []
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
@@ -443,12 +446,27 @@ class MainWindow(QMainWindow):
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION)}
-        for key, (title, ic, c1, c2, perm, sub) in SECTIONS.items():
-            w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
-            self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
-            if self.can(perm):
+        # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام) حتى ينعكس التجميع فعلياً بالشريط العلوي —
+        # فاصل رفيع + تسمية صغيرة قبل كل مجموعة (تطابقاً مع تجميع Main-Final.dc.html)، بدل كل الأيقونات
+        # متتابعة بصفّ واحد بلا أي تمييز بينها كما كان سابقاً.
+        first_group = True
+        for gname, keys in GROUPS:
+            visible = []
+            for key in keys:
+                title, ic, c1, c2, perm, sub = SECTIONS[key]
+                w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
+                self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
+                if self.can(perm):
+                    visible.append((key, title, ic, c1, c2))
+            if not visible:
+                continue
+            if not first_group:
+                div = QFrame(); div.setObjectName("navdivider"); div.setFixedSize(2, 56); self.dock_flow.addWidget(div)
+            tag = QLabel(T(gname)); tag.setObjectName("navgrouptag"); self.dock_flow.addWidget(tag)
+            for key, title, ic, c1, c2 in visible:
                 item = DockItem(title, ic, c1, c2); item.btn.clicked.connect(lambda _=False, k=key: self.open(k))
                 self.dock_flow.addWidget(item); self.dock_items.append(item)
+            first_group = False
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -611,6 +629,11 @@ class MainWindow(QMainWindow):
         tl = QVBoxLayout(); t = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:26px")
         s = QLabel(T("اختر قسماً من الأيقونات الزجاجية — كل قسم بلمسة ألوان ناعمة متحركة")); s.setObjectName("hint"); tl.addStretch(); tl.addWidget(t); tl.addWidget(s); tl.addStretch(); hd.addLayout(tl, 1); v.addLayout(hd)
         self.dash = pages.DashboardPage(self.repo, self.lc, compact=True); v.addWidget(self.dash)
+        # صف عمليات سريع (أرصدة إجازات + حالة أجهزة) بين بطاقات الإحصائيات ومجموعات الأقسام، كما
+        # بتصميم Main-Final.dc.html — عمودان بسيطان بدل جداول كاملة حتى يناسبا مساحة الشاشة الرئيسية.
+        ops = QHBoxLayout(); ops.setSpacing(12)
+        ops.addWidget(self._leave_balances_panel(), 1); ops.addWidget(self._devices_status_panel(), 1)
+        v.addLayout(ops)
 
         def group(gname, keys):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
@@ -632,9 +655,63 @@ class MainWindow(QMainWindow):
         for g in gs[1:]:
             if g:
                 row2.addWidget(g, g.n)
-        v.addLayout(row2); v.addStretch()
+        v.addLayout(row2)
+        # تذييل داكن بأسفل الصفحة الرئيسية (شريط تعريف/تواصل، كما بتصميم Main-Final.dc.html).
+        footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 14, 20, 14)
+        fl.addWidget(QLabel(T("OZ_HR — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch(); fl.addWidget(QLabel("v%s" % VERSION))
+        v.addWidget(footer)
+        v.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}"); return sc
+
+    def _leave_balances_panel(self):
+        """عمود أرصدة الإجازات لأوّل 5 موظفين نشطين (السنة الحالية) — جزء من صف العمليات السريع بالرئيسية."""
+        from datetime import date
+        f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(14, 10, 14, 12)
+        lab = QLabel(T("📅 أرصدة الإجازات")); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
+        try:
+            emps = [e for e in self.repo.employees() if e.get("active", 1)][:5]
+        except Exception:
+            emps = []
+        if not emps:
+            gl.addWidget(QLabel(T("لا يوجد موظفون نشطون")))
+            return f
+        year = date.today().year
+        for e in emps:
+            try:
+                ent, used, rem = self.repo.annual_balance(e["id"], year)
+            except Exception:
+                continue
+            row = QHBoxLayout(); nm = QLabel(e.get("name", "")); nm.setMinimumWidth(90); row.addWidget(nm, 1)
+            bar = QProgressBar(); bar.setMaximum(max(int(ent), 1)); bar.setValue(max(0, min(int(used), max(int(ent), 1))))
+            bar.setFixedWidth(110); bar.setFixedHeight(14); bar.setFormat("%d/%d" % (used, ent)); bar.setTextVisible(True)
+            row.addWidget(bar); gl.addLayout(row)
+        return f
+
+    def _devices_status_panel(self):
+        """عمود حالة الأجهزة (متصل تقريباً = سُحب منه خلال 24 ساعة) — جزء من صف العمليات السريع بالرئيسية."""
+        import datetime as _dt
+        f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(14, 10, 14, 12)
+        lab = QLabel(T("🔌 حالة الأجهزة")); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
+        try:
+            devs = self.repo.devices()
+        except Exception:
+            devs = []
+        if not devs:
+            gl.addWidget(QLabel(T("لا توجد أجهزة مضافة")))
+            return f
+        now = _dt.datetime.now()
+        for d in devs[:5]:
+            online = False
+            ls = d.get("last_sync")
+            if ls:
+                try:
+                    online = (now - _dt.datetime.strptime(str(ls)[:19], "%Y-%m-%d %H:%M:%S")) < _dt.timedelta(hours=24)
+                except Exception:
+                    online = False
+            dot = "🟢" if online else "⚪"
+            gl.addWidget(QLabel("%s %s — %s" % (dot, d.get("name", ""), ls or T("لم يُسحب بعد"))))
+        return f
 
     def open(self, key):
         if key != "home" and not self.can(SECTIONS[key][4]):

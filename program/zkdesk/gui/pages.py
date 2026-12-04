@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
                                QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, zkdevice
 from ..i18n import T
+from . import theme
 
 SYNC = False            # الاختبارات تضبطه True لتنفيذ العمليات الطويلة بدون خيوط
 STATUS_COL = {"leave": "#0d9488", "unpaid": "#d97706", "present": "#16a34a", "late": "#ca8a04", "absent": "#dc2626", "off": "#64748b", "incomplete": "#d97706", "offwork": "#2563eb", "pending": "#475569"}
@@ -86,8 +87,14 @@ def fill(t, rows, colors=None):
             t.setItem(i, j, it)
 
 
-def card(big="0", cap="", accent="#4f46e5"):
-    f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
+def card(big="0", cap="", accent="#4f46e5", ic=None, c1=None, c2=None):
+    """بطاقة إحصائية. لو انعطت ic (اسم أيقونة) + c1/c2 (تدرّج لوني)، تُرسم شارة أيقونة ملوّنة فوق الرقم
+    (مطابقة لتصميم Main-Final.dc.html) — objectName مختلف (statcard) حتى ما يتأثر أي مكان ثاني بالبرنامج
+    بيستخدم البطاقة البسيطة (card) القديمة."""
+    f = QFrame(); f.setObjectName("statcard" if ic else "card"); v = QVBoxLayout(f)
+    if ic:
+        v.setSpacing(2)
+        il = QLabel(); il.setAlignment(Qt.AlignCenter); il.setPixmap(theme.badge(ic, c1 or accent, c2 or accent, 40).pixmap(40, 40)); v.addWidget(il)
     b = QLabel(str(big)); b.setObjectName("big"); b.setAlignment(Qt.AlignCenter); b.setStyleSheet("color:%s" % accent)
     c = QLabel(cap); c.setObjectName("cap"); c.setAlignment(Qt.AlignCenter)
     v.addWidget(b); v.addWidget(c); f.big = b
@@ -219,8 +226,11 @@ class DashboardPage(Page):
         self.compact = compact
         if compact:
             self.v.itemAt(0).widget().hide()
-        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("الموظفون النشطون", "#2563eb"), ("حضروا اليوم", "#16a34a"), ("متأخرون اليوم", "#ca8a04"),
-                                                              ("لم يبصموا بعد", "#dc2626"), ("في إجازة اليوم", "#0d9488"), ("الأجهزة", "#7c3aed"))]
+        g = QHBoxLayout()
+        stats = (("الموظفون النشطون", "#2563eb", "emp", "#3b82f6", "#8b5cf6"), ("حضروا اليوم", "#16a34a", "finger", "#22c55e", "#16a34a"),
+                 ("متأخرون اليوم", "#ca8a04", "shift", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "finger", "#f87171", "#dc2626"),
+                 ("في إجازة اليوم", "#0d9488", "leave", "#14b8a6", "#0d9488"), ("الأجهزة", "#7c3aed", "device", "#8b5cf6", "#7c3aed"))
+        self.c = [card(0, t, a, ic=ic, c1=c1, c2=c2) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         if not compact:
             row = QHBoxLayout()
