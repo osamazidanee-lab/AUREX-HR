@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.21"
+VERSION = "5.3.22"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -425,7 +425,7 @@ class MainWindow(QMainWindow):
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
         self.clock = sys_pages.Clock(); self.clock.setToolTip(T("الوقت والتاريخ الآن")); bl.addWidget(self.clock)
         who = QLabel(T("👤 %s") % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
-        langb = QPushButton("EN" if i18n.get_lang() == "ar" else "AR"); langb.setToolTip(T("تغيير اللغة / Switch language")); langb.setFixedWidth(40)
+        langb = QPushButton("EN" if i18n.get_lang() == "ar" else "AR"); langb.setToolTip(T("تغيير اللغة / Switch language")); langb.setFixedWidth(40); langb.setObjectName("iconbtn")
         langb.clicked.connect(self._toggle_lang); bl.addWidget(langb)
         bv.addLayout(bl)
         # أيقونات الأقسام: تخطيط FlowLayout يلتف لحاله على أي عدد أسطر يلزم حسب العرض الفعلي المتاح للنافذة —
@@ -677,7 +677,16 @@ class MainWindow(QMainWindow):
             pass
         import subprocess, sys as _sys
         try:
-            subprocess.Popen([_sys.executable] + _sys.argv, close_fds=True)
+            # عطل خطير اكتُشف بالتجربة الفعلية على جهاز حقيقي: نسخة exe المجمَّعة onefile (PyInstaller) تضبط
+            # متغيّر بيئة داخلي _MEIPASS2 يشير لمجلد الاستخراج المؤقّت الخاص بهذه العملية بالذات. subprocess.Popen
+            # بدون env نظيف كان يورّث هذا المتغيّر للعملية الجديدة، فبدل ما تستخرج نسخة جديدة مستقلة لحالها،
+            # كانت تحاول تعيد استخدام نفس مجلد العملية القديمة اللي عم تنهي نفسها بنفس اللحظة (os._exit تحت) —
+            # سباق توقيت (race) كان يفشل أحياناً (مو دايماً، تماماً زي ما لاحظ المستخدم) بخطأ غريب زي
+            # "No module named '_sqlite3'" لأنه ملف .pyd صار لحظياً غير قابل للقراءة/مؤشّر على مجلد انحذف.
+            # الحل الموثّق من PyInstaller نفسه لإعادة تشغيل نفس البرنامج: شطب _MEIPASS2 من البيئة قبل Popen
+            # حتى تستخرج العملية الجديدة نسخة مستقلة بمجلد مؤقّت خاص فيها، بلا أي اعتماد على العملية القديمة.
+            env = os.environ.copy(); env.pop("_MEIPASS2", None)
+            subprocess.Popen([_sys.executable] + _sys.argv, close_fds=True, env=env)
         except Exception:
             pass
         os._exit(0)  # إنهاء فوري ومضمون للعملية الحالية (بعد التنظيف فوق) بدل الاعتماد على حلقة أحداث Qt

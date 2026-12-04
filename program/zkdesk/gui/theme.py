@@ -20,6 +20,10 @@ QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #fef
 QPushButton:pressed { background: #eab308; }
 QPushButton:disabled { color: rgba(30,41,59,0.38); border-color: rgba(100,116,180,0.2); background: rgba(241,245,249,0.8); }
 QPushButton:default { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #d4af37, stop:1 #b8860b); color: #1e1b0a; border: 1px solid #92400e; }
+/* أزرار أيقونة صغيرة بحجم ثابت (🔌✏️🗑 ببطاقة الجهاز، 🔄 سحب اسم الجهاز، EN/AR): padding الافتراضي أعلاه
+   (7px 16px) يعني 32px حشو أفقي وحده — أكبر من عرض هذه الأزرار (30-40px) بالكامل، فما يضل أي مساحة لرسم
+   الرمز/النص، ويظهر الزر فارغاً تماماً بلا أي أيقونة ظاهرة. حشو أصغر بكثير يحل المشكلة. */
+QPushButton#iconbtn { padding: 2px; }
 QCheckBox, QRadioButton { spacing: 8px; background: transparent; }
 QListWidget#side { background: rgba(255,255,255,0.8); border: 1px solid rgba(184,134,11,0.35); border-radius: 18px; padding: 8px; outline: none; }
 QListWidget#side::item { padding: 11px 10px; margin: 3px 2px; border-radius: 12px; }
