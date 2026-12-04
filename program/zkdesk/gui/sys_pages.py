@@ -574,6 +574,105 @@ class ConnectionDiagram(QWidget):
         return super().event(e)
 
 
+class DoorGatesDiagram(QWidget):
+    """مخطط بصري لبوابات الدخول (أجهزة بصمة بوضع «فتح أبواب فقط») — كل بوابة عقدة بأيقونة قفل، خضراء
+    ومفتوحة لو كان آخر فتح خلال آخر دقيقة، رمادية ومغلقة غير هيك، مع وقت وتاريخ آخر فتح تحتها. هذا نظام
+    عرض فعلي لا جدول حضور: بصمات هذه الأجهزة لا تُحتسب دواماً إطلاقاً (مربوطة بسجل التدقيق فقط)."""
+    NODE_W, NODE_H, HGAP, VGAP = 190, 108, 16, 20
+
+    def __init__(self, gates, parent=None):
+        super().__init__(parent)
+        self.gates = gates  # [(name, last_who, last_ts, is_open)]
+        self.setMinimumHeight(140)
+
+    def set_gates(self, gates):
+        self.gates = gates; self.update()
+
+    def sizeHint(self):
+        return QSize(900, self.minimumHeight())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); w = self.width()
+        per_row = max(1, int((w - 20 + self.HGAP) // (self.NODE_W + self.HGAP)))
+        x0 = 10; y = 14
+        for i, (name, who, ts, is_open) in enumerate(self.gates):
+            col = i % per_row
+            if col == 0 and i:
+                y += self.NODE_H + self.VGAP
+            x = x0 + col * (self.NODE_W + self.HGAP)
+            rect = QRectF(x, y, self.NODE_W, self.NODE_H)
+            ring = QColor("#22c55e") if is_open else QColor("#94a3b8")
+            path = QPainterPath(); path.addRoundedRect(rect, 16, 16)
+            bg = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            bg.setColorAt(0, QColor(255, 255, 255, 235)); bg.setColorAt(1, QColor(240, 253, 244, 215) if is_open else QColor(241, 245, 249, 215))
+            p.fillPath(path, bg); p.setPen(QPen(ring, 2)); p.drawPath(path)
+            sz = 36; c1, c2 = ("#22c55e", "#15803d") if is_open else ("#94a3b8", "#475569")
+            pm = theme.badge("lock", c1, c2, sz).pixmap(sz, sz)
+            p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 10), pm)
+            f = QFont(p.font()); f.setPointSizeF(9.2); f.setBold(True); p.setFont(f); p.setPen(QColor("#1e1b4b"))
+            p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 2, rect.width() - 12, 20), Qt.AlignHCenter | Qt.AlignTop, name)
+            f2 = QFont(p.font()); f2.setPointSizeF(8); f2.setBold(True); p.setFont(f2); p.setPen(ring)
+            p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 22, rect.width() - 12, 16), Qt.AlignHCenter | Qt.AlignTop, T("🔓 مفتوح الآن") if is_open else T("🔒 مغلق"))
+            f3 = QFont(p.font()); f3.setPointSizeF(7.4); f3.setBold(False); p.setFont(f3); p.setPen(QColor("#64748b"))
+            sub = (T("آخر دخول: %s — %s") % (ts, who)) if ts else T("لا يوجد سجل بعد")
+            p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 40, rect.width() - 12, 30), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, sub)
+        total_h = y + self.NODE_H + 14
+        if int(total_h) != self.minimumHeight():
+            self.setMinimumHeight(int(total_h))
+        p.end()
+
+
+class DoorGatesPage(Page):
+    """بوابات الدخول: صفحة مستقلة تماماً عن الحضور والانصراف — لأجهزة البصمة المضبوطة كـ «فتح أبواب فقط»
+    فقط (punch_mode=door)، حتى يعرف المستخدم مين دخل الشركة اليوم من بوابة البصمة بلا أي ربط بحساب
+    دوام/رواتب. تُقرأ آخر حركة فتح من سجل التدقيق (audit) لأن بصمات هذا الوضع لا تُحفظ كحضور إطلاقاً."""
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "بوابات الدخول", "أجهزة فتح الأبواب فقط — مين دخل الشركة اليوم، بلا ارتباط بالدوام")
+        row = QHBoxLayout()
+        b = QPushButton(T("🔄 تحديث")); b.clicked.connect(self.refresh); row.addWidget(b); row.addStretch(); self.v.addLayout(row)
+        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f)
+        self.hint = QLabel(""); self.hint.setWordWrap(True); self.hint.setObjectName("hint"); fv.addWidget(self.hint)
+        self.diagram = DoorGatesDiagram([])
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.diagram)
+        fv.addWidget(sc, 1); self.v.addWidget(f, 1)
+        self.refresh()
+
+    def refresh(self):
+        try:
+            door_devs = [d for d in self.repo.devices() if (d.get("punch_mode") or "attendance") == "door"]
+        except Exception:
+            door_devs = []
+        if not door_devs:
+            self.hint.setText(T("لا يوجد أي جهاز مضبوط كـ «فتح أبواب فقط» حالياً. لإضافة بوابة: افتح «أجهزة البصمة» ← أضف/عدّل جهاز ← اختر الغرض «فتح أبواب فقط»."))
+            self.diagram.set_gates([]); return
+        self.hint.setText(T("كل بوابة تحتها اسم آخر موظف فتحها ووقت وتاريخ آخر فتح. تُعتبر «مفتوحة» لو آخر فتح خلال آخر دقيقة."))
+        try:
+            log = self.repo.audit_list(1000)
+        except Exception:
+            log = []
+        gates = []
+        for d in door_devs:
+            who_key = "جهاز: %s" % (d.get("name") or d.get("ip") or "")
+            last_ts, last_who = "", ""
+            for row in log:
+                if (row.get("usr") or "") == who_key:
+                    last_ts = row.get("ts") or ""
+                    what = row.get("what") or ""
+                    last_who = what.split("—", 1)[-1].strip() if "—" in what else what
+                    break
+            is_open = False
+            if last_ts:
+                try:
+                    is_open = (datetime.now() - datetime.strptime(last_ts[:19], "%Y-%m-%d %H:%M:%S")).total_seconds() < 60
+                except Exception:
+                    is_open = False
+            gates.append((d.get("name") or d.get("ip") or "", last_who, last_ts, is_open))
+        self.diagram.set_gates(gates)
+
+
 class ConnectionStatusPage(Page):
     """شجرة التربيط: قسمان. فوق فحص دفعة واحدة يوضّح حالة كل جزء مربوط بالبرنامج الآن (القاعدة، الترخيص،
     أجهزة البصمة، ربط الجوال، تيليجرام) بنقطة خضراء/حمراء. تحته شجرة ثابتة مفصّلة توضّح كيف كل وحدة بالكود

@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 20 and w.can("payroll")
+    assert len(w.pages) == 21 and w.can("payroll")
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     emp_page = w.page("employees"); w.open("employees")

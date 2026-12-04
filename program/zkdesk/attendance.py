@@ -161,7 +161,16 @@ def month_all(repo, month, emp_id=None, today=None):
             continue
         fn = resolver(e, shifts, pats, dflt)
         rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]))
-        rep = next((fn(date.fromisoformat(r["date"])) for r in rows if fn(date.fromisoformat(r["date"])) and r["kind"] in ("present", "late")), None) or fn(a) or dflt
+        # تحسين أداء: كنا نستدعي fn(date) مرتين لكل يوم (بالشرط وبالقيمة) ونُعيد تحليل التاريخ من نص —
+        # مع شركة فيها مئات الموظفين × أيام الشهر هذا يتضاعف بسرعة ويُبطئ فتح كشف الرواتب. نحسبها مرّة
+        # واحدة فقط لكل يوم بدل تكرارها.
+        rep = None
+        for r in rows:
+            if r["kind"] in ("present", "late"):
+                sh_of_day = fn(date.fromisoformat(r["date"]))
+                if sh_of_day:
+                    rep = sh_of_day; break
+        rep = rep or fn(a) or dflt
         mine = [z for z in adj if z["emp_id"] == e["id"]]
         x = {"bonus": sum(z["amount"] for z in mine if z["kind"] == "bonus"), "deduction": sum(z["amount"] for z in mine if z["kind"] == "deduction"),
              "ot_hours": sum(z["hours"] for z in mine if z["kind"] == "overtime"), "ot_amount": sum(z["amount"] for z in mine if z["kind"] == "overtime"),

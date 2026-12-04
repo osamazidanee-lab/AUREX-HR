@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.25"
+VERSION = "5.3.26"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -246,6 +246,7 @@ SECTIONS = {
     "loans": ("السلف والقروض", "wallet", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
     "adjust": ("مكافآت وإضافي", "gift", "#ec4899", "#f97316", "adjust", "إضافي بسعر مستقل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#3b82f6", "devices", "سحب وإرسال"),
+    "doors": ("بوابات الدخول", "lock", "#64748b", "#334155", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
     "reports": ("الحضور والتقارير", "chart", "#8b5cf6", "#3b82f6", "reports", "تأخير وغياب"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
     "rules": ("قواعد الرواتب", "settings", "#64748b", "#6366f1", "payroll.rules", "تأمين وضريبة ورصيد"),
@@ -260,7 +261,7 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#ec4899", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "reports", "auto", "mobile")),
+GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "auto", "mobile")),
           ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help"))]
 
 
@@ -411,16 +412,22 @@ class MainWindow(QMainWindow):
         # بالكامل (زر التكبير + سحب الحواف) بلا أي سقف لاحق يفرضه البرنامج — قبل هيك كان setMaximumSize يقفل
         # التكبير عند مقاس خاطئ (خصوصاً بجلسات AnyDesk اللي بترجع مقاس شاشة أصغر من الحقيقي)، فيصير البرنامج
         # "ثابت" ما بيتكبر ولا بياخد مساحة الشاشة الحقيقية مهما حاول المستخدم.
-        fit_window(self, 1320, 840, cap_max=False)
+        # تصميم جديد (حسب طلب المستخدم المباشر): واجهة أصغر بكثير افتراضياً — الشاشة الرئيسية فاضية تقريباً،
+        # وكل القوائم والإحصائيات (اللي كانت تاخد مساحة ضخمة دائماً) صارت "درج جانبي" مخفي افتراضياً، ما يظهر
+        # إلا بالضغط على زر ☰ الجانبي. هذا يحل المشكلتين الأساسيتين اللي اشتكى منهم المستخدم بالفحص المباشر:
+        # (أ) حجم الواجهة أكبر من اللازم دائماً، (ب) الأيقونات تطلع برا حدود الشريط وتختفي تحت الشاشة.
+        fit_window(self, 1180, 720, cap_max=False)
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
-        # شريط علوي: داكن كحلي (navheader) بدل الزجاج الذهبي الفاتح القديم — تصميم Main-Final.dc.html المعتمد.
-        self.bar = QFrame(); self.bar.setObjectName("navheader"); bv = QVBoxLayout(self.bar); bv.setContentsMargins(12, 8, 12, 6); bv.setSpacing(4)
-        # صفّ التحكم العلوي: زر الرئيسية + العنوان + الساعة والمستخدم. صفّ منفصل بذاته عن أيقونات
-        # الأقسام (تحته)، فما في شي بزاحمه أو يطلعه عن حدود الشاشة — يضل ظاهر دايماً بنفس المكان.
+        # شريط علوي رفيع: زر القائمة الجانبية + الرئيسية + العنوان + الساعة والمستخدم فقط — بلا أي شبكة
+        # أيقونات ضخمة هنا بعد اليوم (انتقلت بالكامل للدرج الجانبي self.drawer تحت).
+        self.bar = QFrame(); self.bar.setObjectName("navheader"); bv = QVBoxLayout(self.bar); bv.setContentsMargins(12, 8, 12, 8); bv.setSpacing(4)
         bl = QHBoxLayout(); bl.setContentsMargins(0, 0, 0, 0)
+        self.menu_btn = QPushButton("☰"); self.menu_btn.setObjectName("menubtn"); self.menu_btn.setFixedSize(42, 42)
+        self.menu_btn.setToolTip(T("إظهار/إخفاء قائمة الأقسام والإحصائيات")); self.menu_btn.clicked.connect(self._toggle_drawer)
+        bl.addWidget(self.menu_btn)
         self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#d4af37", "#b8860b", 30)); self.back.setIconSize(QSize(26, 26))
-        self.back.setFixedHeight(46); self.back.setMinimumWidth(46); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
+        self.back.setFixedHeight(42); self.back.setMinimumWidth(42); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
         self.clock = sys_pages.Clock(); self.clock.setToolTip(T("الوقت والتاريخ الآن")); bl.addWidget(self.clock)
@@ -428,25 +435,44 @@ class MainWindow(QMainWindow):
         langb = QPushButton("EN" if i18n.get_lang() == "ar" else "AR"); langb.setToolTip(T("تغيير اللغة / Switch language")); langb.setFixedWidth(40); langb.setObjectName("iconbtn")
         langb.clicked.connect(self._toggle_lang); bl.addWidget(langb)
         bv.addLayout(bl)
-        # أيقونات الأقسام: تخطيط FlowLayout يلتف لحاله على أي عدد أسطر يلزم حسب العرض الفعلي المتاح للنافذة —
-        # يضبط نفسه مع أي مقاس شاشة أو نافذة تلقائياً (بدل عدد أسطر ثابت سلفاً)، فما في أيقونة تنقطع أو تضيع.
-        self.dock_host = QWidget()
-        self.dock_flow = FlowLayout(self.dock_host, margin=2, hspacing=14, vspacing=10)
-        bv.addWidget(self.dock_host)
         root.addWidget(self.bar)
         # شريط ذهبي رفيع زخرفي تحت الشريط الداكن مباشرة (كما بتصميم Main-Final.dc.html).
         self.brandstrip = QFrame(); self.brandstrip.setObjectName("brandstrip"); self.brandstrip.setFixedHeight(6); root.addWidget(self.brandstrip)
-        self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
+        # جسم الصفحة: درج جانبي (مخفي افتراضياً) + منطقة المحتوى. QHBoxLayout عادي بيتولى هو نفسه إعادة
+        # توزيع المساحة تلقائياً لما الدرج يختفي/يظهر (setVisible فقط، بلا أي حساب مقاسات يدوي).
+        body = QHBoxLayout(); body.setSpacing(0); body.setContentsMargins(0, 0, 0, 0)
+        self.drawer = QFrame(); self.drawer.setObjectName("navdrawer"); self.drawer.setFixedWidth(300)
+        dv = QVBoxLayout(self.drawer); dv.setContentsMargins(0, 0, 0, 0); dv.setSpacing(0)
+        drawer_scroll = QScrollArea(); drawer_scroll.setWidgetResizable(True); drawer_scroll.setFrameShape(QFrame.NoFrame)
+        drawer_inner = QWidget(); drawer_inner.setObjectName("drawerinner"); dv2 = QVBoxLayout(drawer_inner); dv2.setContentsMargins(14, 14, 14, 14); dv2.setSpacing(12)
+        hd = QHBoxLayout(); hd.addWidget(brand_label(70))
+        tl = QVBoxLayout(); t = QLabel(T("مرحباً، %s 👋") % (user.get("full_name") or user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:16px")
+        s = QLabel(T("اختر قسماً")); s.setObjectName("hint"); tl.addWidget(t); tl.addWidget(s); hd.addLayout(tl, 1); dv2.addLayout(hd)
+        self.dash = pages.DashboardPage(repo, lc, compact=True); dv2.addWidget(self.dash)
+        dv2.addWidget(self._leave_balances_panel()); dv2.addWidget(self._devices_status_panel())
+        sep = QFrame(); sep.setObjectName("navsep"); sep.setFixedHeight(2); dv2.addWidget(sep)
+        # أيقونات الأقسام: تخطيط FlowLayout يلتف لحاله على أي عدد أعمدة يلزم حسب عرض الدرج — وبما إنه الآن
+        # داخل QScrollArea (لا QFrame/QVBoxLayout مباشر كالسابق)، الارتفاع الكلي بيُحسب وينسحب بشكل موثوق
+        # تماماً عبر آلية Qt القياسية لـ widgetResizable، فما ينعاد يصير عطل "الأيقونات تطلع برا الحدود".
+        self.dock_host = QWidget()
+        self.dock_flow = FlowLayout(self.dock_host, margin=2, hspacing=10, vspacing=10)
+        dv2.addWidget(self.dock_host); dv2.addStretch()
+        drawer_scroll.setWidget(drawer_inner); dv.addWidget(drawer_scroll)
+        self.drawer.setVisible(False)  # مخفي افتراضياً — "اخفي كل شي، يظهر بس بزر جانبي" كما طلب المستخدم
+        body.addWidget(self.drawer)
+        self.stack = QStackedWidget(); body.addWidget(self.stack, 1)
+        root.addLayout(body, 1)
         self.sections, self.index, self.pages, self.dock_items = {}, {}, {}, []
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
-                   "reports": lambda: pages.ReportsPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc), "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
+                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
+                   "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION)}
-        # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام) حتى ينعكس التجميع فعلياً بالشريط العلوي —
+        # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام) حتى ينعكس التجميع فعلياً بالدرج الجانبي —
         # فاصل رفيع + تسمية صغيرة قبل كل مجموعة (تطابقاً مع تجميع Main-Final.dc.html)، بدل كل الأيقونات
         # متتابعة بصفّ واحد بلا أي تمييز بينها كما كان سابقاً.
         first_group = True
@@ -464,7 +490,8 @@ class MainWindow(QMainWindow):
                 div = QFrame(); div.setObjectName("navdivider"); div.setFixedSize(2, 56); self.dock_flow.addWidget(div)
             tag = QLabel(T(gname)); tag.setObjectName("navgrouptag"); self.dock_flow.addWidget(tag)
             for key, title, ic, c1, c2 in visible:
-                item = DockItem(title, ic, c1, c2); item.btn.clicked.connect(lambda _=False, k=key: self.open(k))
+                item = DockItem(title, ic, c1, c2)
+                item.btn.clicked.connect(lambda _=False, k=key: self._open_from_drawer(k))
                 self.dock_flow.addWidget(item); self.dock_items.append(item)
             first_group = False
         self.mobile = None
@@ -489,32 +516,39 @@ class MainWindow(QMainWindow):
             t.start(120)
 
     def _rescale_icons_now(self):
-        """عامل القياس = نسبة المقاس الحالي (الأصغر من العرض/الارتفاع نسبةً لتصميم 1320×840 الأصلي) —
+        """عامل القياس = نسبة المقاس الحالي (الأصغر من العرض/الارتفاع نسبةً لتصميم 1180×720 الأصلي) —
         بحد أدنى وأقصى (انظر DockItem.rescale و GlassTile.set_scale) حتى تبقى الأيقونة مقروءة دائماً ولا
         تكبر بلا حدود على شاشة ضخمة ولا تختفي على نافذة صغيرة جداً."""
         try:
-            scale = min(self.width() / 1320.0, self.height() / 840.0)
+            scale = min(self.width() / 1180.0, self.height() / 720.0)
         except Exception:
             scale = 1.0
         for item in self.dock_items:
             item.rescale(scale)
         for tile in self.findChildren(GlassTile):
             tile.set_scale(scale)
-        # عطل حقيقي (مش طبيعي) اكتشفناه بالفحص المباشر على جهاز المستخدم: QVBoxLayout (bv) اللي فيه
-        # dock_host لا يعيد حساب ارتفاعه تلقائياً بشكل موثوق ليطابق عدد أسطر FlowLayout الفعلي عند تضييق
-        # النافذة — فإطار الشريط العلوي الداكن (self.bar) يبقى بارتفاعه القديم (الأقصر)، وتطلع مجموعات
-        # أقسام كاملة (مثلاً «الإدارة» و«الرواتب» لما يصيرو 3-4 أسطر بدل سطرين) فعلياً خارج حدوده وتتراكب
-        # فوق محتوى الصفحة تحته (بالضبط "الأيقونات تُخفى تحت الشاشة" اللي وصفه المستخدم). الحل: نفرض ارتفاع
-        # dock_host صراحة من heightForWidth الحقيقي لـ FlowLayout بدل الاعتماد على تحديث Qt التلقائي غير
-        # الموثوق مع تخطيطات مخصّصة كهاي.
+        # ملاحظة: عطل "الأيقونات تطلع برا الحدود" اللي اكتُشف سابقاً كان بسبب احتواء dock_host (بتخطيط
+        # FlowLayout) مباشرة داخل QFrame/QVBoxLayout (self.bar) اللي ما كان يحدّث ارتفاعه تلقائياً بشكل
+        # موثوق. بعد نقل dock_host ليصير داخل QScrollArea (self.drawer) بدل الشريط العلوي مباشرة، آلية Qt
+        # القياسية لـ widgetResizable تتولى حساب الارتفاع والتمرير بشكل صحيح دائماً، فما عاد في حاجة لأي
+        # إجبار يدوي هنا.
         try:
             w = self.dock_host.width()
             if w > 0:
-                h = self.dock_flow.heightForWidth(w)
-                self.dock_host.setMinimumHeight(h)
-                self.bar.layout().activate()
+                self.dock_host.setMinimumHeight(self.dock_flow.heightForWidth(w))
         except Exception:
             pass
+
+    def _toggle_drawer(self):
+        """زر ☰: يظهر/يخفي الدرج الجانبي (القوائم + الإحصائيات) — مخفي افتراضياً حتى تبقى الواجهة صغيرة
+        ومرتّبة، ويظهر فقط عند الحاجة الفعلية لاختيار قسم أو مراجعة الإحصائيات."""
+        self.drawer.setVisible(not self.drawer.isVisible())
+
+    def _open_from_drawer(self, key):
+        """فتح قسم من الدرج الجانبي، ثم إخفاء الدرج تلقائياً بعدها — فما تضل الواجهة مزاحمة الشاشة بعد
+        ما المستخدم اختار اللي يريده، وتصغر المساحة المستخدمة أوتوماتيكياً زي ما طلب بالضبط."""
+        self.open(key)
+        self.drawer.setVisible(False)
 
     def apply_mobile(self):
         """يشغّل/يوقف خادم ربط الجوال حسب الإعدادات؛ يرجع نص الخطأ إن فشل."""
@@ -638,44 +672,21 @@ class MainWindow(QMainWindow):
         return self.pages[key]
 
     def _home_page(self):
+        """الصفحة الرئيسية صارت فاضية عمداً (بلا إحصائيات ولا شبكة أيقونات مكرّرة) — كل هذا انتقل لدرج
+        جانبي واحد (self.drawer) يظهر فقط بالضغط على ☰، بناءً على طلب المستخدم المباشر بإخفاء كل شي
+        وعدم استهلاك مساحة الشاشة إلا عند الحاجة الفعلية. هون بس بطاقة ترحيب بسيطة وتذييل تعريفي."""
         from PySide6.QtWidgets import QScrollArea
-        inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(12); v.setContentsMargins(0, 0, 6, 0)
-        hd = QHBoxLayout(); hd.addWidget(brand_label(150))
-        tl = QVBoxLayout(); t = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:26px")
-        s = QLabel(T("اختر قسماً من الأيقونات الزجاجية — كل قسم بلمسة ألوان ناعمة متحركة")); s.setObjectName("hint"); tl.addStretch(); tl.addWidget(t); tl.addWidget(s); tl.addStretch(); hd.addLayout(tl, 1); v.addLayout(hd)
-        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True); v.addWidget(self.dash)
-        # صف عمليات سريع (أرصدة إجازات + حالة أجهزة) بين بطاقات الإحصائيات ومجموعات الأقسام، كما
-        # بتصميم Main-Final.dc.html — عمودان بسيطان بدل جداول كاملة حتى يناسبا مساحة الشاشة الرئيسية.
-        ops = QHBoxLayout(); ops.setSpacing(12)
-        ops.addWidget(self._leave_balances_panel(), 1); ops.addWidget(self._devices_status_panel(), 1)
-        v.addLayout(ops)
-
-        def group(gname, keys):
-            allowed = [k for k in keys if self.can(SECTIONS[k][4])]
-            if not allowed:
-                return None
-            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
-            # FlowLayout لا QHBoxLayout: صف ثابت بلا التفاف كان يقصّ (يخفي) آخر بلاطة أو أكثر من المجموعة لما
-            # عرضها الفعلي (حسب نسبة stretch مع المجموعات الأخرى بنفس الصف) أصغر من مجموع أقل عرض ممكن لكل
-            # بلاطاتها مجتمعة — وهذا بالضبط سبب "الأيقونات نصها مختفي" (خصوصاً مجموعة «الإدارة» اللي فيها 8
-            # بلاطات). FlowLayout بيلفّ البلاطات لسطر جديد تلقائياً بدل ما يقصّها، فما ضلت توجد.
-            row = FlowLayout(margin=0, hspacing=12, vspacing=12)
-            for k in allowed:
-                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
-            gl.addLayout(row); g.n = len(allowed); return g
-        gs = [group(n, k) for n, k in GROUPS]
-        if gs[0]:
-            v.addWidget(gs[0])
-        row2 = QHBoxLayout(); row2.setSpacing(12)
-        for g in gs[1:]:
-            if g:
-                row2.addWidget(g, g.n)
-        v.addLayout(row2)
-        # تذييل داكن بأسفل الصفحة الرئيسية (شريط تعريف/تواصل، كما بتصميم Main-Final.dc.html).
+        inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(16); v.setContentsMargins(0, 0, 6, 0); v.addStretch()
+        card = QFrame(); card.setObjectName("card"); cl = QVBoxLayout(card); cl.setContentsMargins(28, 26, 28, 26); cl.setSpacing(10); cl.setAlignment(Qt.AlignHCenter)
+        cl.addWidget(brand_label(110), 0, Qt.AlignHCenter)
+        t = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:24px"); t.setAlignment(Qt.AlignCenter)
+        s = QLabel(T("اضغط ☰ أعلى الشاشة لفتح قائمة الأقسام والإحصائيات")); s.setObjectName("hint"); s.setAlignment(Qt.AlignCenter)
+        cl.addWidget(t); cl.addWidget(s)
+        open_menu = QPushButton(T("☰ فتح القائمة")); open_menu.setObjectName("primary"); open_menu.clicked.connect(self._toggle_drawer); cl.addWidget(open_menu, 0, Qt.AlignHCenter)
+        v.addWidget(card, 0, Qt.AlignHCenter); v.addStretch()
         footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 14, 20, 14)
         fl.addWidget(QLabel(T("OZ_HR — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch(); fl.addWidget(QLabel("v%s" % VERSION))
         v.addWidget(footer)
-        v.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}"); return sc
 

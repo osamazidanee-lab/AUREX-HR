@@ -58,6 +58,14 @@ QLabel#navgrouptag { color: rgba(241,245,249,0.5); font-size: 10px; font-weight:
 /* تذييل داكن بأسفل الصفحة الرئيسية (شريط تواصل/علامة تجارية، كما بتصميم Main-Final.dc.html). */
 QFrame#navfooter { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0f1733, stop:1 #1b2550); border-radius: 16px; }
 QFrame#navfooter QLabel { color: rgba(241,245,249,0.85); font-size: 12px; }
+/* الدرج الجانبي الجديد (القوائم + الإحصائيات): مخفي افتراضياً، يظهر فقط بزر ☰ — بدل شريط أيقونات ضخم
+   ظاهر دائماً كان ياخذ مساحة الشاشة أكبر من اللازم (طلب المستخدم المباشر). */
+QFrame#navdrawer { background: rgba(255,255,255,0); border: none; border-right: 1px solid rgba(184,134,11,0.28); }
+QWidget#drawerinner { background: transparent; }
+QFrame#navsep { background: rgba(184,134,11,0.3); border: none; }
+QPushButton#menubtn { font-size: 18px; font-weight: 700; padding: 4px; border-radius: 10px; }
+QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #d4af37, stop:1 #b8860b); color: #1e1b0a; border: 1px solid #92400e; padding: 9px 22px; font-size: 14px; }
+QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #f5d37a, stop:1 #d4af37); }
 QLabel#title { font-size: 22px; font-weight: 700; color: #0f172a; }
 QLabel#hint { color: #64748b; }
 QLabel#clock { font-size: 20px; font-weight: 700; color: #92400e; }
