@@ -4,8 +4,8 @@ from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QRect, QThread, QTime, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPdfWriter, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-                               QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
+                               QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+                               QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, zkdevice
 from ..i18n import T
 
@@ -683,29 +683,147 @@ class DeviceDialog(QDialog):
         self.accept()
 
 
+class DeviceCard(QFrame):
+    """بطاقة جهاز بصمة واحدة: أيقونة ملوّنة حسب نوع الجهاز + الاسم + تفاصيله + حالة الاتصال (نقطة ملوّنة)
+    + أزرار إجراء سريعة (فحص/تعديل/حذف) — بديل عن صفّ الجدول القديم، مطابق لتصميم «إدارة متقدمة»."""
+    def __init__(self, dev, on_select, on_test, on_edit, on_del):
+        super().__init__(); self.dev = dev; self.setObjectName("devcard")
+        self.setCursor(Qt.PointingHandCursor)
+        h = QHBoxLayout(self); h.setContentsMargins(14, 10, 14, 10); h.setSpacing(12)
+        from . import theme
+        is_hik = (dev.get("brand") or "zkteco") == "hikvision"
+        connected = dev.get("_online")
+        icon_lbl = QLabel(); icon_lbl.setFixedSize(42, 42)
+        c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#6D5BD0", "#3730A3")
+        icon_lbl.setPixmap(theme.badge("device", c1, c2, 42).pixmap(42, 42))
+        icon_lbl.setStyleSheet("opacity:1" if connected is not False else "")
+        h.addWidget(icon_lbl)
+        meta = QVBoxLayout(); meta.setSpacing(2)
+        nm = QLabel(dev["name"] or T("(بلا اسم)")); nm.setObjectName("devname"); nm.setStyleSheet("font-weight:800; font-size:13px")
+        bits = ["Hikvision" if is_hik else "ZKTeco", "IP: %s" % dev["ip"]]
+        if dev.get("serial"):
+            bits.append("سيريال: %s" % dev["serial"])
+        bits.append("آخر مزامنة: %s" % (dev["last_sync"] or T("لم تتم بعد")))
+        sub = QLabel("   •   ".join(bits)); sub.setStyleSheet("color:#6b7280; font-size:11px"); sub.setWordWrap(True)
+        meta.addWidget(nm); meta.addWidget(sub)
+        h.addLayout(meta, 1)
+        self.pill = QLabel(""); self.pill.setAlignment(Qt.AlignCenter); self.pill.setFixedWidth(62)
+        h.addWidget(self.pill)
+        for txt, fn, tip in (("🔌", on_test, T("اختبار الاتصال")), ("✏️", on_edit, T("تعديل")), ("🗑", on_del, T("حذف"))):
+            b = QPushButton(txt); b.setFixedSize(30, 30); b.setToolTip(tip)
+            b.setProperty("perm", "devices.ops")
+            b.clicked.connect(lambda _=False, fn=fn, d=dev: fn(d))
+            h.addWidget(b)
+        self._on_select = on_select
+        self.set_status(connected)
+        self.set_selected(False)
+
+    def mousePressEvent(self, e):
+        self._on_select(self.dev); super().mousePressEvent(e)
+
+    def set_status(self, ok):
+        if ok is None:
+            self.pill.setText("⏳"); self.pill.setStyleSheet("color:#9ca3af; font-size:11px")
+        elif ok:
+            self.pill.setText(T("متصل")); self.pill.setStyleSheet("background:rgba(34,197,139,.15); color:#0b7a55; border-radius:9px; font-weight:700; font-size:11px; padding:4px 2px")
+        else:
+            self.pill.setText(T("منقطع")); self.pill.setStyleSheet("background:rgba(226,75,107,.15); color:#b01245; border-radius:9px; font-weight:700; font-size:11px; padding:4px 2px")
+
+    def set_selected(self, flag):
+        self.setStyleSheet("QFrame#devcard{border:%s; border-radius:14px; background:%s}"
+                            % (("2px solid #d4af37", "rgba(212,175,55,.06)") if flag else ("1px solid #e5e7eb", "#ffffff")))
+
+
 class DevicesPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "أجهزة البصمة", "أجهزة ZKTeco أو Hikvision على الشبكة: اختبار الاتصال، سحب الحضور والمستخدمين، إرسال الموظفين، ضبط الوقت")
-        self.t = make_table(["الجهاز", "النوع", "العنوان", "المنفذ", "السيريال", "آخر سحب"]); self.v.addWidget(self.t, 1)
+        stat_row = QHBoxLayout(); stat_row.setSpacing(10)
+        self.c_total = card(0, "إجمالي الأجهزة", "#2563eb"); self.c_on = card(0, "متصلة الآن", "#16a34a")
+        self.c_off = card(0, "منقطعة", "#dc2626"); self.c_fp = card(0, "بصمات مسجَّلة", "#d4af37")
+        for c in (self.c_total, self.c_on, self.c_off, self.c_fp):
+            stat_row.addWidget(c)
+        self.v.addLayout(stat_row)
         r1, r2 = QHBoxLayout(), QHBoxLayout()
-        for text, fn in (("➕ إضافة جهاز", self.on_add), ("✏️ تعديل", self.on_edit), ("🗑 حذف", self.on_del)):
+        for text, fn in (("➕ إضافة جهاز", self.on_add),):
             r1.addWidget(btn(text, fn, perm="devices.ops"))
-        for text, fn in (("🔌 اختبار الاتصال", self.on_test), ("⬇️ سحب الحضور", self.on_collect), ("👥 سحب المستخدمين", self.on_pull), ("⬆️ إرسال الموظفين للجهاز", self.on_push), ("🕒 ضبط الوقت", self.on_time)):
+        for text, fn in (("⬇️ سحب الحضور", self.on_collect), ("👥 سحب المستخدمين", self.on_pull), ("⬆️ إرسال الموظفين للجهاز", self.on_push), ("🕒 ضبط الوقت", self.on_time)):
             r2.addWidget(btn(text, fn, perm="devices.ops"))
         r1.addStretch(); self.v.addLayout(r1); self.v.addLayout(r2)
-        self.log_box = QPlainTextEdit(); self.log_box.setReadOnly(True); self.log_box.setMaximumHeight(150); self.v.addWidget(self.log_box)
-        self.rows = []; self.factory = None; self.refresh()
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame)
+        self.list_host = QWidget(); self.list_v = QVBoxLayout(self.list_host); self.list_v.setSpacing(8); self.list_v.addStretch()
+        scroll.setWidget(self.list_host); self.v.addWidget(scroll, 1)
+        self.log_box = QPlainTextEdit(); self.log_box.setReadOnly(True); self.log_box.setMaximumHeight(120); self.v.addWidget(self.log_box)
+        self.rows, self.cards, self.selected_id, self.factory = [], [], None, None
+        self.refresh()
 
     def refresh(self):
         self.rows = self.repo.devices()
-        fill(self.t, [(d["name"], "Hikvision" if (d.get("brand") or "zkteco") == "hikvision" else "ZKTeco",
-                       d["ip"], d["port"], d["serial"], d["last_sync"] or "—") for d in self.rows])
+        if self.selected_id not in {d["id"] for d in self.rows}:
+            self.selected_id = self.rows[0]["id"] if self.rows else None
+        while self.list_v.count() > 1:
+            w = self.list_v.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        self.cards = []
+        for d in self.rows:
+            c = DeviceCard(d, self._select, self._quick_test, self._quick_edit, self._quick_del)
+            c.set_selected(d["id"] == self.selected_id)
+            self.list_v.insertWidget(self.list_v.count() - 1, c)
+            self.cards.append(c)
+        total = len(self.rows)
+        self.c_total.big.setText(str(total)); self.c_fp.big.setText(str(len(self.repo.employees())))
+        self.c_on.big.setText("—"); self.c_off.big.setText("—")
+        self._probe_all()
+
+    def _probe_all(self):
+        """يفحص حالة الاتصال الحيّة لكل الأجهزة بخيط واحد بالخلفية (فحص منفذ سريع فقط، بلا تسجيل دخول كامل)."""
+        import socket
+        devs = list(self.rows)
+
+        def probe():
+            out = {}
+            for d in devs:
+                try:
+                    socket.create_connection((d["ip"], int(d["port"])), timeout=1.2).close(); out[d["id"]] = True
+                except Exception:
+                    out[d["id"]] = False
+            return out
+
+        def done(res, err):
+            if err or not res:
+                return
+            on = sum(1 for v in res.values() if v)
+            self.c_on.big.setText(str(on)); self.c_off.big.setText(str(len(res) - on))
+            for c in self.cards:
+                if c.dev["id"] in res:
+                    c.set_status(res[c.dev["id"]])
+        run_bg(self, probe, done)
+
+    def _select(self, dev):
+        self.selected_id = dev["id"]
+        for c in self.cards:
+            c.set_selected(c.dev["id"] == dev["id"])
+
+    def _quick_test(self, dev):
+        self._select(dev); self.on_test()
+
+    def _quick_edit(self, dev):
+        if not self.need("devices.ops"):
+            return
+        if DeviceDialog(self.repo, dev).exec() == QDialog.Accepted:
+            self.refresh()
+
+    def _quick_del(self, dev):
+        if not self.need("devices.ops"):
+            return
+        if ask(self, "حذف الجهاز «%s»؟ (بصماته المسحوبة تبقى)" % dev["name"]):
+            self.repo.delete_device(dev["id"]); self.refresh()
 
     def cur(self):
-        i = self.t.currentRow()
-        if not (0 <= i < len(self.rows)):
+        d = next((d for d in self.rows if d["id"] == self.selected_id), None)
+        if not d:
             say(self, "اختر جهازاً من القائمة أولاً"); return None
-        return self.rows[i]
+        return d
 
     def on_add(self):
         mx = self.lc.limits()[1]
@@ -734,17 +852,24 @@ class DevicesPage(Page):
             self.log_box.appendPlainText(("❌ فشل: %s" % err) if err else "✅ " + show(res)); self.refresh()
         run_bg(self, lambda: fn(d), done)
 
+    def _mod(self, d):
+        """يختار سائق الجهاز الصحيح (ZKTeco أو Hikvision) حسب brand المحفوظ على الجهاز — قبل هذا كانت كل
+        الأزرار (فحص/سحب/إرسال/ضبط وقت) تستعمل zkdevice دائماً حتى لو الجهاز Hikvision، فهاي الأزرار
+        ما كانت تشتغل فعلياً على أجهزة Hikvision رغم ظهورها بالواجهة."""
+        from .. import hikdevice
+        return hikdevice if (d.get("brand") or "zkteco") == "hikvision" else zkdevice
+
     def on_test(self):
         def show(steps):
             return "نتيجة الفحص:\n" + "\n".join("   %s %s: %s" % ("✔" if ok else "✘", n, m) for n, ok, m in steps)
-        self._go("اختبار الاتصال", lambda d: zkdevice.test(d, self.factory), show)
+        self._go("اختبار الاتصال", lambda d: self._mod(d).test(d, self.factory), show)
 
     def on_collect(self):
-        self._go("سحب الحضور", lambda d: zkdevice.collect(self.repo, d, self.lc.limits()[0], self.factory),
+        self._go("سحب الحضور", lambda d: self._mod(d).collect(self.repo, d, self.lc.limits()[0], self.factory),
                  lambda r: "تم: %(new)d بصمة جديدة من %(total)d (مستخدمو الجهاز %(users)d، جدد %(new_users)d) خلال %(seconds)s ث" % r + ("، تجاوز حد الترخيص: %d" % r["skipped"] if r["skipped"] else ""))
 
     def on_pull(self):
-        self._go("سحب المستخدمين", lambda d: zkdevice.pull_users(self.repo, d, False, self.lc.limits()[0], self.factory),
+        self._go("سحب المستخدمين", lambda d: self._mod(d).pull_users(self.repo, d, False, self.lc.limits()[0], self.factory),
                  lambda r: "تم: %(total)d مستخدم (جدد %(new)d، محدّثون %(updated)d)" % r)
 
     def on_push(self):
@@ -754,10 +879,10 @@ class DevicesPage(Page):
                 if r.get("truncated"):
                     msg += "\n⚠️ الاسم طويل وانقصّ على الجهاز (حد %d حرفاً) لهؤلاء:\n   " % zkdevice.NAME_MAX + "\n   ".join(r["truncated"])
                 return msg
-            self._go("إرسال الموظفين", lambda d: zkdevice.push_users(self.repo, d, self.factory), show)
+            self._go("إرسال الموظفين", lambda d: self._mod(d).push_users(self.repo, d, self.factory), show)
 
     def on_time(self):
-        self._go("ضبط وقت الجهاز", lambda d: zkdevice.set_time(d, self.factory), lambda r: "تم ضبط وقت الجهاز على وقت هذا الكمبيوتر")
+        self._go("ضبط وقت الجهاز", lambda d: self._mod(d).set_time(d, self.factory), lambda r: "تم ضبط وقت الجهاز على وقت هذا الكمبيوتر")
 
 
 # ------------------------------------------------------------------ الحضور والتقارير
