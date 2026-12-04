@@ -119,6 +119,17 @@ def test(dev, factory=None):
     return steps
 
 
+def device_name(dev, factory=None):
+    """يسحب اسم الجهاز كما هو مضبوط عليه نفسه (deviceName) عبر ISAPI، لتعبئة حقل الاسم تلقائياً بدل الكتابة
+    اليدوية. يرجع None لو تعذّر الاتصال أو ما كان في اسم."""
+    c = _conn(dev, factory)
+    try:
+        info = _json(c.get("/ISAPI/System/deviceInfo?format=json")).get("DeviceInfo", {})
+        return (info.get("deviceName") or "").strip() or None
+    except Exception:
+        return None
+
+
 # ------------------------------------------------------------------ مستخدمون
 class _HikUser:
     """شكل موحّد يطابق واجهة pyzk (user_id/name/card/uid) ليُعاد استخدام zkdevice.upsert_users دون تكرار."""

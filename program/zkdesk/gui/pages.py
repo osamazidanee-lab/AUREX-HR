@@ -596,6 +596,10 @@ class DeviceDialog(QDialog):
     def __init__(self, repo, dev=None):
         super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle(T("جهاز بصمة")); fit_window(self, 460, 420, margin=24, min_w=0, min_h=0); d = dev or {}; f = rtl_form(QFormLayout(self))
         self.name, self.ip = QLineEdit(d.get("name", "")), QLineEdit(d.get("ip", "")); self.ip.setPlaceholderText("192.168.1.201"); self.ip.setLayoutDirection(Qt.LeftToRight)
+        self.name.setPlaceholderText("يُسحب تلقائياً من إعدادات الجهاز نفسه، أو اكتبه يدوياً")
+        self.name_pull = QPushButton("🔄"); self.name_pull.setToolTip(T("سحب اسم الجهاز تلقائياً من الجهاز نفسه")); self.name_pull.setFixedWidth(34)
+        self.name_pull.clicked.connect(self.pull_name)
+        name_row = QHBoxLayout(); name_row.setContentsMargins(0, 0, 0, 0); name_row.addWidget(self.name, 1); name_row.addWidget(self.name_pull)
         self.brand = QComboBox()
         for label, val in BRANDS:
             self.brand.addItem(label, val)
@@ -605,7 +609,7 @@ class DeviceDialog(QDialog):
         self.http_user = QLineEdit(d.get("http_user", "")); self.http_user.setLayoutDirection(Qt.LeftToRight)
         self.http_pass = QLineEdit(d.get("http_pass", "")); self.http_pass.setEchoMode(QLineEdit.Password); self.http_pass.setLayoutDirection(Qt.LeftToRight)
 
-        f.addRow("اسم الجهاز", self.name)
+        f.addRow("اسم الجهاز", name_row)
         f.addRow("عنوان IP", self.ip)
         f.addRow("نوع الجهاز", self.brand)
         f.addRow("المنفذ", self.port)
@@ -635,6 +639,24 @@ class DeviceDialog(QDialog):
         self.pw_lab.setVisible(not is_hik); self.pw.setVisible(not is_hik)
         for w in (self.user_lab, self.http_user, self.pass_lab, self.http_pass):
             w.setVisible(is_hik)
+
+    def pull_name(self):
+        """يسحب اسم الجهاز كما هو مضبوط عليه نفسه (بدل كتابته يدوياً) ويعبّئ حقل الاسم به."""
+        from .. import zkdevice, hikdevice
+        ip = self.ip.text().strip()
+        if not ip:
+            return say(self, "اكتب عنوان IP أولاً", True)
+        d = {"ip": ip, "port": self.port.value(), "password": self.pw.value(),
+             "http_user": self.http_user.text().strip(), "http_pass": self.http_pass.text()}
+        mod = hikdevice if self._cur_brand() == "hikvision" else zkdevice
+        self.name_pull.setEnabled(False)
+
+        def done(nm, err):
+            self.name_pull.setEnabled(True)
+            if err or not nm:
+                return say(self, "تعذّر سحب اسم الجهاز تلقائياً، اكتبه يدوياً", True)
+            self.name.setText(nm)
+        run_bg(self, lambda: mod.device_name(d, self.factory), done)
 
     def check(self):
         """يفحص الجهاز بالقيم المكتوبة قبل الحفظ (الشبكة، الاتصال، المعلومات، الساعة)."""

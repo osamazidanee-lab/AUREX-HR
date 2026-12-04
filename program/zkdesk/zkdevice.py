@@ -74,6 +74,21 @@ def test(dev, factory=None):
     return steps
 
 
+def device_name(dev, factory=None):
+    """يسحب اسم الجهاز كما هو مضبوط عليه نفسه عبر get_device_name()، لتعبئة حقل الاسم تلقائياً بدل الكتابة
+    اليدوية. يرجع None لو تعذّر الاتصال أو ما كان في اسم."""
+    c = None
+    try:
+        c = _conn(dev, factory)
+        nm = (c.get_device_name() or "").strip()
+        return nm or None
+    except Exception:
+        return None
+    finally:
+        if c:
+            _bye(c)
+
+
 def upsert_users(repo, users, overwrite=False, max_emp=0):
     new = upd = skipped = 0
     have = {e["code"]: e for e in repo.employees(active_only=False)}
