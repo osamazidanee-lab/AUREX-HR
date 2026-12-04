@@ -71,7 +71,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
         def enable_device(s): pass
         def disconnect(s): pass
     dev.factory = lambda d: NS(connect=lambda: Conn())
-    repo.save_device(None, "المدخل", "10.0.0.5"); dev.refresh(); dev.t.setCurrentCell(0, 0)
+    repo.save_device(None, "المدخل", "10.0.0.5"); dev.refresh()  # refresh() يحدّد أول جهاز تلقائياً (dev.selected_id)
     dev.on_test(); dev.on_collect(); dev.on_pull(); dev.on_time()
     assert "SN123" in repo.devices()[0]["serial"] and len(repo.employees()) == 2
     assert "✅" in dev.log_box.toPlainText() and "❌" not in dev.log_box.toPlainText(), dev.log_box.toPlainText()

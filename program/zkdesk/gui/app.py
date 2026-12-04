@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.17"
+VERSION = "5.3.18"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -388,7 +388,6 @@ class MainWindow(QMainWindow):
         # التكبير عند مقاس خاطئ (خصوصاً بجلسات AnyDesk اللي بترجع مقاس شاشة أصغر من الحقيقي)، فيصير البرنامج
         # "ثابت" ما بيتكبر ولا بياخد مساحة الشاشة الحقيقية مهما حاول المستخدم.
         fit_window(self, 1320, 840, cap_max=False)
-        self.setMinimumSize(900, 560)  # حد أدنى معقول بس بلا حد أقصى
         self.bg = AnimatedBackground(); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي

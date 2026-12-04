@@ -5,7 +5,7 @@ from PySide6.QtCore import QDate, QRect, QThread, QTime, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPdfWriter, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
+                               QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, zkdevice
 from ..i18n import T
 
@@ -692,11 +692,9 @@ class DeviceCard(QFrame):
         h = QHBoxLayout(self); h.setContentsMargins(14, 10, 14, 10); h.setSpacing(12)
         from . import theme
         is_hik = (dev.get("brand") or "zkteco") == "hikvision"
-        connected = dev.get("_online")
         icon_lbl = QLabel(); icon_lbl.setFixedSize(42, 42)
         c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#6D5BD0", "#3730A3")
         icon_lbl.setPixmap(theme.badge("device", c1, c2, 42).pixmap(42, 42))
-        icon_lbl.setStyleSheet("opacity:1" if connected is not False else "")
         h.addWidget(icon_lbl)
         meta = QVBoxLayout(); meta.setSpacing(2)
         nm = QLabel(dev["name"] or T("(بلا اسم)")); nm.setObjectName("devname"); nm.setStyleSheet("font-weight:800; font-size:13px")
@@ -715,7 +713,7 @@ class DeviceCard(QFrame):
             b.clicked.connect(lambda _=False, fn=fn, d=dev: fn(d))
             h.addWidget(b)
         self._on_select = on_select
-        self.set_status(connected)
+        self.set_status(None)
         self.set_selected(False)
 
     def mousePressEvent(self, e):
@@ -773,18 +771,20 @@ class DevicesPage(Page):
         total = len(self.rows)
         self.c_total.big.setText(str(total)); self.c_fp.big.setText(str(len(self.repo.employees())))
         self.c_on.big.setText("—"); self.c_off.big.setText("—")
+        self.apply_perms()  # بطاقات الأجهزة تُعاد بناؤها بكل refresh()، فلازم نعيد تطبيق الصلاحيات على أزرارها الجديدة
         self._probe_all()
 
     def _probe_all(self):
         """يفحص حالة الاتصال الحيّة لكل الأجهزة بخيط واحد بالخلفية (فحص منفذ سريع فقط، بلا تسجيل دخول كامل)."""
         import socket
         devs = list(self.rows)
+        timeout = 0.05 if SYNC else 1.2  # الاختبارات (SYNC=True) تشغّل هذا بلا خيط فتبقى سريعة بمهلة قصيرة جداً
 
         def probe():
             out = {}
             for d in devs:
                 try:
-                    socket.create_connection((d["ip"], int(d["port"])), timeout=1.2).close(); out[d["id"]] = True
+                    socket.create_connection((d["ip"], int(d["port"])), timeout=timeout).close(); out[d["id"]] = True
                 except Exception:
                     out[d["id"]] = False
             return out
