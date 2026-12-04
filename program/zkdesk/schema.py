@@ -86,7 +86,10 @@ EMP_NEW = [("ot_rate", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAU
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
 DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
            ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
-           ("http_pass", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+           ("http_pass", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+           # الغرض من الجهاز: 'attendance' (حضور وانصراف، الافتراضي) أو 'door' (فتح أبواب فقط — بصماته
+           # لا تُحتسب حضوراً، تُسجَّل في سجل التدقيق فقط حتى لا تُفسَد حسابات الحضور/الرواتب بالخطأ)
+           ("punch_mode", "NVARCHAR(20) NOT NULL DEFAULT 'attendance'", "TEXT NOT NULL DEFAULT 'attendance'")]
 
 
 def _upgrade(db, table, new_cols):

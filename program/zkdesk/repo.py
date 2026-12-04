@@ -104,18 +104,21 @@ class Repo:
     def device(self, did):
         return self.db.one("SELECT * FROM devices WHERE id=?", (did,))
 
-    def save_device(self, did, name, ip, port=4370, password=0, brand="zkteco", http_user="", http_pass=""):
+    def save_device(self, did, name, ip, port=4370, password=0, brand="zkteco", http_user="", http_pass="", punch_mode="attendance"):
         name, ip = name.strip(), ip.strip()
         brand = (brand or "zkteco").strip().lower()
         if brand not in ("zkteco", "hikvision"):
             brand = "zkteco"
+        punch_mode = (punch_mode or "attendance").strip().lower()
+        if punch_mode not in ("attendance", "door"):
+            punch_mode = "attendance"
         if not name or not ip:
             raise ValueError("اسم الجهاز وعنوانه (IP) مطلوبان")
         data = {"name": name, "ip": ip, "port": int(port), "password": int(password or 0),
-                "brand": brand, "http_user": (http_user or "").strip(), "http_pass": http_pass or ""}
+                "brand": brand, "http_user": (http_user or "").strip(), "http_pass": http_pass or "", "punch_mode": punch_mode}
         if did:
-            self.db.x("UPDATE devices SET name=?,ip=?,port=?,password=?,brand=?,http_user=?,http_pass=? WHERE id=?",
-                      (name, ip, data["port"], data["password"], brand, data["http_user"], data["http_pass"], did)); return did
+            self.db.x("UPDATE devices SET name=?,ip=?,port=?,password=?,brand=?,http_user=?,http_pass=?,punch_mode=? WHERE id=?",
+                      (name, ip, data["port"], data["password"], brand, data["http_user"], data["http_pass"], punch_mode, did)); return did
         return self.db.insert("devices", data)
 
     def delete_device(self, did):

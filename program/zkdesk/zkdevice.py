@@ -115,6 +115,19 @@ def upsert_users(repo, users, overwrite=False, max_emp=0):
     return new, upd, skipped
 
 
+def store_punches(repo, dev, rows):
+    """يخزّن سجلات البصمة حسب الغرض المضبوط على الجهاز (punch_mode):
+    'attendance' (افتراضي) تُحفظ بجدول الحضور العادي وتدخل بحساب الدوام والرواتب كالمعتاد.
+    'door' (فتح أبواب فقط) لا تُحتسب حضوراً أبداً — لو احتُسبت كانت ستُفسِد حساب الحضور والرواتب (أول/آخر
+    بصمة باليوم)، فتُسجَّل فقط بسجل التدقيق لإبقاء أثر لها بلا التأثير على الحسابات."""
+    if (dev.get("punch_mode") or "attendance") == "door":
+        who = "جهاز: %s" % (dev.get("name") or dev.get("ip") or "")
+        for code, ts, status, punch in rows:
+            repo.audit(who, "فتح باب — الموظف رقم %s الساعة %s" % (code, ts))
+        return {"door": True, "count": len(rows)}
+    return {"door": False, "new": repo.add_punches(dev["id"], rows)}
+
+
 def collect(repo, dev, max_emp=0, factory=None):
     """سحب سجلات الحضور والمستخدمين وحفظها."""
     if _is_hikvision(dev):
@@ -133,10 +146,13 @@ def collect(repo, dev, max_emp=0, factory=None):
         if c:
             _bye(c)
     rows = [(str(a.user_id), a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch) for a in atts if getattr(a, "timestamp", None)]
-    new = repo.add_punches(dev["id"], rows)
+    pr = store_punches(repo, dev, rows)
     nu, uu, sk = upsert_users(repo, users, False, max_emp)
     repo.mark_synced(dev["id"], serial)
-    return {"new": new, "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": round(time.time() - t0, 1)}
+    secs = round(time.time() - t0, 1)
+    if pr["door"]:
+        return {"door": True, "count": pr["count"], "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
+    return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
 
 
 def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):

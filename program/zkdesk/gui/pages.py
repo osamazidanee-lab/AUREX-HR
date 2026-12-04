@@ -609,9 +609,19 @@ class DeviceDialog(QDialog):
         self.http_user = QLineEdit(d.get("http_user", "")); self.http_user.setLayoutDirection(Qt.LeftToRight)
         self.http_pass = QLineEdit(d.get("http_pass", "")); self.http_pass.setEchoMode(QLineEdit.Password); self.http_pass.setLayoutDirection(Qt.LeftToRight)
 
+        self.purpose = QComboBox()
+        self.purpose.addItem(T("👆 حضور وانصراف (بصماته تُحتسب في كشف الرواتب)"), "attendance")
+        self.purpose.addItem(T("🔐 فتح أبواب فقط (بصماته لا تُحتسب حضوراً، تُسجَّل بسجل التدقيق فقط)"), "door")
+        self.purpose.setCurrentIndex(1 if (d.get("punch_mode") or "attendance") == "door" else 0)
+        self.purpose_hint = QLabel(""); self.purpose_hint.setWordWrap(True); self.purpose_hint.setStyleSheet("color:#6b7280; font-size:11px")
+        self.purpose.currentIndexChanged.connect(self._sync_purpose_hint)
+        self._sync_purpose_hint()
+
         f.addRow("اسم الجهاز", name_row)
         f.addRow("عنوان IP", self.ip)
         f.addRow("نوع الجهاز", self.brand)
+        f.addRow("الغرض من هذا الجهاز", self.purpose)
+        f.addRow("", self.purpose_hint)
         f.addRow("المنفذ", self.port)
         self.pw_lab = QLabel("كلمة سر الاتصال (0 = بلا)"); f.addRow(self.pw_lab, self.pw)
         self.user_lab = QLabel("اسم المستخدم (ISAPI)"); f.addRow(self.user_lab, self.http_user)
@@ -628,6 +638,13 @@ class DeviceDialog(QDialog):
 
     def _cur_brand(self):
         return self.brand.currentData()
+
+    def _sync_purpose_hint(self):
+        is_door = self.purpose.currentData() == "door"
+        self.purpose_hint.setText(
+            T("هذا الجهاز مخصَّص لفتح الأبواب فقط: بصماته لن تدخل حساب الحضور أو الرواتب أبداً، وستظهر فقط في «سجل التدقيق».")
+            if is_door else
+            T("هذا الجهاز لتسجيل دخول وخروج الموظفين: بصماته تُحتسب في الحضور وكشف الرواتب كالمعتاد."))
 
     def _sync_brand(self):
         """يبدّل الحقول الظاهرة حسب نوع الجهاز، ويقترح المنفذ الشائع لكل نوع (دون الكتابة فوق قيمة أدخلها المستخدم يدوياً)."""
@@ -677,7 +694,8 @@ class DeviceDialog(QDialog):
     def save(self):
         try:
             self.repo.save_device(self.dev["id"] if self.dev else None, self.name.text(), self.ip.text(), self.port.value(), self.pw.value(),
-                                   brand=self._cur_brand(), http_user=self.http_user.text().strip(), http_pass=self.http_pass.text())
+                                   brand=self._cur_brand(), http_user=self.http_user.text().strip(), http_pass=self.http_pass.text(),
+                                   punch_mode=self.purpose.currentData())
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()
@@ -692,13 +710,20 @@ class DeviceCard(QFrame):
         h = QHBoxLayout(self); h.setContentsMargins(14, 10, 14, 10); h.setSpacing(12)
         from . import theme
         is_hik = (dev.get("brand") or "zkteco") == "hikvision"
+        is_door = (dev.get("punch_mode") or "attendance") == "door"
         icon_lbl = QLabel(); icon_lbl.setFixedSize(42, 42)
-        c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#6D5BD0", "#3730A3")
-        icon_lbl.setPixmap(theme.badge("device", c1, c2, 42).pixmap(42, 42))
+        if is_door:
+            c1, c2 = "#d4af37", "#8a6d1c"
+            icon_lbl.setPixmap(theme.badge("lock", c1, c2, 42).pixmap(42, 42))
+            icon_lbl.setToolTip(T("جهاز فتح أبواب — بصماته لا تُحتسب حضوراً"))
+        else:
+            c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#6D5BD0", "#3730A3")
+            icon_lbl.setPixmap(theme.badge("device", c1, c2, 42).pixmap(42, 42))
         h.addWidget(icon_lbl)
         meta = QVBoxLayout(); meta.setSpacing(2)
         nm = QLabel(dev["name"] or T("(بلا اسم)")); nm.setObjectName("devname"); nm.setStyleSheet("font-weight:800; font-size:13px")
         bits = ["Hikvision" if is_hik else "ZKTeco", "IP: %s" % dev["ip"]]
+        bits.append("🔐 فتح أبواب" if is_door else "👆 حضور وانصراف")
         if dev.get("serial"):
             bits.append("سيريال: %s" % dev["serial"])
         bits.append("آخر مزامنة: %s" % (dev["last_sync"] or T("لم تتم بعد")))
@@ -852,24 +877,22 @@ class DevicesPage(Page):
             self.log_box.appendPlainText(("❌ فشل: %s" % err) if err else "✅ " + show(res)); self.refresh()
         run_bg(self, lambda: fn(d), done)
 
-    def _mod(self, d):
-        """يختار سائق الجهاز الصحيح (ZKTeco أو Hikvision) حسب brand المحفوظ على الجهاز — قبل هذا كانت كل
-        الأزرار (فحص/سحب/إرسال/ضبط وقت) تستعمل zkdevice دائماً حتى لو الجهاز Hikvision، فهاي الأزرار
-        ما كانت تشتغل فعلياً على أجهزة Hikvision رغم ظهورها بالواجهة."""
-        from .. import hikdevice
-        return hikdevice if (d.get("brand") or "zkteco") == "hikvision" else zkdevice
-
     def on_test(self):
+        # zkdevice.test/collect/pull_users/push_users/set_time كلها تفحص brand الجهاز داخلياً وتُحوِّل
+        # العملية لسائق Hikvision عند الحاجة (انظر zkdevice._is_hikvision) — ما في داعي لاختيار السائق هون.
         def show(steps):
             return "نتيجة الفحص:\n" + "\n".join("   %s %s: %s" % ("✔" if ok else "✘", n, m) for n, ok, m in steps)
-        self._go("اختبار الاتصال", lambda d: self._mod(d).test(d, self.factory), show)
+        self._go("اختبار الاتصال", lambda d: zkdevice.test(d, self.factory), show)
 
     def on_collect(self):
-        self._go("سحب الحضور", lambda d: self._mod(d).collect(self.repo, d, self.lc.limits()[0], self.factory),
-                 lambda r: "تم: %(new)d بصمة جديدة من %(total)d (مستخدمو الجهاز %(users)d، جدد %(new_users)d) خلال %(seconds)s ث" % r + ("، تجاوز حد الترخيص: %d" % r["skipped"] if r["skipped"] else ""))
+        def show(r):
+            if r.get("door"):
+                return "تم: %(count)d بصمة فتح باب (هذا الجهاز مخصَّص لفتح الأبواب — ما احتُسبت حضوراً، سُجِّلت بسجل التدقيق) خلال %(seconds)s ث" % r
+            return "تم: %(new)d بصمة جديدة من %(total)d (مستخدمو الجهاز %(users)d، جدد %(new_users)d) خلال %(seconds)s ث" % r + ("، تجاوز حد الترخيص: %d" % r["skipped"] if r["skipped"] else "")
+        self._go("سحب الحضور", lambda d: zkdevice.collect(self.repo, d, self.lc.limits()[0], self.factory), show)
 
     def on_pull(self):
-        self._go("سحب المستخدمين", lambda d: self._mod(d).pull_users(self.repo, d, False, self.lc.limits()[0], self.factory),
+        self._go("سحب المستخدمين", lambda d: zkdevice.pull_users(self.repo, d, False, self.lc.limits()[0], self.factory),
                  lambda r: "تم: %(total)d مستخدم (جدد %(new)d، محدّثون %(updated)d)" % r)
 
     def on_push(self):
@@ -879,10 +902,10 @@ class DevicesPage(Page):
                 if r.get("truncated"):
                     msg += "\n⚠️ الاسم طويل وانقصّ على الجهاز (حد %d حرفاً) لهؤلاء:\n   " % zkdevice.NAME_MAX + "\n   ".join(r["truncated"])
                 return msg
-            self._go("إرسال الموظفين", lambda d: self._mod(d).push_users(self.repo, d, self.factory), show)
+            self._go("إرسال الموظفين", lambda d: zkdevice.push_users(self.repo, d, self.factory), show)
 
     def on_time(self):
-        self._go("ضبط وقت الجهاز", lambda d: self._mod(d).set_time(d, self.factory), lambda r: "تم ضبط وقت الجهاز على وقت هذا الكمبيوتر")
+        self._go("ضبط وقت الجهاز", lambda d: zkdevice.set_time(d, self.factory), lambda r: "تم ضبط وقت الجهاز على وقت هذا الكمبيوتر")
 
 
 # ------------------------------------------------------------------ الحضور والتقارير
@@ -963,11 +986,26 @@ class PayrollPage(Page):
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.v.addWidget(self.t, 1); self.data = []; self.res = []; self.refresh()
 
     def refresh(self):
-        self.res = A.month_all(self.repo, self.m.currentText())
-        self.data = [(x["emp"]["code"], x["emp"]["name"], "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", x["s"]["hours"], x["s"]["ot"], x["s"]["absent"] + x["s"]["unpaid_days"],
-                      x["pay"]["gross"], x["pay"]["deduct"], x["pay"]["ot_pay"], x["pay"]["ot_manual"], x["pay"]["allow"], x["pay"]["bonus"], x["pay"]["other_deduct"],
-                      x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
-        fill(self.t, self.data); self.total.setText("<b>إجمالي الصافي: %.2f</b>" % sum(r[-1] for r in self.data))
+        """حساب رواتب كل الموظفين (شهر كامل × كل الموظفين) عملية ثقيلة حسابياً — كانت تُنفَّذ مباشرة على
+        خيط الواجهة في كل مرة تُفتح هذه الصفحة أو يتغيّر الشهر، فتُجمِّد النافذة (علامة "لا يستجيب" +
+        شاشة سوداء) مع عدد موظفين كبير، تماماً كمشكلة التعليق عند الإغلاق اللي صُلحت سابقاً. الحل نفسه:
+        تنفيذها بخيط خلفية ومنع تكرار الطلب أثناء التحميل."""
+        if getattr(self, "_loading", False):
+            return
+        self._loading = True
+        self.m.setEnabled(False); self.total.setText(T("⏳ جارٍ حساب الرواتب ..."))
+        month = self.m.currentText()
+
+        def done(res, err):
+            self._loading = False; self.m.setEnabled(True)
+            if err:
+                self.total.setText(""); return say(self, "تعذّر حساب الرواتب: %s" % err, True)
+            self.res = res
+            self.data = [(x["emp"]["code"], x["emp"]["name"], "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", x["s"]["hours"], x["s"]["ot"], x["s"]["absent"] + x["s"]["unpaid_days"],
+                          x["pay"]["gross"], x["pay"]["deduct"], x["pay"]["ot_pay"], x["pay"]["ot_manual"], x["pay"]["allow"], x["pay"]["bonus"], x["pay"]["other_deduct"],
+                          x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
+            fill(self.t, self.data); self.total.setText("<b>إجمالي الصافي: %.2f</b>" % sum(r[-1] for r in self.data))
+        run_bg(self, lambda: A.month_all(self.repo, month), done)
 
     def export(self):
         if export_table(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self.data + [("", "الإجمالي") + ("",) * 14 + (round(sum(r[-1] for r in self.data), 2),)], "payroll_%s" % self.m.currentText()):

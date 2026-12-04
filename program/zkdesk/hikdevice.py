@@ -224,7 +224,7 @@ def collect(repo, dev, max_emp=0, factory=None):
     atts = [_HikPunch(e) for e in _search_events(c, fmt(start), fmt(end))]
     rows = [(a.user_id, a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch)
             for a in atts if a.user_id and a.timestamp]
-    new = repo.add_punches(dev["id"], rows)
+    pr = zkdevice.store_punches(repo, dev, rows)
     users = [_HikUser(u) for u in _search_users(c)]
     nu, uu, sk = zkdevice.upsert_users(repo, users, False, max_emp)
     try:
@@ -233,8 +233,10 @@ def collect(repo, dev, max_emp=0, factory=None):
     except Exception:
         serial = ""
     repo.mark_synced(dev["id"], serial)
-    return {"new": new, "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk,
-            "seconds": round(time.time() - t0, 1)}
+    secs = round(time.time() - t0, 1)
+    if pr["door"]:
+        return {"door": True, "count": pr["count"], "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
+    return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
 
 
 def set_time(dev, factory=None):
