@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.19"
+VERSION = "5.3.20"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -333,17 +333,27 @@ class FlowLayout(QLayout):
 
 
 class DockButton(QPushButton):
-    """زر شريط علوي زجاجي (نمط A المعتمد): يرتفع ويكبر مع توهّج عند المرور، وينكمش عند الضغط — بحركة Qt فعلية."""
+    """زر شريط علوي زجاجي (نمط A المعتمد): يرتفع ويكبر مع توهّج عند المرور، وينكمش عند الضغط — بحركة Qt فعلية.
+    حجمه الأساسي (_base) مش ثابت دائماً: MainWindow يعيد ضبطه (rescale) حسب مقاس النافذة الفعلي، فالأيقونة
+    تكبر مع تكبير النافذة وتصغر معها، وتبقى دائماً داخل حدود الشاشة بلا فيض."""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("dock")
-        self.setMinimumSize(48, 48); self.setMaximumSize(66, 66)
         self._base = QSize(56, 56)
+        self.setMinimumSize(48, 48); self.setMaximumSize(66, 66)
         self._anim = QPropertyAnimation(self, b"geometry", self)
         self._anim.setDuration(160); self._anim.setEasingCurve(QEasingCurve.OutBack)
 
     def sizeHint(self):
         return self._base
+
+    def set_base(self, size):
+        """يغيّر الحجم الأساسي للزر (استدعاؤه من MainWindow.rescale_icons عند تغيّر مقاس النافذة).
+        setMinimumSize/setMaximumSize تستدعيان updateGeometry() تلقائياً، فتُعاد صفّ FlowLayout الأب
+        بالحجم الجديد بلا حاجة لـ resize() يدوي يتعارض مع نظام التخطيط."""
+        self._base = QSize(size, size)
+        self.setMinimumSize(max(32, size - 8), max(32, size - 8))
+        self.setMaximumSize(size + 10, size + 10)
 
     def _grow_to(self, delta):
         c = self.geometry().center()
@@ -365,14 +375,28 @@ class DockButton(QPushButton):
 
 
 class DockItem(QWidget):
-    """أيقونة الشريط العلوي الزجاجية + اسم القسم الصغير تحتها (حسب التصميم A المعتمد)."""
+    """أيقونة الشريط العلوي الزجاجية + اسم القسم الصغير تحتها (حسب التصميم A المعتمد). يحتفظ بأيقونته
+    ولونيها ليعيد رسمها بحجم مختلف عند rescale (تكبير/تصغير النافذة) بدل حجم ثابت دائماً."""
     def __init__(self, title, ic, c1, c2, parent=None):
         super().__init__(parent)
+        self.title, self.ic, self.c1, self.c2 = title, ic, c1, c2
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(3)
-        self.btn = DockButton(); self.btn.setIcon(theme.badge(ic, c1, c2, 48)); self.btn.setIconSize(QSize(42, 42)); self.btn.setToolTip(title)
+        self.btn = DockButton(); self.btn.setToolTip(title)
         self.cap = QLabel(title); self.cap.setObjectName("dockcap"); self.cap.setAlignment(Qt.AlignCenter)
-        self.cap.setWordWrap(True); self.cap.setMaximumWidth(88); self.cap.setMinimumWidth(88)
+        self.cap.setWordWrap(True)
         v.addWidget(self.btn, 0, Qt.AlignHCenter); v.addWidget(self.cap, 0, Qt.AlignHCenter)
+        self.rescale(1.0)
+
+    def rescale(self, scale):
+        """يعيد رسم الأيقونة والتسمية بحجم يتناسب مع scale (1.0 = الحجم الأصلي المصمَّم عليه البرنامج)،
+        بحد أدنى وأقصى يمنعان الأيقونة من الاختفاء أو تجاوز حجم معقول مهما كبرت/صغرت النافذة."""
+        scale = max(0.62, min(1.35, scale))
+        base, icon_sz, cap_w = int(56 * scale), int(42 * scale), int(88 * scale)
+        self.btn.set_base(base)
+        self.btn.setIcon(theme.badge(self.ic, self.c1, self.c2, int(48 * scale)))
+        self.btn.setIconSize(QSize(icon_sz, icon_sz))
+        self.cap.setMaximumWidth(cap_w); self.cap.setMinimumWidth(cap_w)
+        f = self.cap.font(); f.setPointSizeF(max(7.5, 9 * scale)); self.cap.setFont(f)
 
 
 class MainWindow(QMainWindow):
@@ -410,7 +434,7 @@ class MainWindow(QMainWindow):
         self.dock_flow = FlowLayout(self.dock_host, margin=2, hspacing=14, vspacing=10)
         bv.addWidget(self.dock_host)
         root.addWidget(self.bar); self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
-        self.sections, self.index, self.pages = {}, {}, {}
+        self.sections, self.index, self.pages, self.dock_items = {}, {}, {}, []
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
@@ -424,7 +448,7 @@ class MainWindow(QMainWindow):
             self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
             if self.can(perm):
                 item = DockItem(title, ic, c1, c2); item.btn.clicked.connect(lambda _=False, k=key: self.open(k))
-                self.dock_flow.addWidget(item)
+                self.dock_flow.addWidget(item); self.dock_items.append(item)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -432,7 +456,32 @@ class MainWindow(QMainWindow):
         self._locked, self._closing_restore = False, False
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
+        self._rescale_timer = QTimer(self); self._rescale_timer.setSingleShot(True); self._rescale_timer.timeout.connect(self._rescale_icons_now)
         self.cur = "home"; self.open("home")
+        self._rescale_icons_now()
+
+    def resizeEvent(self, e):
+        """تكبير/تصغير النافذة يدوي بالكامل (cap_max=False أعلاه)، وهون بالذات رح نستخدمه: نعيد حساب حجم
+        كل الأيقونات (الشريط العلوي وبلاطات الرئيسية) حسب المقاس الفعلي الجديد، فتكبر الأيقونة مع تكبير
+        النافذة وتصغر معها تلقائياً — وما تتجاوز أبداً حجم الشاشة المتاحة. مؤجَّل 120ms (debounce) حتى ما
+        يُعاد الحساب مئات المرات أثناء سحب حافة النافذة باستمرار (ثقيل على المعالج بلا داعي)."""
+        super().resizeEvent(e)
+        t = getattr(self, "_rescale_timer", None)  # قد يصل resizeEvent أول مرة أثناء fit_window داخل __init__
+        if t is not None:                          # نفسه، قبل ما يُنشأ المؤقّت بعد — نتجاهله حينها بأمان
+            t.start(120)
+
+    def _rescale_icons_now(self):
+        """عامل القياس = نسبة المقاس الحالي (الأصغر من العرض/الارتفاع نسبةً لتصميم 1320×840 الأصلي) —
+        بحد أدنى وأقصى (انظر DockItem.rescale و GlassTile.set_scale) حتى تبقى الأيقونة مقروءة دائماً ولا
+        تكبر بلا حدود على شاشة ضخمة ولا تختفي على نافذة صغيرة جداً."""
+        try:
+            scale = min(self.width() / 1320.0, self.height() / 840.0)
+        except Exception:
+            scale = 1.0
+        for item in self.dock_items:
+            item.rescale(scale)
+        for tile in self.findChildren(GlassTile):
+            tile.set_scale(scale)
 
     def apply_mobile(self):
         """يشغّل/يوقف خادم ربط الجوال حسب الإعدادات؛ يرجع نص الخطأ إن فشل."""

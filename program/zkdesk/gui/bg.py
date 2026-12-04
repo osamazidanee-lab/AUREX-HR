@@ -75,13 +75,23 @@ class AnimatedBackground(QWidget):
 
 
 class GlassTile(QAbstractButton):
-    """بلاطة زجاجية: شارة أيقونة بتدرّج لوني + عنوان + وصف. تتوهّج عند المرور."""
+    """بلاطة زجاجية: شارة أيقونة بتدرّج لوني + عنوان + وصف. تتوهّج عند المرور.
+    scale: عامل تكبير/تصغير يضبطه MainWindow حسب مقاس النافذة الفعلي (1.0 = التصميم الأصلي)، فيكبر حجم
+    الشارة/الأيقونة وارتفاع البلاطة مع تكبير النافذة ويصغر معها — بدل حجم أيقونة ثابت دائماً بغض النظر
+    عن مقاس النافذة."""
+    BASE_H = 136
+
     def __init__(self, key, title, icon, c1, c2, sub="", parent=None):
         super().__init__(parent)
         self.key, self.title, self.icon_name, self.c1, self.c2, self.sub = key, title, icon, QColor(c1), QColor(c2), sub
-        self.setMinimumSize(96, 124); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setFixedHeight(136); self.setCursor(Qt.PointingHandCursor); self.setToolTip(sub or title)
+        self.scale = 1.0
+        self.setMinimumSize(96, 110); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setFixedHeight(self.BASE_H); self.setCursor(Qt.PointingHandCursor); self.setToolTip(sub or title)
         self.hover = 0.0; self.target = 0.0
         self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
+
+    def set_scale(self, scale):
+        self.scale = max(0.62, min(1.35, scale))
+        self.setFixedHeight(int(self.BASE_H * self.scale)); self.update()
 
     def enterEvent(self, e):
         self.target = 1.0; self.timer.start(16); super().enterEvent(e)
@@ -109,16 +119,17 @@ class GlassTile(QAbstractButton):
         if hv > 0:
             glow = QRadialGradient(r.center().x(), r.top() + 40, r.width() * .8); gc = QColor(self.c1); gc.setAlpha(int(70 * hv)); glow.setColorAt(0, gc); glow.setColorAt(1, QColor(0, 0, 0, 0)); p.fillPath(path, glow)
         pen = QPen(QColor(99, 102, 241, int(60 + 120 * hv))); pen.setWidthF(1.2); p.setPen(pen); p.drawPath(path)
-        # شارة الأيقونة
-        sz = 62; badge = QRectF(r.center().x() - sz / 2, r.top() + 16, sz, sz)
+        # شارة الأيقونة: حجمها يتبع self.scale (مقاس النافذة الفعلي) لا رقم ثابت دائماً — بحد أدنى/أقصى يمنعها
+        # من الاختفاء أو الخروج عن حدود البلاطة نفسها مهما تغيّر مقاس النافذة.
+        sz = max(42, min(86, 62 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 16 * self.scale, sz, sz)
         bp = QPainterPath(); bp.addRoundedRect(badge, 18, 18)
         bgrad = QLinearGradient(badge.topLeft(), badge.bottomRight()); bgrad.setColorAt(0, self.c1); bgrad.setColorAt(1, self.c2); p.fillPath(bp, bgrad)
         shine = QLinearGradient(badge.topLeft(), badge.bottomLeft()); shine.setColorAt(0, QColor(255, 255, 255, 90)); shine.setColorAt(.5, QColor(255, 255, 255, 0)); p.fillPath(bp, shine)
-        pm = theme.icon(self.icon_name).pixmap(64, 64); p.drawPixmap(QRectF(badge.x() + 13, badge.y() + 13, sz - 26, sz - 26), pm, QRectF(pm.rect()))
+        pm = theme.icon(self.icon_name).pixmap(64, 64); p.drawPixmap(QRectF(badge.x() + sz * .21, badge.y() + sz * .21, sz * .58, sz * .58), pm, QRectF(pm.rect()))
         # العنوان
-        p.setPen(QColor("#1e1b4b")); f = QFont(self.font()); f.setPointSize(10); f.setBold(True); p.setFont(f)
+        p.setPen(QColor("#1e1b4b")); f = QFont(self.font()); f.setPointSizeF(max(7.5, 10 * self.scale)); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(r.x() + 6, badge.bottom() + 8, r.width() - 12, 24), Qt.AlignCenter, self.title)
         if self.sub:
-            f.setPointSize(8); f.setBold(False); p.setFont(f); p.setPen(QColor(71, 85, 105, 230))
+            f.setPointSizeF(max(6.5, 8 * self.scale)); f.setBold(False); p.setFont(f); p.setPen(QColor(71, 85, 105, 230))
             p.drawText(QRectF(r.x() + 4, badge.bottom() + 30, r.width() - 8, 24), Qt.AlignHCenter | Qt.AlignTop, p.fontMetrics().elidedText(self.sub, Qt.ElideRight, int(r.width() - 10)))
         p.end()
