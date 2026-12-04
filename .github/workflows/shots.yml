@@ -5,7 +5,7 @@ permissions:
   contents: write
 jobs:
   shots:
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
