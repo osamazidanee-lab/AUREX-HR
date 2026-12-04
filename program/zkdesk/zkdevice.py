@@ -1,14 +1,8 @@
-"""التعامل مع أجهزة البصمة: ZKTeco (افتراضياً، عبر pyzk) أو Hikvision (عبر ISAPI، انظر hikdevice.py).
-كل دالة عامة هنا تفحص brand الجهاز وتُحوِّل العملية لسائق Hikvision عند الحاجة، فتبقى شاشة الأجهزة
-وبقية البرنامج تنادي zkdevice.test/collect/... بلا أي تغيير بغض النظر عن ماركة الجهاز. factory للاختبار."""
+"""التعامل مع أجهزة ZKTeco عبر pyzk (اتصال/سحب حضور/سحب مستخدمين/إرسال موظفين/ضبط الوقت). factory للاختبار."""
 import re, socket, time
 from datetime import datetime
 
 _AR = re.compile("[؀-ۿ]")
-
-
-def _is_hikvision(dev):
-    return (dev.get("brand") or "zkteco").strip().lower() == "hikvision"
 
 
 def _factory(dev):
@@ -37,9 +31,6 @@ def _bye(c):
 
 def test(dev, factory=None):
     """يرجع قائمة خطوات [(الاسم, نجح؟, الرسالة)]."""
-    if _is_hikvision(dev):
-        from . import hikdevice
-        return hikdevice.test(dev, factory)
     steps = []
     t = time.time()
     if factory is None:
@@ -102,9 +93,6 @@ def upsert_users(repo, users, overwrite=False, max_emp=0):
 
 def collect(repo, dev, max_emp=0, factory=None):
     """سحب سجلات الحضور والمستخدمين وحفظها."""
-    if _is_hikvision(dev):
-        from . import hikdevice
-        return hikdevice.collect(repo, dev, max_emp, factory)
     t0 = time.time(); c = None
     try:
         c = _conn(dev, factory)
@@ -125,9 +113,6 @@ def collect(repo, dev, max_emp=0, factory=None):
 
 
 def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
-    if _is_hikvision(dev):
-        from . import hikdevice
-        return hikdevice.pull_users(repo, dev, overwrite, max_emp, factory)
     c = None
     try:
         c = _conn(dev, factory); users = c.get_users() or []
@@ -143,9 +128,6 @@ NAME_MAX = 24  # أقصى عدد أحرف يقبله حقل الاسم على ج
 
 def push_users(repo, dev, factory=None):
     """يرسل الموظفين النشطين (رقم+اسم+بطاقة). البصمات نفسها تُسجَّل على الجهاز مباشرة."""
-    if _is_hikvision(dev):
-        from . import hikdevice
-        return hikdevice.push_users(repo, dev, factory)
     emps, sent, skipped, truncated, c = repo.employees(), 0, [], [], None
     try:
         c = _conn(dev, factory)
@@ -166,9 +148,6 @@ def push_users(repo, dev, factory=None):
 
 
 def set_time(dev, factory=None):
-    if _is_hikvision(dev):
-        from . import hikdevice
-        return hikdevice.set_time(dev, factory)
     c = None
     try:
         c = _conn(dev, factory); c.set_time(datetime.now())

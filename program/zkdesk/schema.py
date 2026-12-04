@@ -83,28 +83,18 @@ VERSION = 3
 EMP_NEW = [("ot_rate", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"), ("pattern_id", "INT NULL", "INTEGER NULL"),
            ("pattern_start", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
-# أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
-DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
-           ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
-           ("http_pass", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
-
-
-def _upgrade(db, table, new_cols):
-    if db.kind == "mssql":
-        for col, m, _ in new_cols:
-            db.x("IF COL_LENGTH('%s','%s') IS NULL ALTER TABLE %s ADD %s %s" % (table, col, table, col, m))
-    else:
-        have = {r["name"] for r in db.q("PRAGMA table_info(%s)" % table)}
-        for col, _, l in new_cols:
-            if col not in have:
-                db.x("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, l))
-
 
 def create(db):
     for stmt in (MSSQL if db.kind == "mssql" else SQLITE):
         db.x(stmt)
-    _upgrade(db, "employees", EMP_NEW)
-    _upgrade(db, "devices", DEV_NEW)
+    if db.kind == "mssql":
+        for col, m, _ in EMP_NEW:
+            db.x("IF COL_LENGTH('employees','%s') IS NULL ALTER TABLE employees ADD %s %s" % (col, col, m))
+    else:
+        have = {r["name"] for r in db.q("PRAGMA table_info(employees)")}
+        for col, _, l in EMP_NEW:
+            if col not in have:
+                db.x("ALTER TABLE employees ADD COLUMN %s %s" % (col, l))
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):
         db.insert("meta", {"k": "schema", "v": str(VERSION)})
     else:
