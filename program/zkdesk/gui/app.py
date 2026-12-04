@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.20"
+VERSION = "5.3.21"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -617,7 +617,11 @@ class MainWindow(QMainWindow):
             if not allowed:
                 return None
             g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
-            row = QHBoxLayout(); row.setSpacing(12)
+            # FlowLayout لا QHBoxLayout: صف ثابت بلا التفاف كان يقصّ (يخفي) آخر بلاطة أو أكثر من المجموعة لما
+            # عرضها الفعلي (حسب نسبة stretch مع المجموعات الأخرى بنفس الصف) أصغر من مجموع أقل عرض ممكن لكل
+            # بلاطاتها مجتمعة — وهذا بالضبط سبب "الأيقونات نصها مختفي" (خصوصاً مجموعة «الإدارة» اللي فيها 8
+            # بلاطات). FlowLayout بيلفّ البلاطات لسطر جديد تلقائياً بدل ما يقصّها، فما ضلت توجد.
+            row = FlowLayout(margin=0, hspacing=12, vspacing=12)
             for k in allowed:
                 title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
             gl.addLayout(row); g.n = len(allowed); return g

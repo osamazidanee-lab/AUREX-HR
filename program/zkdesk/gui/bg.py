@@ -91,7 +91,8 @@ class GlassTile(QAbstractButton):
 
     def set_scale(self, scale):
         self.scale = max(0.62, min(1.35, scale))
-        self.setFixedHeight(int(self.BASE_H * self.scale)); self.update()
+        self.setFixedHeight(int(self.BASE_H * self.scale))
+        self.updateGeometry(); self.update()  # ينبّه أي تخطيط أب (FlowLayout) إنه لازم يعيد الحساب بحجم sizeHint الجديد
 
     def enterEvent(self, e):
         self.target = 1.0; self.timer.start(16); super().enterEvent(e)
@@ -106,7 +107,9 @@ class GlassTile(QAbstractButton):
         self.update()
 
     def sizeHint(self):
-        return QSize(150, 134)
+        # FlowLayout (الحاوي الآن لمجموعات بلاطات الرئيسية) يستخدم sizeHint مباشرة لحساب حجم كل بلاطة، بدل
+        # الاعتماد على سياسة الحجم (QSizePolicy) كما كان يصير بـ QHBoxLayout سابقاً — فلازم يعكس scale الحالي.
+        return QSize(int(150 * self.scale), int(self.BASE_H * self.scale))
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
