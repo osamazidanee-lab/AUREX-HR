@@ -392,7 +392,7 @@ class MainWindow(QMainWindow):
         # صفّ التحكم العلوي: زر الرئيسية + العنوان + الساعة والمستخدم. صفّ منفصل بذاته عن أيقونات
         # الأقسام (تحته)، فما في شي بزاحمه أو يطلعه عن حدود الشاشة — يضل ظاهر دايماً بنفس المكان.
         bl = QHBoxLayout(); bl.setContentsMargins(0, 0, 0, 0)
-        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6366f1", "#8b5cf6", 30)); self.back.setIconSize(QSize(26, 26))
+        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#d4af37", "#b8860b", 30)); self.back.setIconSize(QSize(26, 26))
         self.back.setFixedHeight(46); self.back.setMinimumWidth(46); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
