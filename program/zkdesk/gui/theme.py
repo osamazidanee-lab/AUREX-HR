@@ -43,6 +43,11 @@ QFrame#card QLabel#cap { font-size: 13px; color: #475569; }
 QFrame#statcard { background: rgba(255,255,255,0.78); border: 1px solid rgba(255,255,255,0.9); border-radius: 20px; }
 QFrame#statcard QLabel#big { font-size: 30px; font-weight: 700; color: #1e1b4b; }
 QFrame#statcard QLabel#cap { font-size: 12px; color: #7c3aed; }
+/* نسخة مصغّرة من statcard (صف الإحصائيات بالشاشة الرئيسية بعد طلب المستخدم تصغيرها وجعلها قابلة
+   للإخفاء) — شارة ورقم وتسمية أصغر بكثير وحشو أقل. */
+QFrame#statcardmini { background: rgba(255,255,255,0.78); border: 1px solid rgba(255,255,255,0.9); border-radius: 14px; }
+QFrame#statcardmini QLabel#big { font-size: 17px; font-weight: 700; color: #1e1b4b; }
+QFrame#statcardmini QLabel#cap { font-size: 9.5px; color: #7c3aed; }
 /* الشريط العلوي: زجاجي فاتح شبه شفاف (Pastel Glass) بدل الخلفية الكحلية الداكنة القديمة — يبرز فوق خلفية
    اللافندر/الوردي المتحركة بدل التضارب معها. التسميات تحته صارت نصوص داكنة/بنفسجية بدل الفاتحة القديمة. */
 QFrame#navheader { background: rgba(255,255,255,0.65); border: 1px solid rgba(255,255,255,0.8); border-radius: 22px; }
@@ -88,6 +93,9 @@ QPushButton#dock { padding: 0; border-radius: 14px;
 QPushButton#dock:hover { background: rgba(124,58,237,0.16); border-color: rgba(124,58,237,0.35); }
 QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #a78bfa, stop:1 #7c3aed); border-color: #7c3aed; }
 QLabel#dockcap { color: #4c1d95; font-size: 11px; font-weight: 700; background: transparent; }
+/* زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية — حبّة صغيرة خفيفة بدل زر عادي بحجم كامل. */
+QPushButton#statstoggle { background: rgba(124,58,237,0.1); border: 1px solid rgba(124,58,237,0.25); border-radius: 12px; padding: 4px 12px; font-size: 11px; font-weight: 700; color: #6d28d9; }
+QPushButton#statstoggle:hover { background: rgba(124,58,237,0.2); }
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QPushButton#bk { padding: 6px 12px; }
 QToolTip { background: #1e1b4b; color: #ede9fe; border: 1px solid #7c3aed; padding: 5px; }

@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.29"
+VERSION = "5.3.30"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -448,12 +448,14 @@ class MainWindow(QMainWindow):
         drawer_inner = QWidget(); drawer_inner.setObjectName("drawerinner"); dv2 = QVBoxLayout(drawer_inner); dv2.setContentsMargins(14, 14, 14, 14); dv2.setSpacing(12)
         # الدرج صار قائمة تنقّل سريعة فقط (بلا تكرار الإحصائيات — هذي رجعت تظهر مباشرة بالصفحة الرئيسية
         # نفسها حسب التصميم الجديد المعتمد من المستخدم، فبقاؤها هون كمان كان تكراراً بلا داعٍ).
-        tag0 = QLabel(T("☰ كل الأقسام")); tag0.setObjectName("navgrouptag"); tag0.setStyleSheet("font-size:13px;color:#92400e;font-weight:800"); dv2.addWidget(tag0)
-        # أيقونات الأقسام: تخطيط FlowLayout يلتف لحاله على أي عدد أعمدة يلزم حسب عرض الدرج — وبما إنه الآن
-        # داخل QScrollArea (لا QFrame/QVBoxLayout مباشر كالسابق)، الارتفاع الكلي بيُحسب وينسحب بشكل موثوق
-        # تماماً عبر آلية Qt القياسية لـ widgetResizable، فما ينعاد يصير عطل "الأيقونات تطلع برا الحدود".
-        self.dock_host = QWidget()
-        self.dock_flow = FlowLayout(self.dock_host, margin=2, hspacing=10, vspacing=10)
+        tag0 = QLabel(T("☰ كل الأقسام")); tag0.setObjectName("navgrouptag"); tag0.setStyleSheet("font-size:13px;color:#6d28d9;font-weight:800"); dv2.addWidget(tag0)
+        # أيقونات الأقسام: شبكة مرتّبة "زي الأيفون" — كل مجموعة لها عنوانها الخاص بسطر كامل مستقل، وتحته
+        # شبكة FlowLayout منفصلة خاصة بأيقونات هذي المجموعة فقط (بدل خلط كل العناوين والفواصل والأيقونات
+        # بتخطيط واحد مشترك، اللي كان يخلي عنوان المجموعة أحياناً يطلع وسط صف الأيقونات نفسه بدل سطر مستقل
+        # فوقها — عطل حقيقي شافه المستخدم مباشرة بصورة من شاشته). self.dock_flows تجمع كل شبكات المجموعات
+        # حتى نقدر نعيد حساب ارتفاعها كلها عند تغيّر حجم النافذة (_rescale_icons_now).
+        self.dock_host = QWidget(); dv3 = QVBoxLayout(self.dock_host); dv3.setContentsMargins(0, 0, 0, 0); dv3.setSpacing(16)
+        self.dock_flows = []
         dv2.addWidget(self.dock_host); dv2.addStretch()
         drawer_scroll.setWidget(drawer_inner); dv.addWidget(drawer_scroll)
         body.addWidget(self.drawer)
@@ -472,7 +474,6 @@ class MainWindow(QMainWindow):
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام) حتى ينعكس التجميع فعلياً بالدرج الجانبي —
         # فاصل رفيع + تسمية صغيرة قبل كل مجموعة (تطابقاً مع تجميع Main-Final.dc.html)، بدل كل الأيقونات
         # متتابعة بصفّ واحد بلا أي تمييز بينها كما كان سابقاً.
-        first_group = True
         for gname, keys in GROUPS:
             visible = []
             for key in keys:
@@ -483,14 +484,15 @@ class MainWindow(QMainWindow):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
                 continue
-            if not first_group:
-                div = QFrame(); div.setObjectName("navdivider"); div.setFixedSize(2, 56); self.dock_flow.addWidget(div)
-            tag = QLabel(T(gname)); tag.setObjectName("navgrouptag"); self.dock_flow.addWidget(tag)
+            # عنوان المجموعة: QLabel بسطر كامل مستقل داخل dv3 (لا داخل شبكة الأيقونات نفسها)، فيبقى دائماً
+            # فوق أيقوناته هو بالذات ولا يختلط بصف الأيقونات زي ما كان يصير سابقاً.
+            tag = QLabel(T(gname)); tag.setObjectName("navgrouptag"); tag.setStyleSheet("font-size:12px;font-weight:800;color:#6d28d9"); dv3.addWidget(tag)
+            grid_host = QWidget(); grid = FlowLayout(grid_host, margin=0, hspacing=14, vspacing=14)
+            dv3.addWidget(grid_host); self.dock_flows.append((grid_host, grid))
             for key, title, ic, c1, c2 in visible:
                 item = DockItem(title, ic, c1, c2)
                 item.btn.clicked.connect(lambda _=False, k=key: self._open_from_drawer(k))
-                self.dock_flow.addWidget(item); self.dock_items.append(item)
-            first_group = False
+                grid.addWidget(item); self.dock_items.append(item)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -536,12 +538,22 @@ class MainWindow(QMainWindow):
         # موثوق. بعد نقل dock_host ليصير داخل QScrollArea (self.drawer) بدل الشريط العلوي مباشرة، آلية Qt
         # القياسية لـ widgetResizable تتولى حساب الارتفاع والتمرير بشكل صحيح دائماً، فما عاد في حاجة لأي
         # إجبار يدوي هنا.
-        try:
-            w = self.dock_host.width()
-            if w > 0:
-                self.dock_host.setMinimumHeight(self.dock_flow.heightForWidth(w))
-        except Exception:
-            pass
+        # كل مجموعة الآن شبكتها الخاصة (self.dock_flows): نعيد حساب ارتفاع كل شبكة على حدة حسب عرضها
+        # الفعلي، بدل شبكة واحدة مشتركة لكل الأيقونات كما كان سابقاً.
+        for grid_host, grid in getattr(self, "dock_flows", []):
+            try:
+                w = grid_host.width()
+                if w > 0:
+                    grid_host.setMinimumHeight(grid.heightForWidth(w))
+            except Exception:
+                pass
+
+    def _toggle_stats(self):
+        """زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية (طلب المستخدم: تصغيرها وإخفاؤها خلف
+        زر ظهور/إخفاء واحد بدل ظهورها دائماً)."""
+        showing = not self.stats_box.isVisible()
+        self.stats_box.setVisible(showing)
+        self.stats_toggle.setText(T("▾ إخفاء الإحصائيات") if showing else T("▸ إظهار الإحصائيات"))
 
     def _toggle_drawer(self):
         """زر ☰: يظهر/يخفي الدرج الجانبي (القوائم + الإحصائيات) — مخفي افتراضياً حتى تبقى الواجهة صغيرة
@@ -695,10 +707,18 @@ class MainWindow(QMainWindow):
         w2 = QLabel(T("اضغط ☰ لفتح كل الأقسام")); w2.setObjectName("herotag"); w2.setAlignment(Qt.AlignRight)
         wl.addWidget(w1); wl.addWidget(w2); hl.addLayout(wl)
         v.addWidget(hero)
-        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True); v.addWidget(self.dash)
-        ops = QHBoxLayout(); ops.setSpacing(12)
+        # صف زر إظهار/إخفاء الإحصائيات: المستخدم طلب تصغير بطاقات الإحصائيات وأرصدة الإجازات/حالة الأجهزة
+        # وإخفاءها خلف زر واحد (إظهار/إخفاء) بدل ظهورها دائماً بحجمها الكامل — فصارت بطاقات مصغّرة (mini)
+        # داخل قسم واحد قابل للطي بالكامل بضغطة.
+        self.stats_box = QWidget(); sv = QVBoxLayout(self.stats_box); sv.setContentsMargins(0, 0, 0, 0); sv.setSpacing(10)
+        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); sv.addWidget(self.dash)
+        ops = QHBoxLayout(); ops.setSpacing(10)
         ops.addWidget(self._leave_balances_panel(), 1); ops.addWidget(self._devices_status_panel(), 1)
-        v.addLayout(ops)
+        sv.addLayout(ops)
+        self.stats_toggle = QPushButton(T("▾ إخفاء الإحصائيات")); self.stats_toggle.setObjectName("statstoggle")
+        self.stats_toggle.clicked.connect(self._toggle_stats)
+        v.addWidget(self.stats_toggle, 0, Qt.AlignRight)
+        v.addWidget(self.stats_box)
 
         def group(gname, keys):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
@@ -728,8 +748,8 @@ class MainWindow(QMainWindow):
     def _leave_balances_panel(self):
         """عمود أرصدة الإجازات لأوّل 5 موظفين نشطين (السنة الحالية) — جزء من صف العمليات السريع بالرئيسية."""
         from datetime import date
-        f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(14, 10, 14, 12)
-        lab = QLabel(T("📅 أرصدة الإجازات")); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
+        f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(10, 6, 10, 8); gl.setSpacing(3)
+        lab = QLabel(T("📅 أرصدة الإجازات")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#475569"); gl.addWidget(lab)
         try:
             emps = [e for e in self.repo.employees() if e.get("active", 1)][:5]
         except Exception:
@@ -743,17 +763,18 @@ class MainWindow(QMainWindow):
                 ent, used, rem = self.repo.annual_balance(e["id"], year)
             except Exception:
                 continue
-            row = QHBoxLayout(); nm = QLabel(e.get("name", "")); nm.setMinimumWidth(90); row.addWidget(nm, 1)
+            row = QHBoxLayout(); nm = QLabel(e.get("name", "")); nm.setMinimumWidth(80); nm.setStyleSheet("font-size:11px"); row.addWidget(nm, 1)
             bar = QProgressBar(); bar.setMaximum(max(int(ent), 1)); bar.setValue(max(0, min(int(used), max(int(ent), 1))))
-            bar.setFixedWidth(110); bar.setFixedHeight(14); bar.setFormat("%d/%d" % (used, ent)); bar.setTextVisible(True)
+            bar.setFixedWidth(90); bar.setFixedHeight(11); bar.setFormat("%d/%d" % (used, ent)); bar.setTextVisible(True)
+            f2 = bar.font(); f2.setPointSizeF(7.5); bar.setFont(f2)
             row.addWidget(bar); gl.addLayout(row)
         return f
 
     def _devices_status_panel(self):
         """عمود حالة الأجهزة (متصل تقريباً = سُحب منه خلال 24 ساعة) — جزء من صف العمليات السريع بالرئيسية."""
         import datetime as _dt
-        f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(14, 10, 14, 12)
-        lab = QLabel(T("🔌 حالة الأجهزة")); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
+        f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(10, 6, 10, 8); gl.setSpacing(3)
+        lab = QLabel(T("🔌 حالة الأجهزة")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#475569"); gl.addWidget(lab)
         try:
             devs = self.repo.devices()
         except Exception:
@@ -771,7 +792,7 @@ class MainWindow(QMainWindow):
                 except Exception:
                     online = False
             dot = "🟢" if online else "⚪"
-            lbl = QLabel("%s %s — %s" % (dot, d.get("name", ""), ls or T("لم يُسحب بعد"))); lbl.setWordWrap(True); gl.addWidget(lbl)
+            lbl = QLabel("%s %s — %s" % (dot, d.get("name", ""), ls or T("لم يُسحب بعد"))); lbl.setWordWrap(True); lbl.setStyleSheet("font-size:11px"); gl.addWidget(lbl)
         return f
 
     def open(self, key):

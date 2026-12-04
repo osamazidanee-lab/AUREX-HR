@@ -87,14 +87,19 @@ def fill(t, rows, colors=None):
             t.setItem(i, j, it)
 
 
-def card(big="0", cap="", accent="#4f46e5", ic=None, c1=None, c2=None):
+def card(big="0", cap="", accent="#4f46e5", ic=None, c1=None, c2=None, mini=False):
     """بطاقة إحصائية. لو انعطت ic (اسم أيقونة) + c1/c2 (تدرّج لوني)، تُرسم شارة أيقونة ملوّنة فوق الرقم
     (مطابقة لتصميم Main-Final.dc.html) — objectName مختلف (statcard) حتى ما يتأثر أي مكان ثاني بالبرنامج
-    بيستخدم البطاقة البسيطة (card) القديمة."""
-    f = QFrame(); f.setObjectName("statcard" if ic else "card"); v = QVBoxLayout(f)
+    بيستخدم البطاقة البسيطة (card) القديمة. mini=True: نسخة أصغر بكثير (شارة وخط أصغر وحشو أقل) —
+    تُستخدم بالشاشة الرئيسية المصغّرة/القابلة للإخفاء (طلب المستخدم المباشر: الإحصائيات ماخذة مساحة أكبر
+    من اللازم)."""
+    f = QFrame(); f.setObjectName("statcardmini" if (ic and mini) else "statcard" if ic else "card"); v = QVBoxLayout(f)
+    if mini:
+        v.setContentsMargins(6, 6, 6, 6)
     if ic:
-        v.setSpacing(2)
-        il = QLabel(); il.setAlignment(Qt.AlignCenter); il.setPixmap(theme.badge(ic, c1 or accent, c2 or accent, 40).pixmap(40, 40)); v.addWidget(il)
+        v.setSpacing(1 if mini else 2)
+        sz = 22 if mini else 40
+        il = QLabel(); il.setAlignment(Qt.AlignCenter); il.setPixmap(theme.badge(ic, c1 or accent, c2 or accent, sz).pixmap(sz, sz)); v.addWidget(il)
     b = QLabel(str(big)); b.setObjectName("big"); b.setAlignment(Qt.AlignCenter); b.setStyleSheet("color:%s" % accent)
     c = QLabel(cap); c.setObjectName("cap"); c.setAlignment(Qt.AlignCenter); c.setWordWrap(True)
     v.addWidget(b); v.addWidget(c); f.big = b
@@ -221,7 +226,7 @@ class Page(QWidget):
 # ------------------------------------------------------------------ لوحة التحكم
 class DashboardPage(Page):
     """بطاقات اليوم (وضع compact يُدمج في الشاشة الرئيسية بلا جداول)."""
-    def __init__(self, repo, lc, compact=False):
+    def __init__(self, repo, lc, compact=False, mini=False):
         super().__init__(repo, lc, "لوحة التحكم", "نظرة سريعة على حضور اليوم والأجهزة")
         self.compact = compact
         if compact:
@@ -229,10 +234,10 @@ class DashboardPage(Page):
         stats = (("الموظفون النشطون", "#2563eb", "emp", "#3b82f6", "#8b5cf6"), ("حضروا اليوم", "#16a34a", "finger", "#22c55e", "#16a34a"),
                  ("متأخرون اليوم", "#ca8a04", "shift", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "finger", "#f87171", "#dc2626"),
                  ("في إجازة اليوم", "#0d9488", "leave", "#14b8a6", "#0d9488"), ("الأجهزة", "#7c3aed", "device", "#8b5cf6", "#7c3aed"))
-        self.c = [card(0, t, a, ic=ic, c1=c1, c2=c2) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
+        self.c = [card(0, t, a, ic=ic, c1=c1, c2=c2, mini=mini) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
         # ملاحظة: هذه اللوحة (compact=True) تُستخدم الآن مباشرة بالصفحة الرئيسية العريضة فقط (مو بدرج جانبي
         # ضيّق)، فصف أفقي واحد مطابق للتصميم المعتمد (Main-Final.dc.html / المرجع الأخير) هو الصحيح هنا.
-        g = QHBoxLayout(); [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
+        g = QHBoxLayout(); g.setSpacing(6 if mini else 8); [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         if not compact:
             row = QHBoxLayout()
             left = QVBoxLayout(); left.addWidget(QLabel("<b>آخر البصمات</b>")); self.t = make_table(["الموظف", "الوقت", "الجهاز"]); left.addWidget(self.t)
