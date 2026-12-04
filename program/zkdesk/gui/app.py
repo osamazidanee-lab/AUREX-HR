@@ -1,6 +1,6 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
-from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
                                QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.13"
+VERSION = "5.3.14"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -457,6 +457,13 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
         self._refit()
+        # إعادة الحساب بعد لحظات (مش مرّة وحدة بس): على بعض الأجهزة (خصوصاً جلسات ريموت ديسكتوب/AnyDesk
+        # أو عند وجود أكثر من شاشة)، القيمة اللي يرجّعها availableGeometry() أول ما تُفتح النافذة ممكن
+        # تكون غير صحيحة مؤقتاً (مقاس شاشة افتراضي/قديم)، وما كانت تتصحح لاحقاً لأن الإشارات اللي بتعتمد
+        # عليها (screenChanged/availableGeometryChanged) ما تنطلق بهالحالات. هذا كان يسبب نافذة "عالقة"
+        # على مقاس أصغر من الشاشة الحقيقية بشكل دائم طول فترة تشغيل البرنامج.
+        for delay in (200, 800, 2000):
+            QTimer.singleShot(delay, self._refit)
 
     def _refit(self):
         scr = self.screen() or QApplication.primaryScreen()
@@ -541,12 +548,45 @@ class MainWindow(QMainWindow):
                 self.mobile.stop()
         except Exception:
             pass
-        try:
-            if not getattr(self, "_closing_restore", False) and self.repo.setting("auto_backup", "1") == "1":
-                backup.auto_backup(self.repo)
-        except Exception:
-            pass
+        need_backup = (not getattr(self, "_closing_restore", False) and not getattr(self, "_backup_done", False)
+                       and self.repo.setting("auto_backup", "1") == "1")
+        if need_backup:
+            # النسخ الاحتياطي عند الإغلاق كان يصير بشكل متزامن (synchronous) على نفس خيط الواجهة، فيوقف
+            # حلقة أحداث Qt بالكامل لحد ما ينتهي — ولقاعدة بيانات فيها مئات الموظفين وسجلات حضور كتيرة، هاد
+            # ممكن ياخذ عدة ثواني، فويندوز يعتبر البرنامج "متوقف عن الاستجابة" (النافذة البيضاء/الرسالة
+            # المعروفة) رغم إنه فعلياً شغال وعم يخلّص. تشغيله بخيط QThread منفصل بيخلي حلقة الأحداث تستمر
+            # تستقبل وتعالج رسائل ويندوز طول فترة النسخ، فما تظهر هاي الرسالة إطلاقاً.
+            e.ignore()
+            self._start_closing_backup()
+            return
         super().closeEvent(e)
+
+    def _start_closing_backup(self):
+        if getattr(self, "_backup_thread", None) and self._backup_thread.isRunning():
+            return
+        self.setEnabled(False)
+
+        class _BackupThread(QThread):
+            failed = Signal(str)
+
+            def __init__(self, repo):
+                super().__init__()
+                self.repo = repo
+
+            def run(self):
+                try:
+                    backup.auto_backup(self.repo)
+                except Exception as ex:
+                    self.failed.emit(str(ex))
+
+        def finished():
+            self._backup_done = True
+            self.setEnabled(True)
+            self.close()
+
+        self._backup_thread = _BackupThread(self.repo)
+        self._backup_thread.finished.connect(finished)
+        self._backup_thread.start()
 
     def page(self, key):
         return self.pages[key]

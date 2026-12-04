@@ -29,8 +29,11 @@ def _lerp(a, b, t):
 
 
 class AnimatedBackground(QWidget):
-    """خلفية: تدرّج داكن + 4 كرات ضوئية تتحرك ببطء، وتنتقل بسلاسة بين لوحات الألوان."""
-    FPS = 30
+    """خلفية: تدرّج داكن + 4 كرات ضوئية تتحرك ببطء، وتنتقل بسلاسة بين لوحات الألوان.
+    FPS 20 بدل 30 (أخف على المعالج بشكل ملحوظ، والفرق البصري غير محسوس عملياً لحركة بطيئة كهاي)، وتوقّف
+    الرسم تماماً لما تكون النافذة مصغّرة (Minimize) أو غير ظاهرة — قبل هيك كان الرسم يستمر حتى لو الشاشة
+    مصغّرة، وهذا كان يستهلك معالج بلا داعي طول فترة فتح البرنامج (أحد أسباب "البرنامج ثقيل")."""
+    FPS = 20
 
     def __init__(self, parent=None, theme_name="home"):
         super().__init__(parent)
@@ -44,7 +47,8 @@ class AnimatedBackground(QWidget):
         self.tgt = [QColor(c) for c in PALETTES.get(name, PALETTES["home"])]
 
     def tick(self):
-        if not self.isVisible():
+        w = self.window()
+        if not self.isVisible() or (w and w.isMinimized()):
             return
         self.t += 0.012
         self.cur = [_lerp(a, b, 0.07) for a, b in zip(self.cur, self.tgt)]
