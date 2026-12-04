@@ -230,18 +230,9 @@ class DashboardPage(Page):
                  ("متأخرون اليوم", "#ca8a04", "shift", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "finger", "#f87171", "#dc2626"),
                  ("في إجازة اليوم", "#0d9488", "leave", "#14b8a6", "#0d9488"), ("الأجهزة", "#7c3aed", "device", "#8b5cf6", "#7c3aed"))
         self.c = [card(0, t, a, ic=ic, c1=c1, c2=c2) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
-        if compact:
-            # عطل حقيقي اكتشفناه بالفحص المباشر: صفّ أفقي واحد بلا التفاف (QHBoxLayout) لستّ بطاقات كان
-            # مصمَّماً أصلاً لصفحة رئيسية عريضة — بعد ما صارت هذه اللوحة تُعرض بالدرج الجانبي الضيّق (300px)،
-            # الصف كان يفيض عن عرض الدرج فتظهر البطاقات مقصوصة/شبه فارغة (مربع كريمي فاضي بلا أي رقم ظاهر).
-            # شبكة عمودين (QGridLayout) تلتف تلقائياً بدل الفيض، فتبقى كل بطاقة ظاهرة وبحجم معقول مهما
-            # كان عرض الحاوية.
-            g = QGridLayout(); g.setSpacing(8)
-            for i, c in enumerate(self.c):
-                g.addWidget(c, i // 2, i % 2)
-            self.v.addLayout(g)
-        else:
-            g = QHBoxLayout(); [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
+        # ملاحظة: هذه اللوحة (compact=True) تُستخدم الآن مباشرة بالصفحة الرئيسية العريضة فقط (مو بدرج جانبي
+        # ضيّق)، فصف أفقي واحد مطابق للتصميم المعتمد (Main-Final.dc.html / المرجع الأخير) هو الصحيح هنا.
+        g = QHBoxLayout(); [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         if not compact:
             row = QHBoxLayout()
             left = QVBoxLayout(); left.addWidget(QLabel("<b>آخر البصمات</b>")); self.t = make_table(["الموظف", "الوقت", "الجهاز"]); left.addWidget(self.t)

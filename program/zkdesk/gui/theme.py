@@ -66,6 +66,12 @@ QFrame#navsep { background: rgba(184,134,11,0.3); border: none; }
 QPushButton#menubtn { font-size: 18px; font-weight: 700; padding: 4px; border-radius: 10px; }
 QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #d4af37, stop:1 #b8860b); color: #1e1b0a; border: 1px solid #92400e; padding: 9px 22px; font-size: 14px; }
 QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #f5d37a, stop:1 #d4af37); }
+/* بانر ترحيبي أعلى الصفحة الرئيسية (بديل عن خلفية مكتب فوتوغرافية بالتصميم المرجعي — تدرّج داكن/ذهبي
+   بنفس روح الصورة بانتظار صورة حقيقية لاحقاً). */
+QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0b1020, stop:0.55 #1b2550, stop:1 #3a2a0f); border-radius: 20px; border: 1px solid rgba(212,175,55,0.35); }
+QFrame#hero QLabel#herotitle { color: #f8fafc; font-size: 26px; font-weight: 800; }
+QFrame#hero QLabel#herosub { color: #f5d37a; font-size: 14px; font-weight: 700; }
+QFrame#hero QLabel#herotag { color: rgba(241,245,249,0.75); font-size: 12px; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #0f172a; }
 QLabel#hint { color: #64748b; }
 QLabel#clock { font-size: 20px; font-weight: 700; color: #92400e; }

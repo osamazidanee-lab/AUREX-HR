@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.27"
+VERSION = "5.3.28"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -446,12 +446,9 @@ class MainWindow(QMainWindow):
         drawer_scroll = QScrollArea(); drawer_scroll.setWidgetResizable(True); drawer_scroll.setFrameShape(QFrame.NoFrame)
         drawer_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         drawer_inner = QWidget(); drawer_inner.setObjectName("drawerinner"); dv2 = QVBoxLayout(drawer_inner); dv2.setContentsMargins(14, 14, 14, 14); dv2.setSpacing(12)
-        hd = QHBoxLayout(); hd.addWidget(brand_label(70))
-        tl = QVBoxLayout(); t = QLabel(T("مرحباً، %s 👋") % (user.get("full_name") or user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:16px")
-        s = QLabel(T("اختر قسماً")); s.setObjectName("hint"); tl.addWidget(t); tl.addWidget(s); hd.addLayout(tl, 1); dv2.addLayout(hd)
-        self.dash = pages.DashboardPage(repo, lc, compact=True); dv2.addWidget(self.dash)
-        dv2.addWidget(self._leave_balances_panel()); dv2.addWidget(self._devices_status_panel())
-        sep = QFrame(); sep.setObjectName("navsep"); sep.setFixedHeight(2); dv2.addWidget(sep)
+        # الدرج صار قائمة تنقّل سريعة فقط (بلا تكرار الإحصائيات — هذي رجعت تظهر مباشرة بالصفحة الرئيسية
+        # نفسها حسب التصميم الجديد المعتمد من المستخدم، فبقاؤها هون كمان كان تكراراً بلا داعٍ).
+        tag0 = QLabel(T("☰ كل الأقسام")); tag0.setObjectName("navgrouptag"); tag0.setStyleSheet("font-size:13px;color:#92400e;font-weight:800"); dv2.addWidget(tag0)
         # أيقونات الأقسام: تخطيط FlowLayout يلتف لحاله على أي عدد أعمدة يلزم حسب عرض الدرج — وبما إنه الآن
         # داخل QScrollArea (لا QFrame/QVBoxLayout مباشر كالسابق)، الارتفاع الكلي بيُحسب وينسحب بشكل موثوق
         # تماماً عبر آلية Qt القياسية لـ widgetResizable، فما ينعاد يصير عطل "الأيقونات تطلع برا الحدود".
@@ -679,21 +676,52 @@ class MainWindow(QMainWindow):
         return self.pages[key]
 
     def _home_page(self):
-        """الصفحة الرئيسية صارت فاضية عمداً (بلا إحصائيات ولا شبكة أيقونات مكرّرة) — كل هذا انتقل لدرج
-        جانبي واحد (self.drawer) يظهر فقط بالضغط على ☰، بناءً على طلب المستخدم المباشر بإخفاء كل شي
-        وعدم استهلاك مساحة الشاشة إلا عند الحاجة الفعلية. هون بس بطاقة ترحيب بسيطة وتذييل تعريفي."""
+        """الصفحة الرئيسية: لوحة غنية حسب التصميم المرجعي الأخير اللي أرسله المستخدم (شريط بطاقات
+        إحصائية + قسمين سريعين + مجموعات أيقونات كبيرة) — عاد هذا المحتوى ليظهر مباشرة هون (لا بالدرج
+        الجانبي فقط)، فوق "بانر" ترحيبي بتدرّج داكن/ذهبي بدل صورة فوتوغرافية فعلية (ما قدرنا نجيب صورة
+        حقيقية من هون بأمان بعد، بانتظار صورة أو رابط من المستخدم لاحقاً)."""
         from PySide6.QtWidgets import QScrollArea
-        inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(16); v.setContentsMargins(0, 0, 6, 0); v.addStretch()
-        card = QFrame(); card.setObjectName("card"); cl = QVBoxLayout(card); cl.setContentsMargins(28, 26, 28, 26); cl.setSpacing(10); cl.setAlignment(Qt.AlignHCenter)
-        cl.addWidget(brand_label(110), 0, Qt.AlignHCenter)
-        t = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); t.setObjectName("title"); t.setStyleSheet("font-size:24px"); t.setAlignment(Qt.AlignCenter)
-        s = QLabel(T("اضغط ☰ أعلى الشاشة لفتح قائمة الأقسام والإحصائيات")); s.setObjectName("hint"); s.setAlignment(Qt.AlignCenter)
-        cl.addWidget(t); cl.addWidget(s)
-        open_menu = QPushButton(T("☰ فتح القائمة")); open_menu.setObjectName("primary"); open_menu.clicked.connect(self._toggle_drawer); cl.addWidget(open_menu, 0, Qt.AlignHCenter)
-        v.addWidget(card, 0, Qt.AlignHCenter); v.addStretch()
+        inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(14); v.setContentsMargins(0, 0, 6, 0)
+        # بانر ترحيبي كبير (بديل مؤقت لخلفية المكتب الفوتوغرافية بالصورة المرجعية).
+        hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(26, 22, 26, 22)
+        hl.addWidget(brand_label(84))
+        tl = QVBoxLayout(); tl.setSpacing(2)
+        t1 = QLabel("OZ_HR"); t1.setObjectName("herotitle")
+        t2 = QLabel(T("نظام إدارة الموارد البشرية")); t2.setObjectName("herosub")
+        t3 = QLabel(T("معاً .. نحو بيئة عمل أفضل")); t3.setObjectName("herotag")
+        tl.addWidget(t1); tl.addWidget(t2); tl.addWidget(t3); hl.addLayout(tl, 1)
+        wl = QVBoxLayout(); wl.setSpacing(2); wl.setAlignment(Qt.AlignVCenter | Qt.AlignRight)
+        w1 = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); w1.setObjectName("herosub"); w1.setAlignment(Qt.AlignRight)
+        w2 = QLabel(T("اضغط ☰ لفتح كل الأقسام")); w2.setObjectName("herotag"); w2.setAlignment(Qt.AlignRight)
+        wl.addWidget(w1); wl.addWidget(w2); hl.addLayout(wl)
+        v.addWidget(hero)
+        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True); v.addWidget(self.dash)
+        ops = QHBoxLayout(); ops.setSpacing(12)
+        ops.addWidget(self._leave_balances_panel(), 1); ops.addWidget(self._devices_status_panel(), 1)
+        v.addLayout(ops)
+
+        def group(gname, keys):
+            allowed = [k for k in keys if self.can(SECTIONS[k][4])]
+            if not allowed:
+                return None
+            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
+            # FlowLayout لا QHBoxLayout: صف ثابت بلا التفاف كان يقصّ (يخفي) آخر بلاطة أو أكثر من المجموعة.
+            row = FlowLayout(margin=0, hspacing=12, vspacing=12)
+            for k in allowed:
+                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
+            gl.addLayout(row); g.n = len(allowed); return g
+        gs = [group(n, k) for n, k in GROUPS]
+        if gs[0]:
+            v.addWidget(gs[0])
+        row2 = QHBoxLayout(); row2.setSpacing(12)
+        for g in gs[1:]:
+            if g:
+                row2.addWidget(g, g.n)
+        v.addLayout(row2)
         footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 14, 20, 14)
         fl.addWidget(QLabel(T("OZ_HR — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch(); fl.addWidget(QLabel("v%s" % VERSION))
         v.addWidget(footer)
+        v.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}"); return sc
 
