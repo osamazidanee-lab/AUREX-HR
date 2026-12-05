@@ -20,6 +20,23 @@ def _factory(dev):
     return ZK(dev["ip"], port=int(dev["port"]), timeout=8, password=int(dev.get("password") or 0), force_udp=False, ommit_ping=True, encoding="cp1256")
 
 
+def _fix_mojibake(nm):
+    """تصحيح تلقائي لاسم عربي وصل مشوّهاً: pyzk يفكّ ترميز كل اسم بترميز واحد ثابت (cp1256 هون) بغض النظر
+    عن ترميز الجهاز الفعلي — وبعض أجهزة ZKTeco الأحدث (خصوصاً أجهزة الوجه مثل SpeedFace) تخزّن الاسم
+    UTF-8 فعلياً، فيطلع مشوّهاً (حروف لاتينية غريبة بدل عربي) لو فُكّ بـ cp1256. نجرّب هون إعادة تمثيل
+    البايتات بالترميز الصحيح تلقائياً بدل ما يضل الاسم مشوّهاً بلا أي تدخل يدوي من المستخدم."""
+    if not nm or _AR.search(nm):
+        return nm  # فارغ أو فيه عربي سليم أصلاً — ما في داعي لأي تعديل
+    for enc_out, enc_in in (("cp1256", "utf-8"), ("latin1", "utf-8"), ("utf-8", "cp1256")):
+        try:
+            alt = nm.encode(enc_out, errors="strict").decode(enc_in, errors="strict")
+            if _AR.search(alt):
+                return alt
+        except Exception:
+            continue
+    return nm
+
+
 def _conn(dev, factory=None):
     return (factory or _factory)(dev).connect()
 
@@ -80,7 +97,7 @@ def device_name(dev, factory=None):
     c = None
     try:
         c = _conn(dev, factory)
-        nm = (c.get_device_name() or "").strip()
+        nm = _fix_mojibake((c.get_device_name() or "").strip())
         return nm or None
     except Exception:
         return None
@@ -96,7 +113,7 @@ def upsert_users(repo, users, overwrite=False, max_emp=0):
         code = str(u.user_id).strip()
         if not code:
             continue
-        nm = (u.name or "").strip()
+        nm = _fix_mojibake((u.name or "").strip())
         col = "name_ar" if _AR.search(nm) else "name_en"
         card = str(u.card) if getattr(u, "card", 0) else ""
         e = have.get(code)

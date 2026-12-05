@@ -65,8 +65,8 @@ QLabel#navgrouptag { color: rgba(76,29,149,0.55); font-size: 10px; font-weight: 
 QFrame#navfooter { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #7c3aed, stop:1 #ec4899); border-radius: 16px; }
 QFrame#navfooter QLabel { color: rgba(255,255,255,0.92); font-size: 12px; }
 /* الدرج الجانبي (القوائم + الإحصائيات): مخفي افتراضياً، يظهر فقط بزر ☰. */
-QFrame#navdrawer { background: rgba(255,255,255,0); border: none; border-right: 1px solid rgba(167,139,250,0.28); }
-QWidget#drawerinner { background: transparent; }
+/* شريط التنقّل العلوي (navrow) — بدل الدرج الجانبي القديم، خلفية زجاجية فاتحة متناسقة مع navheader. */
+QFrame#navrow { background: rgba(255,255,255,0.55); border: none; border-bottom: 1px solid rgba(167,139,250,0.28); }
 QFrame#navsep { background: rgba(167,139,250,0.3); border: none; }
 QPushButton#menubtn { font-size: 18px; font-weight: 700; padding: 4px; border-radius: 10px; }
 QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #a78bfa, stop:1 #7c3aed); color: #ffffff; border: 1px solid #6d28d9; padding: 9px 22px; font-size: 14px; }

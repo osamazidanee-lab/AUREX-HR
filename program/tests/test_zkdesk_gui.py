@@ -38,12 +38,13 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     assert len(w.pages) == 21 and w.can("payroll")
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
-    # الدرج الجانبي (القوائم + الإحصائيات) لازم يكون مخفياً فعلياً من أول فتح للبرنامج (لا بس "نُقل حساباً"
-    # بل hide() فعلية بعد اكتمال الأب) — عطل سابق كان يخفيه مبكراً قبل ما يصير له أب فيرجع يظهر دائماً رغماً
-    # عن ذلك؛ هذا الاختبار يثبّت إنه فعلاً مخفي، ويظهر فقط بعد _toggle_drawer، ويختفي من جديد بعد فتح قسم.
-    assert w.drawer.isHidden()
-    w._toggle_drawer(); assert not w.drawer.isHidden()
-    w._open_from_drawer("employees"); assert w.drawer.isHidden() and w.cur == "employees"
+    # شريط التنقّل العلوي (navrow) صار فوق بدل الدرج الجانبي، وهو ظاهر دائماً بشكل افتراضي (لا يُخفى تلقائياً).
+    # زر ☰ (_toggle_drawer) يسمح بإخفائه/إظهاره يدوياً فقط لتوفير مساحة، والتنقّل بين الأقسام يتم عبر
+    # self.open() مباشرة بلا أي علاقة بإخفاء/إظهار الشريط.
+    assert w.navrow.isVisible()
+    w._toggle_drawer(); assert not w.navrow.isVisible()
+    w._toggle_drawer(); assert w.navrow.isVisible()
+    w.open("employees"); assert w.cur == "employees"
     w.open("home")
     emp_page = w.page("employees"); w.open("employees")
     # زر الرئيسية: ظاهر وفعّال بأي صفحة، وظاهر (لكن معطّل) بالرئيسية نفسها - لا يُخفى أبداً.

@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.30"
+VERSION = "5.3.31"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -424,7 +424,7 @@ class MainWindow(QMainWindow):
         self.bar = QFrame(); self.bar.setObjectName("navheader"); bv = QVBoxLayout(self.bar); bv.setContentsMargins(12, 8, 12, 8); bv.setSpacing(4)
         bl = QHBoxLayout(); bl.setContentsMargins(0, 0, 0, 0)
         self.menu_btn = QPushButton("☰"); self.menu_btn.setObjectName("menubtn"); self.menu_btn.setFixedSize(42, 42)
-        self.menu_btn.setToolTip(T("إظهار/إخفاء قائمة الأقسام والإحصائيات")); self.menu_btn.clicked.connect(self._toggle_drawer)
+        self.menu_btn.setToolTip(T("إظهار/إخفاء شريط الأقسام العلوي")); self.menu_btn.clicked.connect(self._toggle_drawer)
         bl.addWidget(self.menu_btn)
         self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#d4af37", "#b8860b", 30)); self.back.setIconSize(QSize(26, 26))
         self.back.setFixedHeight(42); self.back.setMinimumWidth(42); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
@@ -438,27 +438,16 @@ class MainWindow(QMainWindow):
         root.addWidget(self.bar)
         # شريط ذهبي رفيع زخرفي تحت الشريط الداكن مباشرة (كما بتصميم Main-Final.dc.html).
         self.brandstrip = QFrame(); self.brandstrip.setObjectName("brandstrip"); self.brandstrip.setFixedHeight(6); root.addWidget(self.brandstrip)
-        # جسم الصفحة: درج جانبي (مخفي افتراضياً) + منطقة المحتوى. QHBoxLayout عادي بيتولى هو نفسه إعادة
-        # توزيع المساحة تلقائياً لما الدرج يختفي/يظهر (setVisible فقط، بلا أي حساب مقاسات يدوي).
+        # شريط التنقّل صار بالأعلى (طلب المستخدم المباشر: بدل الدرج الجانبي، القائمة تطلع بشريط أفقي فوق)
+        # بدل درج جانبي عمودي يختفي/يظهر — شريط عريض بعرض الشاشة كامل، ثابت الظهور دائماً، يلتف لأكثر من
+        # سطر تلقائياً (FlowLayout) لما ما يعود يكفي عرض الشاشة، تماماً متل تصميم "القائمة بالأعلى" المرجعي.
+        self.navrow = QFrame(); self.navrow.setObjectName("navrow")
+        nv = QVBoxLayout(self.navrow); nv.setContentsMargins(16, 10, 16, 12); nv.setSpacing(0)
+        self.dock_host = QWidget()
+        self.dock_flow = FlowLayout(self.dock_host, margin=0, hspacing=12, vspacing=10)
+        nv.addWidget(self.dock_host)
+        root.addWidget(self.navrow)
         body = QHBoxLayout(); body.setSpacing(0); body.setContentsMargins(0, 0, 0, 0)
-        self.drawer = QFrame(); self.drawer.setObjectName("navdrawer"); self.drawer.setFixedWidth(300)
-        dv = QVBoxLayout(self.drawer); dv.setContentsMargins(0, 0, 0, 0); dv.setSpacing(0)
-        drawer_scroll = QScrollArea(); drawer_scroll.setWidgetResizable(True); drawer_scroll.setFrameShape(QFrame.NoFrame)
-        drawer_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        drawer_inner = QWidget(); drawer_inner.setObjectName("drawerinner"); dv2 = QVBoxLayout(drawer_inner); dv2.setContentsMargins(14, 14, 14, 14); dv2.setSpacing(12)
-        # الدرج صار قائمة تنقّل سريعة فقط (بلا تكرار الإحصائيات — هذي رجعت تظهر مباشرة بالصفحة الرئيسية
-        # نفسها حسب التصميم الجديد المعتمد من المستخدم، فبقاؤها هون كمان كان تكراراً بلا داعٍ).
-        tag0 = QLabel(T("☰ كل الأقسام")); tag0.setObjectName("navgrouptag"); tag0.setStyleSheet("font-size:13px;color:#6d28d9;font-weight:800"); dv2.addWidget(tag0)
-        # أيقونات الأقسام: شبكة مرتّبة "زي الأيفون" — كل مجموعة لها عنوانها الخاص بسطر كامل مستقل، وتحته
-        # شبكة FlowLayout منفصلة خاصة بأيقونات هذي المجموعة فقط (بدل خلط كل العناوين والفواصل والأيقونات
-        # بتخطيط واحد مشترك، اللي كان يخلي عنوان المجموعة أحياناً يطلع وسط صف الأيقونات نفسه بدل سطر مستقل
-        # فوقها — عطل حقيقي شافه المستخدم مباشرة بصورة من شاشته). self.dock_flows تجمع كل شبكات المجموعات
-        # حتى نقدر نعيد حساب ارتفاعها كلها عند تغيّر حجم النافذة (_rescale_icons_now).
-        self.dock_host = QWidget(); dv3 = QVBoxLayout(self.dock_host); dv3.setContentsMargins(0, 0, 0, 0); dv3.setSpacing(16)
-        self.dock_flows = []
-        dv2.addWidget(self.dock_host); dv2.addStretch()
-        drawer_scroll.setWidget(drawer_inner); dv.addWidget(drawer_scroll)
-        body.addWidget(self.drawer)
         self.stack = QStackedWidget(); body.addWidget(self.stack, 1)
         root.addLayout(body, 1)
         self.sections, self.index, self.pages, self.dock_items = {}, {}, {}, []
@@ -474,6 +463,9 @@ class MainWindow(QMainWindow):
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام) حتى ينعكس التجميع فعلياً بالدرج الجانبي —
         # فاصل رفيع + تسمية صغيرة قبل كل مجموعة (تطابقاً مع تجميع Main-Final.dc.html)، بدل كل الأيقونات
         # متتابعة بصفّ واحد بلا أي تمييز بينها كما كان سابقاً.
+        # شريط التنقّل العلوي: FlowLayout واحد يلتف أفقياً — فاصل رفيع + تسمية صغيرة قبل أيقونات كل مجموعة،
+        # بالضبط متل تصميم "القائمة بالأعلى" المرجعي (شريط واحد يلتف تلقائياً لأكثر من سطر حسب عرض النافذة).
+        first_group = True
         for gname, keys in GROUPS:
             visible = []
             for key in keys:
@@ -484,15 +476,14 @@ class MainWindow(QMainWindow):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
                 continue
-            # عنوان المجموعة: QLabel بسطر كامل مستقل داخل dv3 (لا داخل شبكة الأيقونات نفسها)، فيبقى دائماً
-            # فوق أيقوناته هو بالذات ولا يختلط بصف الأيقونات زي ما كان يصير سابقاً.
-            tag = QLabel(T(gname)); tag.setObjectName("navgrouptag"); tag.setStyleSheet("font-size:12px;font-weight:800;color:#6d28d9"); dv3.addWidget(tag)
-            grid_host = QWidget(); grid = FlowLayout(grid_host, margin=0, hspacing=14, vspacing=14)
-            dv3.addWidget(grid_host); self.dock_flows.append((grid_host, grid))
+            if not first_group:
+                div = QFrame(); div.setObjectName("navdivider"); div.setFixedSize(2, 56); self.dock_flow.addWidget(div)
+            tag = QLabel(T(gname)); tag.setObjectName("navgrouptag"); self.dock_flow.addWidget(tag)
             for key, title, ic, c1, c2 in visible:
                 item = DockItem(title, ic, c1, c2)
-                item.btn.clicked.connect(lambda _=False, k=key: self._open_from_drawer(k))
-                grid.addWidget(item); self.dock_items.append(item)
+                item.btn.clicked.connect(lambda _=False, k=key: self.open(k))
+                self.dock_flow.addWidget(item); self.dock_items.append(item)
+            first_group = False
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -503,13 +494,6 @@ class MainWindow(QMainWindow):
         self._rescale_timer = QTimer(self); self._rescale_timer.setSingleShot(True); self._rescale_timer.timeout.connect(self._rescale_icons_now)
         self.cur = "home"; self.open("home")
         self._rescale_icons_now()
-        # عطل حقيقي اكتشفناه بالفحص المباشر على جهاز المستخدم: استدعاء setVisible(False) على self.drawer
-        # وهو لسا بلا أب (parent) — قبل body.addWidget(self.drawer) — ما كان يثبت فعلياً: بمجرد ما يصير
-        # للودجت أب داخل نافذة ظاهرة، Qt بيعيد اعتبارها ظاهرة افتراضياً بصرف النظر عن استدعاء الإخفاء
-        # المبكر هذا. النتيجة: الدرج كان يظهر دائماً من أول فتح للبرنامج بدل ما يكون مخفياً كما هو مطلوب
-        # بالضبط. الحل: نخفيه هون، بعد اكتمال بناء النافذة بالكامل وتفعيل كل التخطيطات (layout.activate)،
-        # فيثبت الإخفاء هذه المرة فعلياً.
-        self.drawer.setVisible(False)
 
     def resizeEvent(self, e):
         """تكبير/تصغير النافذة يدوي بالكامل (cap_max=False أعلاه)، وهون بالذات رح نستخدمه: نعيد حساب حجم
@@ -533,20 +517,14 @@ class MainWindow(QMainWindow):
             item.rescale(scale)
         for tile in self.findChildren(GlassTile):
             tile.set_scale(scale)
-        # ملاحظة: عطل "الأيقونات تطلع برا الحدود" اللي اكتُشف سابقاً كان بسبب احتواء dock_host (بتخطيط
-        # FlowLayout) مباشرة داخل QFrame/QVBoxLayout (self.bar) اللي ما كان يحدّث ارتفاعه تلقائياً بشكل
-        # موثوق. بعد نقل dock_host ليصير داخل QScrollArea (self.drawer) بدل الشريط العلوي مباشرة، آلية Qt
-        # القياسية لـ widgetResizable تتولى حساب الارتفاع والتمرير بشكل صحيح دائماً، فما عاد في حاجة لأي
-        # إجبار يدوي هنا.
-        # كل مجموعة الآن شبكتها الخاصة (self.dock_flows): نعيد حساب ارتفاع كل شبكة على حدة حسب عرضها
-        # الفعلي، بدل شبكة واحدة مشتركة لكل الأيقونات كما كان سابقاً.
-        for grid_host, grid in getattr(self, "dock_flows", []):
-            try:
-                w = grid_host.width()
-                if w > 0:
-                    grid_host.setMinimumHeight(grid.heightForWidth(w))
-            except Exception:
-                pass
+        # dock_host بشريط التنقّل العلوي (navrow) الآن — نعيد حساب ارتفاعه حسب عرضه الفعلي بعد كل تغيير
+        # حجم، فيلتف FlowLayout لعدد الأسطر الصحيح ويطلع navrow بالارتفاع المناسب بلا قصّ ولا فراغ زائد.
+        try:
+            w = self.dock_host.width()
+            if w > 0:
+                self.dock_host.setMinimumHeight(self.dock_flow.heightForWidth(w))
+        except Exception:
+            pass
 
     def _toggle_stats(self):
         """زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية (طلب المستخدم: تصغيرها وإخفاؤها خلف
@@ -556,15 +534,10 @@ class MainWindow(QMainWindow):
         self.stats_toggle.setText(T("▾ إخفاء الإحصائيات") if showing else T("▸ إظهار الإحصائيات"))
 
     def _toggle_drawer(self):
-        """زر ☰: يظهر/يخفي الدرج الجانبي (القوائم + الإحصائيات) — مخفي افتراضياً حتى تبقى الواجهة صغيرة
-        ومرتّبة، ويظهر فقط عند الحاجة الفعلية لاختيار قسم أو مراجعة الإحصائيات."""
-        self.drawer.setVisible(not self.drawer.isVisible())
-
-    def _open_from_drawer(self, key):
-        """فتح قسم من الدرج الجانبي، ثم إخفاء الدرج تلقائياً بعدها — فما تضل الواجهة مزاحمة الشاشة بعد
-        ما المستخدم اختار اللي يريده، وتصغر المساحة المستخدمة أوتوماتيكياً زي ما طلب بالضبط."""
-        self.open(key)
-        self.drawer.setVisible(False)
+        """زر ☰: يظهر/يخفي شريط التنقّل العلوي (navrow) — بدل الدرج الجانبي القديم. الشريط العلوي ظاهر
+        افتراضياً دائماً (هو الآن القائمة الرئيسية الوحيدة للتنقّل بين الأقسام)، والزر يسمح بإخفائه مؤقتاً
+        لتوفير مساحة رأسية إضافية عند الحاجة."""
+        self.navrow.setVisible(not self.navrow.isVisible())
 
     def apply_mobile(self):
         """يشغّل/يوقف خادم ربط الجوال حسب الإعدادات؛ يرجع نص الخطأ إن فشل."""
