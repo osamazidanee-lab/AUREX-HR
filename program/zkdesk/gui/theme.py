@@ -68,6 +68,15 @@ QFrame#navfooter QLabel { color: rgba(255,255,255,0.92); font-size: 12px; }
 /* شريط التنقّل العلوي (navrow) — بدل الدرج الجانبي القديم، خلفية زجاجية فاتحة متناسقة مع navheader. */
 QFrame#navrow { background: rgba(255,255,255,0.55); border: none; border-bottom: 1px solid rgba(167,139,250,0.28); }
 QFrame#navsep { background: rgba(167,139,250,0.3); border: none; }
+/* شريط القوائم الكلاسيكي الجديد (بدل شبكة الأيقونات): زر نصّي لكل مجموعة + قائمة منسدلة أيقونة/عنوان تحته —
+   تصميم مستوحى من البرنامج القديم المرجعي، بألوان Pastel Glass بدل الرمادي الافتراضي لـ Qt. */
+QToolButton#navmenubtn { background: transparent; border: none; border-radius: 9px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: #4c1d95; }
+QToolButton#navmenubtn:hover { background: rgba(167,139,250,0.18); }
+QToolButton#navmenubtn::menu-indicator { image: none; }
+QMenu { background: rgba(255,255,255,0.98); border: 1px solid rgba(167,139,250,0.35); border-radius: 12px; padding: 6px; }
+QMenu::item { padding: 7px 14px; border-radius: 8px; color: #312e81; font-size: 13px; }
+QMenu::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #ede9fe, stop:1 #fce7f3); color: #4c1d95; }
+QMenu::separator { height: 1px; background: rgba(167,139,250,0.25); margin: 4px 8px; }
 QPushButton#menubtn { font-size: 18px; font-weight: 700; padding: 4px; border-radius: 10px; }
 QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #a78bfa, stop:1 #7c3aed); color: #ffffff; border: 1px solid #6d28d9; padding: 9px 22px; font-size: 14px; }
 QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #c4b5fd, stop:1 #a78bfa); }

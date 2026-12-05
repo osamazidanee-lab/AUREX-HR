@@ -78,23 +78,17 @@ class AnimatedBackground(QWidget):
 
 class GlassTile(QAbstractButton):
     """بلاطة زجاجية: شارة أيقونة بتدرّج لوني + عنوان + وصف. تتوهّج عند المرور.
-    scale: عامل تكبير/تصغير يضبطه MainWindow حسب مقاس النافذة الفعلي (1.0 = التصميم الأصلي)، فيكبر حجم
-    الشارة/الأيقونة وارتفاع البلاطة مع تكبير النافذة ويصغر معها — بدل حجم أيقونة ثابت دائماً بغض النظر
-    عن مقاس النافذة."""
-    BASE_H = 136
+    حجم مصغّر وثابت دائماً (طلب المستخدم المباشر: ما بدو الأيقونات تكبر/تصغر أو "تختفي وترجع" حسب مقاس
+    النافذة) — self.scale يبقى 1.0 طول الوقت، وما حدا بينادي set_scale من MainWindow بعد اليوم."""
+    BASE_H = 92
 
     def __init__(self, key, title, icon, c1, c2, sub="", parent=None):
         super().__init__(parent)
         self.key, self.title, self.icon_name, self.c1, self.c2, self.sub = key, title, icon, QColor(c1), QColor(c2), sub
         self.scale = 1.0
-        self.setMinimumSize(96, 110); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setFixedHeight(self.BASE_H); self.setCursor(Qt.PointingHandCursor); self.setToolTip(sub or title)
+        self.setMinimumSize(78, 86); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setFixedHeight(self.BASE_H); self.setCursor(Qt.PointingHandCursor); self.setToolTip(sub or title)
         self.hover = 0.0; self.target = 0.0
         self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
-
-    def set_scale(self, scale):
-        self.scale = max(0.62, min(1.35, scale))
-        self.setFixedHeight(int(self.BASE_H * self.scale))
-        self.updateGeometry(); self.update()  # ينبّه أي تخطيط أب (FlowLayout) إنه لازم يعيد الحساب بحجم sizeHint الجديد
 
     def enterEvent(self, e):
         self.target = 1.0; self.timer.start(16); super().enterEvent(e)
@@ -109,32 +103,28 @@ class GlassTile(QAbstractButton):
         self.update()
 
     def sizeHint(self):
-        # FlowLayout (الحاوي الآن لمجموعات بلاطات الرئيسية) يستخدم sizeHint مباشرة لحساب حجم كل بلاطة، بدل
-        # الاعتماد على سياسة الحجم (QSizePolicy) كما كان يصير بـ QHBoxLayout سابقاً — فلازم يعكس scale الحالي.
-        return QSize(int(150 * self.scale), int(self.BASE_H * self.scale))
+        # FlowLayout (الحاوي لمجموعات بلاطات الرئيسية) يستخدم sizeHint مباشرة لحساب حجم كل بلاطة. حجم مصغّر
+        # وثابت دائماً (self.scale ثابتة على 1.0 — انظر تعليق الصنف أعلاه).
+        return QSize(int(104 * self.scale), int(self.BASE_H * self.scale))
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
         hv = self.hover; down = self.isDown()
-        r = QRectF(self.rect()).adjusted(4, 4 - hv * 3, -4, -4 - hv * 3 + (2 if down else 0))
-        path = QPainterPath(); path.addRoundedRect(r, 22, 22)
+        r = QRectF(self.rect()).adjusted(3, 3 - hv * 2, -3, -3 - hv * 2 + (2 if down else 0))
+        path = QPainterPath(); path.addRoundedRect(r, 16, 16)
         bg = QLinearGradient(r.topLeft(), r.bottomRight()); bg.setColorAt(0, QColor(255, 255, 255, int(215 + 30 * hv))); bg.setColorAt(1, QColor(238, 242, 255, int(170 + 60 * hv)))
         p.fillPath(path, bg)
         # توهّج لوني خفيف عند المرور
         if hv > 0:
-            glow = QRadialGradient(r.center().x(), r.top() + 40, r.width() * .8); gc = QColor(self.c1); gc.setAlpha(int(70 * hv)); glow.setColorAt(0, gc); glow.setColorAt(1, QColor(0, 0, 0, 0)); p.fillPath(path, glow)
-        pen = QPen(QColor(99, 102, 241, int(60 + 120 * hv))); pen.setWidthF(1.2); p.setPen(pen); p.drawPath(path)
-        # شارة الأيقونة: حجمها يتبع self.scale (مقاس النافذة الفعلي) لا رقم ثابت دائماً — بحد أدنى/أقصى يمنعها
-        # من الاختفاء أو الخروج عن حدود البلاطة نفسها مهما تغيّر مقاس النافذة.
-        sz = max(42, min(86, 62 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 16 * self.scale, sz, sz)
-        bp = QPainterPath(); bp.addRoundedRect(badge, 18, 18)
+            glow = QRadialGradient(r.center().x(), r.top() + 28, r.width() * .8); gc = QColor(self.c1); gc.setAlpha(int(70 * hv)); glow.setColorAt(0, gc); glow.setColorAt(1, QColor(0, 0, 0, 0)); p.fillPath(path, glow)
+        pen = QPen(QColor(99, 102, 241, int(60 + 120 * hv))); pen.setWidthF(1.1); p.setPen(pen); p.drawPath(path)
+        # شارة الأيقونة: حجم مصغّر وثابت (لا يتبع مقاس النافذة بعد اليوم).
+        sz = max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 10 * self.scale, sz, sz)
+        bp = QPainterPath(); bp.addRoundedRect(badge, 13, 13)
         bgrad = QLinearGradient(badge.topLeft(), badge.bottomRight()); bgrad.setColorAt(0, self.c1); bgrad.setColorAt(1, self.c2); p.fillPath(bp, bgrad)
         shine = QLinearGradient(badge.topLeft(), badge.bottomLeft()); shine.setColorAt(0, QColor(255, 255, 255, 90)); shine.setColorAt(.5, QColor(255, 255, 255, 0)); p.fillPath(bp, shine)
         pm = theme.icon(self.icon_name).pixmap(64, 64); p.drawPixmap(QRectF(badge.x() + sz * .21, badge.y() + sz * .21, sz * .58, sz * .58), pm, QRectF(pm.rect()))
-        # العنوان
-        p.setPen(QColor("#1e1b4b")); f = QFont(self.font()); f.setPointSizeF(max(7.5, 10 * self.scale)); f.setBold(True); p.setFont(f)
-        p.drawText(QRectF(r.x() + 6, badge.bottom() + 8, r.width() - 12, 24), Qt.AlignCenter, self.title)
-        if self.sub:
-            f.setPointSizeF(max(6.5, 8 * self.scale)); f.setBold(False); p.setFont(f); p.setPen(QColor(71, 85, 105, 230))
-            p.drawText(QRectF(r.x() + 4, badge.bottom() + 30, r.width() - 8, 24), Qt.AlignHCenter | Qt.AlignTop, p.fontMetrics().elidedText(self.sub, Qt.ElideRight, int(r.width() - 10)))
+        # العنوان فقط (بلا وصف فرعي — ما في مساحة كافية ببلاطة مصغّرة، والوصف أصلاً موجود كـ tooltip).
+        p.setPen(QColor("#1e1b4b")); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
+        p.drawText(QRectF(r.x() + 3, badge.bottom() + 4, r.width() - 6, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
         p.end()

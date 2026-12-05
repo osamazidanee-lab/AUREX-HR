@@ -1,9 +1,10 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QIcon, QDesktopServices, QFont
+from PySide6.QtGui import QIcon, QDesktopServices, QFont, QAction
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
-                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
+                               QGraphicsOpacityEffect, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
+                               QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
 from .. import backup, crypto, dbpass, schema, sqlsrv, vault
@@ -17,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.31"
+VERSION = "5.3.32"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -334,73 +335,6 @@ class FlowLayout(QLayout):
         return y + line_h - rect.y() + m.bottom()
 
 
-class DockButton(QPushButton):
-    """زر شريط علوي زجاجي (نمط A المعتمد): يرتفع ويكبر مع توهّج عند المرور، وينكمش عند الضغط — بحركة Qt فعلية.
-    حجمه الأساسي (_base) مش ثابت دائماً: MainWindow يعيد ضبطه (rescale) حسب مقاس النافذة الفعلي، فالأيقونة
-    تكبر مع تكبير النافذة وتصغر معها، وتبقى دائماً داخل حدود الشاشة بلا فيض."""
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("dock")
-        self._base = QSize(56, 56)
-        self.setMinimumSize(48, 48); self.setMaximumSize(66, 66)
-        self._anim = QPropertyAnimation(self, b"geometry", self)
-        self._anim.setDuration(160); self._anim.setEasingCurve(QEasingCurve.OutBack)
-
-    def sizeHint(self):
-        return self._base
-
-    def set_base(self, size):
-        """يغيّر الحجم الأساسي للزر (استدعاؤه من MainWindow.rescale_icons عند تغيّر مقاس النافذة).
-        setMinimumSize/setMaximumSize تستدعيان updateGeometry() تلقائياً، فتُعاد صفّ FlowLayout الأب
-        بالحجم الجديد بلا حاجة لـ resize() يدوي يتعارض مع نظام التخطيط."""
-        self._base = QSize(size, size)
-        self.setMinimumSize(max(32, size - 8), max(32, size - 8))
-        self.setMaximumSize(size + 10, size + 10)
-
-    def _grow_to(self, delta):
-        c = self.geometry().center()
-        target = QRect(0, 0, self._base.width() + delta, self._base.height() + delta)
-        target.moveCenter(c)
-        self._anim.stop(); self._anim.setStartValue(self.geometry()); self._anim.setEndValue(target); self._anim.start()
-
-    def enterEvent(self, e):
-        self._grow_to(6); super().enterEvent(e)
-
-    def leaveEvent(self, e):
-        self._grow_to(0); super().leaveEvent(e)
-
-    def mousePressEvent(self, e):
-        self._grow_to(-4); super().mousePressEvent(e)
-
-    def mouseReleaseEvent(self, e):
-        self._grow_to(6 if self.underMouse() else 0); super().mouseReleaseEvent(e)
-
-
-class DockItem(QWidget):
-    """أيقونة الشريط العلوي الزجاجية + اسم القسم الصغير تحتها (حسب التصميم A المعتمد). يحتفظ بأيقونته
-    ولونيها ليعيد رسمها بحجم مختلف عند rescale (تكبير/تصغير النافذة) بدل حجم ثابت دائماً."""
-    def __init__(self, title, ic, c1, c2, parent=None):
-        super().__init__(parent)
-        self.title, self.ic, self.c1, self.c2 = title, ic, c1, c2
-        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(3)
-        self.btn = DockButton(); self.btn.setToolTip(title)
-        self.cap = QLabel(title); self.cap.setObjectName("dockcap"); self.cap.setAlignment(Qt.AlignCenter)
-        self.cap.setWordWrap(True)
-        v.addWidget(self.btn, 0, Qt.AlignHCenter); v.addWidget(self.cap, 0, Qt.AlignHCenter)
-        self.rescale(1.0)
-
-    def rescale(self, scale):
-        """يعيد رسم الأيقونة والتسمية بحجم يتناسب مع scale (1.0 = الحجم الأصلي المصمَّم عليه البرنامج)،
-        بحد أدنى وأقصى يمنعان الأيقونة من الاختفاء أو تجاوز حجم معقول مهما كبرت/صغرت النافذة."""
-        scale = max(0.62, min(1.35, scale))
-        base, icon_sz, cap_w = int(56 * scale), int(42 * scale), int(88 * scale)
-        self.btn.set_base(base)
-        self.btn.setIcon(theme.badge(self.ic, self.c1, self.c2, int(48 * scale)))
-        self.btn.setIconSize(QSize(icon_sz, icon_sz))
-        self.cap.setMaximumWidth(cap_w); self.cap.setMinimumWidth(cap_w)
-        f = self.cap.font(); f.setPointSizeF(max(7.5, 9 * scale)); self.cap.setFont(f)
-
-
 class MainWindow(QMainWindow):
     """شاشة رئيسية بأيقونات زجاجية فوق خلفية متحركة؛ كل قسم يفتح بخلفيته اللونية."""
     def __init__(self, repo, lc, user):
@@ -442,16 +376,17 @@ class MainWindow(QMainWindow):
         # شريط التنقّل صار بالأعلى (طلب المستخدم المباشر: بدل الدرج الجانبي، القائمة تطلع بشريط أفقي فوق)
         # بدل درج جانبي عمودي يختفي/يظهر — شريط عريض بعرض الشاشة كامل، ثابت الظهور دائماً، يلتف لأكثر من
         # سطر تلقائياً (FlowLayout) لما ما يعود يكفي عرض الشاشة، تماماً متل تصميم "القائمة بالأعلى" المرجعي.
+        # شريط قوائم كلاسيكي (طلب المستخدم المباشر بعد مراجعة البرنامج القديم بالصور): شريط رفيع فوق فيه
+        # زر نصّي واحد لكل مجموعة أقسام (زي "الدوام والمغادرة | ملف الرواتب | التقارير" بالبرنامج القديم)،
+        # وكل زر يفتح قائمة منسدلة (QMenu) فيها أيقونة + اسم كل قسم بالمجموعة — بدل شبكة أيقونات كبيرة
+        # تاخد مساحة رأسية دائماً. هذا يوفّر مساحة الشاشة ومصمَّم ليكون خفيف (لا صور/تحريك إضافي).
         self.navrow = QFrame(); self.navrow.setObjectName("navrow")
-        nv = QVBoxLayout(self.navrow); nv.setContentsMargins(16, 10, 16, 12); nv.setSpacing(0)
-        self.dock_host = QWidget()
-        self.dock_flow = FlowLayout(self.dock_host, margin=0, hspacing=12, vspacing=10)
-        nv.addWidget(self.dock_host)
+        nv = QHBoxLayout(self.navrow); nv.setContentsMargins(14, 4, 14, 4); nv.setSpacing(4)
         root.addWidget(self.navrow)
         body = QHBoxLayout(); body.setSpacing(0); body.setContentsMargins(0, 0, 0, 0)
         self.stack = QStackedWidget(); body.addWidget(self.stack, 1)
         root.addLayout(body, 1)
-        self.sections, self.index, self.pages, self.dock_items = {}, {}, {}, []
+        self.sections, self.index, self.pages = {}, {}, {}
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
@@ -461,12 +396,9 @@ class MainWindow(QMainWindow):
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION)}
-        # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام) حتى ينعكس التجميع فعلياً بالدرج الجانبي —
-        # فاصل رفيع + تسمية صغيرة قبل كل مجموعة (تطابقاً مع تجميع Main-Final.dc.html)، بدل كل الأيقونات
-        # متتابعة بصفّ واحد بلا أي تمييز بينها كما كان سابقاً.
-        # شريط التنقّل العلوي: FlowLayout واحد يلتف أفقياً — فاصل رفيع + تسمية صغيرة قبل أيقونات كل مجموعة،
-        # بالضبط متل تصميم "القائمة بالأعلى" المرجعي (شريط واحد يلتف تلقائياً لأكثر من سطر حسب عرض النافذة).
-        first_group = True
+        # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
+        # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
+        self.nav_menu_btns = []
         for gname, keys in GROUPS:
             visible = []
             for key in keys:
@@ -477,14 +409,15 @@ class MainWindow(QMainWindow):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
                 continue
-            if not first_group:
-                div = QFrame(); div.setObjectName("navdivider"); div.setFixedSize(2, 56); self.dock_flow.addWidget(div)
-            tag = QLabel(T(gname)); tag.setObjectName("navgrouptag"); self.dock_flow.addWidget(tag)
+            mbtn = QToolButton(); mbtn.setObjectName("navmenubtn"); mbtn.setText(T(gname))
+            mbtn.setPopupMode(QToolButton.InstantPopup); mbtn.setToolButtonStyle(Qt.ToolButtonTextOnly)
+            menu = QMenu(mbtn)
             for key, title, ic, c1, c2 in visible:
-                item = DockItem(title, ic, c1, c2)
-                item.btn.clicked.connect(lambda _=False, k=key: self.open(k))
-                self.dock_flow.addWidget(item); self.dock_items.append(item)
-            first_group = False
+                act = QAction(theme.badge(ic, c1, c2, 22), T(title), menu)
+                act.triggered.connect(lambda _=False, k=key: self.open(k))
+                menu.addAction(act)
+            mbtn.setMenu(menu); nv.addWidget(mbtn); self.nav_menu_btns.append(mbtn)
+        nv.addStretch()
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -492,40 +425,7 @@ class MainWindow(QMainWindow):
         self._locked, self._closing_restore = False, False
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
-        self._rescale_timer = QTimer(self); self._rescale_timer.setSingleShot(True); self._rescale_timer.timeout.connect(self._rescale_icons_now)
         self.cur = "home"; self.open("home")
-        self._rescale_icons_now()
-
-    def resizeEvent(self, e):
-        """تكبير/تصغير النافذة يدوي بالكامل (cap_max=False أعلاه)، وهون بالذات رح نستخدمه: نعيد حساب حجم
-        كل الأيقونات (الشريط العلوي وبلاطات الرئيسية) حسب المقاس الفعلي الجديد، فتكبر الأيقونة مع تكبير
-        النافذة وتصغر معها تلقائياً — وما تتجاوز أبداً حجم الشاشة المتاحة. مؤجَّل 120ms (debounce) حتى ما
-        يُعاد الحساب مئات المرات أثناء سحب حافة النافذة باستمرار (ثقيل على المعالج بلا داعي)."""
-        super().resizeEvent(e)
-        t = getattr(self, "_rescale_timer", None)  # قد يصل resizeEvent أول مرة أثناء fit_window داخل __init__
-        if t is not None:                          # نفسه، قبل ما يُنشأ المؤقّت بعد — نتجاهله حينها بأمان
-            t.start(120)
-
-    def _rescale_icons_now(self):
-        """عامل القياس = نسبة المقاس الحالي (الأصغر من العرض/الارتفاع نسبةً لتصميم 1180×720 الأصلي) —
-        بحد أدنى وأقصى (انظر DockItem.rescale و GlassTile.set_scale) حتى تبقى الأيقونة مقروءة دائماً ولا
-        تكبر بلا حدود على شاشة ضخمة ولا تختفي على نافذة صغيرة جداً."""
-        try:
-            scale = min(self.width() / 1180.0, self.height() / 720.0)
-        except Exception:
-            scale = 1.0
-        for item in self.dock_items:
-            item.rescale(scale)
-        for tile in self.findChildren(GlassTile):
-            tile.set_scale(scale)
-        # dock_host بشريط التنقّل العلوي (navrow) الآن — نعيد حساب ارتفاعه حسب عرضه الفعلي بعد كل تغيير
-        # حجم، فيلتف FlowLayout لعدد الأسطر الصحيح ويطلع navrow بالارتفاع المناسب بلا قصّ ولا فراغ زائد.
-        try:
-            w = self.dock_host.width()
-            if w > 0:
-                self.dock_host.setMinimumHeight(self.dock_flow.heightForWidth(w))
-        except Exception:
-            pass
 
     def _toggle_stats(self):
         """زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية (طلب المستخدم: تصغيرها وإخفاؤها خلف
