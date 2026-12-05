@@ -343,7 +343,14 @@ class EmployeeDialog(QDialog):
         gb5 = QGroupBox(T("بيانات وظيفية إضافية")); f5 = rtl_form(QFormLayout(gb5))
         for lbl, w in (("التصنيف الوظيفي", self.jcat), ("نوع التعيين", self.apptype), ("تاريخ آخر ترقية", self.lastprom), ("المهنة السابقة", self.prevjob), ("جهة العمل السابقة", self.prevemp)):
             f5.addRow(lbl, w)
-        v2d.addWidget(gb5); v2d.addStretch()
+        v2d.addWidget(gb5)
+        self.iqama_exp, self.passport_exp, self.contract_end = QLineEdit(g("iqama_exp")), QLineEdit(g("passport_exp")), QLineEdit(g("contract_end"))
+        for w in (self.iqama_exp, self.passport_exp, self.contract_end):
+            w.setPlaceholderText("YYYY-MM-DD")
+        gb6 = QGroupBox(T("تواريخ انتهاء (لتنبيهات صفحة متابعة الموظفين)")); f6 = rtl_form(QFormLayout(gb6))
+        for lbl, w in (("انتهاء الإقامة", self.iqama_exp), ("انتهاء جواز السفر", self.passport_exp), ("نهاية العقد", self.contract_end)):
+            f6.addRow(lbl, w)
+        v2d.addWidget(gb6); v2d.addStretch()
         tabs.addTab(t2d, "وظيفية إضافية")
         self.stype = QComboBox(); self.stype.addItem("بالساعة", "hourly"); self.stype.addItem("شهري ثابت", "monthly"); self.stype.setCurrentIndex(0 if e.get("salary_type", "hourly") == "hourly" else 1)
         self.rate, self.base, self.allow, self.otr = QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
@@ -372,6 +379,14 @@ class EmployeeDialog(QDialog):
                 datetime.strptime(hd, "%Y-%m-%d")
             except ValueError:
                 return say(self, "تاريخ التعيين يجب أن يكون بصيغة YYYY-MM-DD", True)
+        exp_fields = (("الإقامة", self.iqama_exp), ("جواز السفر", self.passport_exp), ("العقد", self.contract_end))
+        for lbl, w in exp_fields:
+            t = w.text().strip()
+            if t:
+                try:
+                    datetime.strptime(t, "%Y-%m-%d")
+                except ValueError:
+                    return say(self, "تاريخ انتهاء %s يجب أن يكون بصيغة YYYY-MM-DD" % lbl, True)
         d = dict(name_ar=self.name_ar.text().strip(), name_en=self.name_en.text().strip(), job_title=self.job.text().strip(), phone=self.phone.text().strip(),
                  national_id=self.nid.text().strip(), email=self.email.text().strip(), notes=self.notes.toPlainText(), hire_date=hd,
                  dept_id=self.dept.currentData(), shift_id=self.shift.currentData(), salary_type=self.stype.currentData(), hourly_rate=self.rate.value(),
@@ -383,7 +398,8 @@ class EmployeeDialog(QDialog):
                  birth_place=self.birth_place.text().strip(), passport_no=self.passport.text().strip(), governorate=self.gov.text().strip(), region=self.region.text().strip(),
                  address=self.addr.text().strip(), emergency_name=self.em_name.text().strip(), emergency_relation=self.em_rel.text().strip(), emergency_phone=self.em_phone.text().strip(),
                  job_category=self.jcat.text().strip(), last_promotion=self.lastprom.text().strip(), prev_job=self.prevjob.text().strip(), prev_employer=self.prevemp.text().strip(),
-                 appoint_type=self.apptype.currentData())
+                 appoint_type=self.apptype.currentData(), iqama_exp=self.iqama_exp.text().strip(), passport_exp=self.passport_exp.text().strip(),
+                 contract_end=self.contract_end.text().strip())
         if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
             for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type"):
                 d.pop(k, None)
@@ -1253,7 +1269,7 @@ class PayrollPage(Page):
         super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب — يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.total = QLabel(""); top.addWidget(self.total)
-        top.addWidget(btn("📋 تفاصيل الراتب الشهري", self.details)); top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
+        top.addWidget(btn("📋 تفاصيل الراتب الشهري", self.details)); top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("📊 مقارنة شهرية", self.compare)); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.v.addWidget(self.t, 1); self.data = []; self.res = []; self.refresh()
 
     def refresh(self):
@@ -1316,6 +1332,29 @@ class PayrollPage(Page):
         x = self.res[i]; path, _ = QFileDialog.getSaveFileName(self, "قسيمة الراتب", "payslip_%s_%s.pdf" % (x["emp"]["code"], self.m.currentText()), "PDF (*.pdf)")
         if path:
             save_slip(path, self.m.currentText(), x, self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""); self.log("قسيمة راتب %s" % x["emp"]["code"]); say(self, "تم الحفظ:\n" + path)
+
+    def compare(self):
+        """مقارنة صافي راتب موظف واحد عبر آخر 6 أشهر — بار بسيط بعرض نسبي بدل مكتبة رسم بيانية خارجية
+        (طلب المستخدم: مقارنة الراتب شهر عن شهر)."""
+        i = self.t.currentRow()
+        if not (0 <= i < len(self.res)):
+            return say(self, "اختر موظفاً من الجدول أولاً")
+        emp = self.res[i]["emp"]
+        months = month_choices(6)[::-1]
+        vals = []
+        for mo in months:
+            out = A.month_all(self.repo, mo, emp_id=emp["id"])
+            vals.append(out[0]["pay"]["net"] if out else 0.0)
+        d = QDialog(self); d.setWindowTitle(T("مقارنة راتب %s — آخر 6 أشهر" % emp["name"])); fit_window(d, 480, 360, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(d)
+        mx = max(vals) or 1
+        for mo, val in zip(months, vals):
+            row = QHBoxLayout(); row.addWidget(QLabel(mo))
+            bar = QFrame(); bar.setObjectName("card"); bar.setFixedHeight(18)
+            bar.setMinimumWidth(max(4, int(360 * (val / mx)))); bar.setMaximumWidth(max(4, int(360 * (val / mx))))
+            row.addWidget(bar); row.addWidget(QLabel("%.2f" % val)); row.addStretch(); v.addLayout(row)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(d.reject); bb.accepted.connect(d.accept); v.addWidget(bb)
+        d.exec()
 
 
 def _slip_rows(x):

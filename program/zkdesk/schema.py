@@ -107,6 +107,12 @@ EMP_NEW2 = [("marital_status", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NUL
             ("prev_employer", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
             ("appoint_type", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+# تواريخ انتهاء (إقامة/جواز/عقد) — لتنبيهات صفحة "متابعة الموظفين" (نص YYYY-MM-DD زي باقي حقول التاريخ
+# بالبرنامج، بلا تشفير زي باقي الحقول الشخصية).
+EMP_NEW3 = [("iqama_exp", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("passport_exp", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("contract_end", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
 DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
            ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
@@ -135,6 +141,7 @@ def create(db):
         db.x(stmt)
     _upgrade(db, "employees", EMP_NEW)
     _upgrade(db, "employees", EMP_NEW2)
+    _upgrade(db, "employees", EMP_NEW3)
     _upgrade(db, "devices", DEV_NEW)
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):
         db.insert("meta", {"k": "schema", "v": str(VERSION)})

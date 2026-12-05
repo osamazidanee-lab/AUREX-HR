@@ -8,7 +8,9 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             # بيانات شخصية/عائلية/وظيفية موسّعة (انظر schema.EMP_NEW2)
             "marital_status", "kids_count", "dependents_count", "wives_count", "education", "major", "religion", "birth_place", "nationality",
             "passport_no", "governorate", "region", "address", "emergency_name", "emergency_relation", "emergency_phone",
-            "job_category", "last_promotion", "prev_job", "prev_employer", "appoint_type")
+            "job_category", "last_promotion", "prev_job", "prev_employer", "appoint_type",
+            # تواريخ انتهاء (انظر schema.EMP_NEW3) — لتنبيهات صفحة "متابعة الموظفين"
+            "iqama_exp", "passport_exp", "contract_end")
 
 
 class Repo:

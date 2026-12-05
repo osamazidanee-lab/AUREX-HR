@@ -1,10 +1,10 @@
 """الموارد البشرية والإدارة: الإجازات، السلف، المكافآت/الخصومات/الإضافي، المستخدمون والصلاحيات، سجل التدقيق، قواعد الرواتب."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
-from .. import perms
-from .pages import Page, ar, ask, btn, card, export_table, fill, fit_window, make_table, month_choices, rtl_form, say
+from .. import attendance as A, perms
+from .pages import Page, ar, ask, btn, card, export_table, fill, fit_window, make_table, month_choices, run_bg, rtl_form, say
 from ..i18n import T
 
 KIND_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
@@ -367,6 +367,64 @@ class AuditPage(Page):
 
     def export(self):
         export_table(self, "سجل التدقيق", ["الوقت", "المستخدم", "العملية"], [(a["ts"], a["usr"], a["what"]) for a in self.rows], "audit")
+
+
+# ------------------------------------------------------------------ متابعة الموظفين
+class FollowUpPage(Page):
+    """لوحة "موظفون بحاجة متابعة": غياب/تأخير متكرر هذا الشهر (بالعتبات المحفوظة بإعدادات قواعد الرواتب)،
+    وتنبيه بقرب انتهاء الإقامة/الجواز/العقد (خلال 60 يوم) — طلب المستخدم المباشر."""
+    LATE_H = ["الرقم", "الموظف", "أيام الغياب", "أيام التأخير", "دقائق التأخير"]
+    EXP_H = ["الرقم", "الموظف", "النوع", "تاريخ الانتهاء", "الأيام المتبقية"]
+
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "متابعة الموظفين", "غياب/تأخير متكرر هذا الشهر + اقتراب انتهاء إقامة/جواز/عقد")
+        top = QHBoxLayout(); top.addWidget(QLabel("عتبة أيام الغياب")); self.absth = QSpinBox(); self.absth.setRange(1, 31)
+        self.absth.setValue(int(self.repo.num_setting("follow_absent_th", 2)))
+        top.addWidget(self.absth); top.addWidget(QLabel("عتبة أيام التأخير")); self.lateth = QSpinBox(); self.lateth.setRange(1, 31)
+        self.lateth.setValue(int(self.repo.num_setting("follow_late_th", 3)))
+        top.addWidget(self.lateth); top.addWidget(btn("🔄 تحديث", self.refresh)); top.addStretch(); self.v.addLayout(top)
+        self.v.addWidget(QLabel("<b>⚠️ غياب أو تأخير متكرر هذا الشهر</b>"))
+        self.t1 = make_table(self.LATE_H); self.v.addWidget(self.t1, 1)
+        r1 = QHBoxLayout(); r1.addWidget(btn("📤 تصدير", lambda: export_table(self, "متابعة — غياب وتأخير", self.LATE_H, self._late_rows, "follow_late"), perm="export")); r1.addStretch(); self.v.addLayout(r1)
+        self.v.addWidget(QLabel("<b>⏳ وثائق قريبة من الانتهاء (خلال 60 يوم)</b>"))
+        self.t2 = make_table(self.EXP_H); self.v.addWidget(self.t2, 1)
+        r2 = QHBoxLayout(); r2.addWidget(btn("📤 تصدير", lambda: export_table(self, "متابعة — وثائق قريبة الانتهاء", self.EXP_H, self._exp_rows, "follow_exp"), perm="export")); r2.addStretch(); self.v.addLayout(r2)
+        self._late_rows, self._exp_rows = [], []
+        self.refresh()
+
+    def refresh(self):
+        self.repo.set_setting("follow_absent_th", self.absth.value()); self.repo.set_setting("follow_late_th", self.lateth.value())
+        month = date.today().strftime("%Y-%m"); absth, lateth = self.absth.value(), self.lateth.value()
+        today = date.today()
+
+        def work():
+            out = A.month_all(self.repo, month)
+            late_rows, exp_rows = [], []
+            for x in out:
+                e, s = x["emp"], x["s"]
+                if s["absent"] >= absth or s["late_days"] >= lateth:
+                    late_rows.append((e["code"], e["name"], s["absent"], s["late_days"], s["late_min"]))
+                for lbl, k in (("الإقامة", "iqama_exp"), ("جواز السفر", "passport_exp"), ("العقد", "contract_end")):
+                    v = (e.get(k) or "").strip()
+                    if not v:
+                        continue
+                    try:
+                        d = datetime.strptime(v, "%Y-%m-%d").date()
+                    except ValueError:
+                        continue
+                    left = (d - today).days
+                    if 0 <= left <= 60:
+                        exp_rows.append((e["code"], e["name"], lbl, v, left))
+            late_rows.sort(key=lambda r: (-r[2], -r[3])); exp_rows.sort(key=lambda r: r[4])
+            return late_rows, exp_rows
+
+        def done(res, err):
+            if err:
+                return say(self, "تعذّر التحديث: %s" % str(err)[:200], True)
+            self._late_rows, self._exp_rows = res
+            fill(self.t1, self._late_rows); fill(self.t2, self._exp_rows)
+
+        run_bg(self, work, done)
 
 
 # ------------------------------------------------------------------ قواعد الرواتب
