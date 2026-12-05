@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.35"
+VERSION = "5.3.36"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -149,10 +149,21 @@ class LoginDialog(QDialog):
         super().__init__()
         self.db, self.first, self.user, self.fails = repo_db, first, None, 0
         self.setWindowTitle(T("إنشاء حساب المدير") if first else (T("البرنامج مقفل - أدخل كلمة السر") if lock_user else T("تسجيل الدخول")))
-        f = rtl_form(QFormLayout(self)); f.addRow(brand_label(190))
+        self.setObjectName("loginwin")
+        # واجهة دخول جديدة (طلب المستخدم المباشر): بطاقة زجاجية مصغّرة بنفس طابع Pastel Glass بدل نموذج
+        # رمادي بسيط، مع أيقونة داخل حقلي اسم المستخدم وكلمة السر بدل نص عادي.
+        outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0)
+        card = QFrame(); card.setObjectName("logincard"); outer.addWidget(card)
+        f = rtl_form(QFormLayout(card)); f.setContentsMargins(30, 26, 30, 26); f.setSpacing(12)
+        f.addRow(brand_label(190))
+        title = QLabel(T("إنشاء حساب المدير") if first else (T("🔒 البرنامج مقفل") if lock_user else T("👋 أهلاً بك مجدداً")))
+        title.setObjectName("logintitle"); title.setAlignment(Qt.AlignCenter); f.addRow(title)
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
+        self.u.addAction(theme.icon("emp", "#7c3aed"), QLineEdit.LeadingPosition)
         for w in (self.p, self.p2):
-            w.setEchoMode(QLineEdit.Password)
+            w.setEchoMode(QLineEdit.Password); w.addAction(theme.icon("lock", "#7c3aed"), QLineEdit.LeadingPosition)
+        for w in (self.fn, self.u, self.p, self.p2):
+            w.setObjectName("logininput"); w.setMinimumHeight(38)
         if first:
             f.addRow("الاسم الكامل", self.fn)
         f.addRow("اسم المستخدم", self.u); f.addRow("كلمة السر", self.p)

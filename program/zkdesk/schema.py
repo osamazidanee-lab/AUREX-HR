@@ -83,13 +83,40 @@ VERSION = 3
 EMP_NEW = [("ot_rate", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"), ("pattern_id", "INT NULL", "INTEGER NULL"),
            ("pattern_start", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+# بيانات شخصية/عائلية/وظيفية موسّعة (طلب المستخدم المباشر حسب تصميم البرنامج المرجعي القديم "الذاتية"):
+# الحالة الاجتماعية، التعليم، العنوان التفصيلي، جهة اتصال الطوارئ، وبيانات وظيفية إضافية.
+EMP_NEW2 = [("marital_status", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("kids_count", "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+            ("dependents_count", "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+            ("wives_count", "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+            ("education", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("major", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("religion", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("birth_place", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("nationality", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("passport_no", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("governorate", "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("region", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("address", "NVARCHAR(300) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("emergency_name", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("emergency_relation", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("emergency_phone", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("job_category", "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("last_promotion", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("prev_job", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("prev_employer", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("appoint_type", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
 DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
            ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
            ("http_pass", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
            # الغرض من الجهاز: 'attendance' (حضور وانصراف، الافتراضي) أو 'door' (فتح أبواب فقط — بصماته
            # لا تُحتسب حضوراً، تُسجَّل في سجل التدقيق فقط حتى لا تُفسَد حسابات الحضور/الرواتب بالخطأ)
-           ("punch_mode", "NVARCHAR(20) NOT NULL DEFAULT 'attendance'", "TEXT NOT NULL DEFAULT 'attendance'")]
+           ("punch_mode", "NVARCHAR(20) NOT NULL DEFAULT 'attendance'", "TEXT NOT NULL DEFAULT 'attendance'"),
+           # لغة سحب اسم المستخدم من الجهاز (طلب المستخدم المباشر: خيار صريح بدل الاعتماد فقط على الكشف
+           # التلقائي): 'auto' (افتراضي، يحتفظ بالسلوك الحالي)، أو 'ar'/'en' لإجبار سحب الاسم بلغة معيّنة.
+           ("name_lang", "NVARCHAR(10) NOT NULL DEFAULT 'auto'", "TEXT NOT NULL DEFAULT 'auto'")]
 
 
 def _upgrade(db, table, new_cols):
@@ -107,6 +134,7 @@ def create(db):
     for stmt in (MSSQL if db.kind == "mssql" else SQLITE):
         db.x(stmt)
     _upgrade(db, "employees", EMP_NEW)
+    _upgrade(db, "employees", EMP_NEW2)
     _upgrade(db, "devices", DEV_NEW)
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):
         db.insert("meta", {"k": "schema", "v": str(VERSION)})

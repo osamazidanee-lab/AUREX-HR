@@ -89,6 +89,12 @@ QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(167,1
 QFrame#hero QLabel#herotitle { color: #312e81; font-size: 16px; font-weight: 800; }
 QFrame#hero QLabel#herosub { color: #7c3aed; font-size: 11px; font-weight: 700; }
 QFrame#hero QLabel#herotag { color: rgba(109,40,217,0.75); font-size: 9.5px; }
+/* واجهة تسجيل الدخول: بطاقة زجاجية بتدرّج باستيل بدل نموذج رمادي بسيط. */
+QWidget#loginwin { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #eef2ff, stop:0.5 #fdf2f8, stop:1 #ecfeff); }
+QFrame#logincard { background: rgba(255,255,255,0.85); border: 1px solid rgba(167,139,250,0.35); border-radius: 20px; }
+QLabel#logintitle { color: #312e81; font-size: 15px; font-weight: 800; margin-top: 2px; margin-bottom: 4px; }
+QLineEdit#logininput { background: rgba(255,255,255,0.9); border: 1px solid rgba(167,139,250,0.3); border-radius: 10px; padding: 6px 10px; font-size: 13px; color: #312e81; }
+QLineEdit#logininput:focus { border: 1px solid #a78bfa; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #0f172a; }
 QLabel#hint { color: #64748b; }
 QLabel#clock { font-size: 20px; font-weight: 700; color: #7c3aed; }

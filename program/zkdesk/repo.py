@@ -4,7 +4,11 @@ from . import crypto
 SENSITIVE_TEXT = ("phone", "national_id", "email")
 SENSITIVE_NUM = ("hourly_rate", "base_salary", "allowances", "ot_rate")
 EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "hire_date", "salary_type", "phone", "national_id", "email",
-            "hourly_rate", "base_salary", "allowances", "auth_methods", "card_no", "device_uid", "notes", "active", "ot_rate", "pattern_id", "pattern_start")
+            "hourly_rate", "base_salary", "allowances", "auth_methods", "card_no", "device_uid", "notes", "active", "ot_rate", "pattern_id", "pattern_start",
+            # بيانات شخصية/عائلية/وظيفية موسّعة (انظر schema.EMP_NEW2)
+            "marital_status", "kids_count", "dependents_count", "wives_count", "education", "major", "religion", "birth_place", "nationality",
+            "passport_no", "governorate", "region", "address", "emergency_name", "emergency_relation", "emergency_phone",
+            "job_category", "last_promotion", "prev_job", "prev_employer", "appoint_type")
 
 
 class Repo:
@@ -104,7 +108,7 @@ class Repo:
     def device(self, did):
         return self.db.one("SELECT * FROM devices WHERE id=?", (did,))
 
-    def save_device(self, did, name, ip, port=4370, password=0, brand="zkteco", http_user="", http_pass="", punch_mode="attendance"):
+    def save_device(self, did, name, ip, port=4370, password=0, brand="zkteco", http_user="", http_pass="", punch_mode="attendance", name_lang="auto"):
         name, ip = name.strip(), ip.strip()
         brand = (brand or "zkteco").strip().lower()
         if brand not in ("zkteco", "hikvision"):
@@ -112,13 +116,16 @@ class Repo:
         punch_mode = (punch_mode or "attendance").strip().lower()
         if punch_mode not in ("attendance", "door"):
             punch_mode = "attendance"
+        name_lang = (name_lang or "auto").strip().lower()
+        if name_lang not in ("auto", "ar", "en"):
+            name_lang = "auto"
         if not name or not ip:
             raise ValueError("اسم الجهاز وعنوانه (IP) مطلوبان")
         data = {"name": name, "ip": ip, "port": int(port), "password": int(password or 0),
-                "brand": brand, "http_user": (http_user or "").strip(), "http_pass": http_pass or "", "punch_mode": punch_mode}
+                "brand": brand, "http_user": (http_user or "").strip(), "http_pass": http_pass or "", "punch_mode": punch_mode, "name_lang": name_lang}
         if did:
-            self.db.x("UPDATE devices SET name=?,ip=?,port=?,password=?,brand=?,http_user=?,http_pass=?,punch_mode=? WHERE id=?",
-                      (name, ip, data["port"], data["password"], brand, data["http_user"], data["http_pass"], punch_mode, did)); return did
+            self.db.x("UPDATE devices SET name=?,ip=?,port=?,password=?,brand=?,http_user=?,http_pass=?,punch_mode=?,name_lang=? WHERE id=?",
+                      (name, ip, data["port"], data["password"], brand, data["http_user"], data["http_pass"], punch_mode, name_lang, did)); return did
         return self.db.insert("devices", data)
 
     def delete_device(self, did):

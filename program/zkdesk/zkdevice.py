@@ -106,7 +106,10 @@ def device_name(dev, factory=None):
             _bye(c)
 
 
-def upsert_users(repo, users, overwrite=False, max_emp=0):
+def upsert_users(repo, users, overwrite=False, max_emp=0, name_lang="auto"):
+    """name_lang: 'auto' (افتراضي — يكشف اللغة تلقائياً حسب أحرف الاسم كما كان دائماً)، أو 'ar'/'en' لإجبار
+    حفظ الاسم القادم من الجهاز بحقل عربي أو إنجليزي معيّن دائماً بغض النظر عن محتواه — خيار صريح طلبه
+    المستخدم بدل الاعتماد فقط على الكشف التلقائي (مفيد لو جهاز معيّن يخزّن أسماءه دائماً بلغة واحدة)."""
     new = upd = skipped = 0
     have = {e["code"]: e for e in repo.employees(active_only=False)}
     for u in users:
@@ -114,7 +117,7 @@ def upsert_users(repo, users, overwrite=False, max_emp=0):
         if not code:
             continue
         nm = _fix_mojibake((u.name or "").strip())
-        col = "name_ar" if _AR.search(nm) else "name_en"
+        col = {"ar": "name_ar", "en": "name_en"}.get(name_lang) or ("name_ar" if _AR.search(nm) else "name_en")
         card = str(u.card) if getattr(u, "card", 0) else ""
         e = have.get(code)
         if e is None:
@@ -164,7 +167,7 @@ def collect(repo, dev, max_emp=0, factory=None):
             _bye(c)
     rows = [(str(a.user_id), a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch) for a in atts if getattr(a, "timestamp", None)]
     pr = store_punches(repo, dev, rows)
-    nu, uu, sk = upsert_users(repo, users, False, max_emp)
+    nu, uu, sk = upsert_users(repo, users, False, max_emp, dev.get("name_lang") or "auto")
     repo.mark_synced(dev["id"], serial)
     secs = round(time.time() - t0, 1)
     if pr["door"]:
@@ -182,7 +185,7 @@ def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
     finally:
         if c:
             _bye(c)
-    new, upd, sk = upsert_users(repo, users, overwrite, max_emp)
+    new, upd, sk = upsert_users(repo, users, overwrite, max_emp, dev.get("name_lang") or "auto")
     return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
 
 

@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QRect, QThread, QTime, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPdfWriter, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-                               QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, zkdevice
 from ..i18n import T
@@ -303,6 +303,48 @@ class EmployeeDialog(QDialog):
         for lbl, w in (("الهاتف (مشفّر)", self.phone), ("رقم الهوية (مشفّر)", self.nid), ("البريد (مشفّر)", self.email), ("ملاحظات", self.notes)):
             f.addRow(lbl, w)
         tabs.addTab(t2, "الشخصية")
+
+        # بيانات شخصية/عائلية/تعليمية موسّعة — "مربع باين بكل شيء محدّد" حسب طلب المستخدم: كل مجموعة
+        # بصندوق (QGroupBox) له عنوان وحدود ظاهرة، تماماً متل تبويبات "البيانات الاساسية" بالبرنامج المرجعي.
+        self.marital = QComboBox(); [self.marital.addItem(x, x) for x in ("أعزب", "متزوج", "مطلّق", "أرمل")]
+        self.marital.setCurrentIndex(max(self.marital.findData(g("marital_status") or "أعزب"), 0))
+        self.kids, self.deps, self.wives = QSpinBox(), QSpinBox(), QSpinBox()
+        for sp, k in ((self.kids, "kids_count"), (self.deps, "dependents_count"), (self.wives, "wives_count")):
+            sp.setMaximum(50); sp.setValue(int(e.get(k) or 0))
+        self.edu, self.major, self.religion = QLineEdit(g("education")), QLineEdit(g("major")), QLineEdit(g("religion"))
+        self.nationality, self.birth_place, self.passport = QLineEdit(g("nationality")), QLineEdit(g("birth_place")), QLineEdit(g("passport_no"))
+        t2b = QWidget(); v2b = QVBoxLayout(t2b)
+        gb1 = QGroupBox(T("الحالة الاجتماعية والعائلة")); f1 = rtl_form(QFormLayout(gb1))
+        for lbl, w in (("الحالة الاجتماعية", self.marital), ("عدد الأبناء", self.kids), ("عدد المعالين", self.deps), ("عدد الزوجات", self.wives)):
+            f1.addRow(lbl, w)
+        gb2 = QGroupBox(T("التعليم والهوية")); f2 = rtl_form(QFormLayout(gb2))
+        for lbl, w in (("المؤهل العلمي", self.edu), ("التخصص", self.major), ("الديانة", self.religion), ("الجنسية", self.nationality), ("مكان الميلاد", self.birth_place), ("رقم جواز السفر", self.passport)):
+            f2.addRow(lbl, w)
+        v2b.addWidget(gb1); v2b.addWidget(gb2); v2b.addStretch()
+        tabs.addTab(t2b, "الحالة الاجتماعية والتعليم")
+
+        self.gov, self.region, self.addr = QLineEdit(g("governorate")), QLineEdit(g("region")), QLineEdit(g("address"))
+        self.em_name, self.em_rel, self.em_phone = QLineEdit(g("emergency_name")), QLineEdit(g("emergency_relation")), QLineEdit(g("emergency_phone"))
+        t2c = QWidget(); v2c = QVBoxLayout(t2c)
+        gb3 = QGroupBox(T("العنوان")); f3 = rtl_form(QFormLayout(gb3))
+        for lbl, w in (("المحافظة", self.gov), ("المنطقة", self.region), ("العنوان التفصيلي", self.addr)):
+            f3.addRow(lbl, w)
+        gb4 = QGroupBox(T("جهة اتصال الطوارئ")); f4 = rtl_form(QFormLayout(gb4))
+        for lbl, w in (("الاسم", self.em_name), ("صلة القرابة", self.em_rel), ("رقم الهاتف", self.em_phone)):
+            f4.addRow(lbl, w)
+        v2c.addWidget(gb3); v2c.addWidget(gb4); v2c.addStretch()
+        tabs.addTab(t2c, "العنوان وجهة الطوارئ")
+
+        self.jcat, self.lastprom = QLineEdit(g("job_category")), QLineEdit(g("last_promotion"))
+        self.apptype = QComboBox(); [self.apptype.addItem(x, x) for x in ("دائم", "مؤقت", "تحت التجربة")]
+        self.apptype.setCurrentIndex(max(self.apptype.findData(g("appoint_type") or "دائم"), 0))
+        self.prevjob, self.prevemp = QLineEdit(g("prev_job")), QLineEdit(g("prev_employer"))
+        t2d = QWidget(); v2d = QVBoxLayout(t2d)
+        gb5 = QGroupBox(T("بيانات وظيفية إضافية")); f5 = rtl_form(QFormLayout(gb5))
+        for lbl, w in (("التصنيف الوظيفي", self.jcat), ("نوع التعيين", self.apptype), ("تاريخ آخر ترقية", self.lastprom), ("المهنة السابقة", self.prevjob), ("جهة العمل السابقة", self.prevemp)):
+            f5.addRow(lbl, w)
+        v2d.addWidget(gb5); v2d.addStretch()
+        tabs.addTab(t2d, "وظيفية إضافية")
         self.stype = QComboBox(); self.stype.addItem("بالساعة", "hourly"); self.stype.addItem("شهري ثابت", "monthly"); self.stype.setCurrentIndex(0 if e.get("salary_type", "hourly") == "hourly" else 1)
         self.rate, self.base, self.allow, self.otr = QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
         for w, k in ((self.rate, "hourly_rate"), (self.base, "base_salary"), (self.allow, "allowances"), (self.otr, "ot_rate")):
@@ -335,7 +377,13 @@ class EmployeeDialog(QDialog):
                  dept_id=self.dept.currentData(), shift_id=self.shift.currentData(), salary_type=self.stype.currentData(), hourly_rate=self.rate.value(),
                  base_salary=self.base.value(), allowances=self.allow.value(), ot_rate=self.otr.value(), pattern_id=self.pat.currentData(),
                  pattern_start=self.pat_start.date().toString("yyyy-MM-dd") if self.pat.currentData() else "", card_no=self.card.text().strip(), device_uid=self.uid.value(),
-                 auth_methods=",".join(k for k, c in self.meth.items() if c.isChecked()), active=1 if self.active.isChecked() else 0)
+                 auth_methods=",".join(k for k, c in self.meth.items() if c.isChecked()), active=1 if self.active.isChecked() else 0,
+                 marital_status=self.marital.currentData(), kids_count=self.kids.value(), dependents_count=self.deps.value(), wives_count=self.wives.value(),
+                 education=self.edu.text().strip(), major=self.major.text().strip(), religion=self.religion.text().strip(), nationality=self.nationality.text().strip(),
+                 birth_place=self.birth_place.text().strip(), passport_no=self.passport.text().strip(), governorate=self.gov.text().strip(), region=self.region.text().strip(),
+                 address=self.addr.text().strip(), emergency_name=self.em_name.text().strip(), emergency_relation=self.em_rel.text().strip(), emergency_phone=self.em_phone.text().strip(),
+                 job_category=self.jcat.text().strip(), last_promotion=self.lastprom.text().strip(), prev_job=self.prevjob.text().strip(), prev_employer=self.prevemp.text().strip(),
+                 appoint_type=self.apptype.currentData())
         if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
             for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type"):
                 d.pop(k, None)
@@ -671,9 +719,16 @@ class DeviceDialog(QDialog):
         self.purpose.currentIndexChanged.connect(self._sync_purpose_hint)
         self._sync_purpose_hint()
 
+        # لغة سحب اسم المستخدم من الجهاز — خيار صريح طلبه المستخدم بدل الاعتماد فقط على الكشف التلقائي
+        # لنوع الأحرف بالاسم (يفيد لو جهاز معيّن دائماً عربي أو دائماً إنجليزي الأسماء).
+        self.name_lang = QComboBox()
+        self.name_lang.addItem(T("تلقائي (حسب أحرف الاسم)"), "auto"); self.name_lang.addItem(T("عربي دائماً"), "ar"); self.name_lang.addItem(T("إنجليزي دائماً"), "en")
+        self.name_lang.setCurrentIndex(max(self.name_lang.findData(d.get("name_lang") or "auto"), 0))
+
         f.addRow("اسم الجهاز", name_row)
         f.addRow("عنوان IP", self.ip)
         f.addRow("نوع الجهاز", self.brand)
+        f.addRow("لغة سحب أسماء الموظفين من الجهاز", self.name_lang)
         f.addRow("الغرض من هذا الجهاز", self.purpose)
         f.addRow("", self.purpose_hint)
         f.addRow("المنفذ", self.port)
@@ -749,7 +804,7 @@ class DeviceDialog(QDialog):
         try:
             self.repo.save_device(self.dev["id"] if self.dev else None, self.name.text(), self.ip.text(), self.port.value(), self.pw.value(),
                                    brand=self._cur_brand(), http_user=self.http_user.text().strip(), http_pass=self.http_pass.text(),
-                                   punch_mode=self.purpose.currentData())
+                                   punch_mode=self.purpose.currentData(), name_lang=self.name_lang.currentData())
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()
