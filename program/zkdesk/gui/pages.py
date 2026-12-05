@@ -1083,7 +1083,7 @@ class PayrollPage(Page):
         super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب — يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.total = QLabel(""); top.addWidget(self.total)
-        top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
+        top.addWidget(btn("📋 تفاصيل الراتب الشهري", self.details)); top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.v.addWidget(self.t, 1); self.data = []; self.res = []; self.refresh()
 
     def refresh(self):
@@ -1112,6 +1112,31 @@ class PayrollPage(Page):
         if export_table(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self.data + [("", "الإجمالي") + ("",) * 14 + (round(sum(r[-1] for r in self.data), 2),)], "payroll_%s" % self.m.currentText()):
             self.log("تصدير كشف رواتب %s" % self.m.currentText())
 
+    def details(self):
+        """تفاصيل الراتب الشهري لموظف واحد: جدول حركات مرقّم (استحقاق/استقطاع) + إجمالي، بنفس شكل
+        "تفاصيل الراتب الشهري" بالبرنامج القديم المرجعي (كود حركة لكل بند + عمودي استحقاق/استقطاع)."""
+        i = self.t.currentRow()
+        if not (0 <= i < len(self.res)):
+            return say(self, "اختر موظفاً من الجدول أولاً")
+        x = self.res[i]
+        d = QDialog(self); d.setWindowTitle(T("تفاصيل الراتب الشهري")); fit_window(d, 560, 460, margin=24, min_w=0, min_h=0); v = QVBoxLayout(d)
+        e, s = x["emp"], x["s"]
+        v.addWidget(QLabel("<b>%s</b> (%s) — %s" % (e["name"], e["code"], self.m.currentText())))
+        tb = make_table(["الرقم", "وصف الحركة", "استحقاق", "استقطاع"], False); tb.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); v.addWidget(tb, 1)
+        rows, tot_cr, tot_db = _slip_rows(x), 0.0, 0.0
+        data = []
+        for n, (label, amount) in enumerate(rows, 101):
+            cr, db = (amount, 0.0) if amount >= 0 else (0.0, -amount); tot_cr += cr; tot_db += db
+            if cr or db:
+                data.append((str(n), label, ("%.2f" % cr) if cr else "", ("%.2f" % db) if db else ""))
+        fill(tb, data)
+        tot = QLabel("<b>إجمالي الاستحقاق: %.2f &nbsp;&nbsp; إجمالي الاستقطاع: %.2f &nbsp;&nbsp; الصافي: %.2f</b>" % (tot_cr, tot_db, tot_cr - tot_db))
+        v.addWidget(tot)
+        v.addWidget(QLabel("أيام الحضور %d | الغياب %d | إجازات %d | التأخير %d دقيقة | الساعات %g | الإضافي %g" % (
+            s["present"], s["absent"], s["leave_days"] + s["unpaid_days"], s["late_min"], s["hours"], s["ot"])))
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(d.reject); bb.accepted.connect(d.accept); v.addWidget(bb)
+        d.exec()
+
     def slip(self):
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
@@ -1123,10 +1148,17 @@ class PayrollPage(Page):
             save_slip(path, self.m.currentText(), x, self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""); self.log("قسيمة راتب %s" % x["emp"]["code"]); say(self, "تم الحفظ:\n" + path)
 
 
+def _slip_rows(x):
+    """بنود الراتب التفصيلية (البند، القيمة) لموظف واحد بشهر — موجبة = استحقاق، سالبة = استقطاع.
+    مستخدمة في قسيمة PDF (save_slip) وفي جدول "تفاصيل الراتب الشهري" على الشاشة (PayrollPage.details) معاً."""
+    s, p = x["s"], x["pay"]
+    return [("الأساسي / أجر الساعات", p["gross"]), ("خصم الغياب والإجازة بدون راتب", -p["deduct"]), ("البدلات", p["allow"]), ("أجر الإضافي الآلي (%g س × %g)" % (s["ot"], p["ot_rate"]), p["ot_pay"]),
+            ("إضافي يدوي (%g س)" % p["ot_manual_hours"], p["ot_manual"]), ("المكافآت", p["bonus"]), ("الخصومات", -p["other_deduct"]), ("قسط السلفة", -p["loan"]), ("التأمين", -p["ins"]), ("الضريبة", -p["tax"])]
+
+
 def save_slip(path, month, x, company=""):
     e, s, p = x["emp"], x["s"], x["pay"]
-    rows = [("الأساسي / أجر الساعات", p["gross"]), ("خصم الغياب والإجازة بدون راتب", -p["deduct"]), ("البدلات", p["allow"]), ("أجر الإضافي الآلي (%g س × %g)" % (s["ot"], p["ot_rate"]), p["ot_pay"]),
-            ("إضافي يدوي (%g س)" % p["ot_manual_hours"], p["ot_manual"]), ("المكافآت", p["bonus"]), ("الخصومات", -p["other_deduct"]), ("قسط السلفة", -p["loan"]), ("التأمين", -p["ins"]), ("الضريبة", -p["tax"])]
+    rows = _slip_rows(x)
     html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt'><h2 style='color:#2b3a8c'>قسيمة راتب — %s</h2><p>%s</p>" % (month, company)
     html += "<p><b>الموظف:</b> %s (%s) &nbsp; <b>المسمى:</b> %s</p><p>أيام الحضور %d | الغياب %d | إجازات %d | التأخير %d دقيقة | الساعات %g | الإضافي %g</p>" % (
         e["name"], e["code"], e["job_title"], s["present"], s["absent"], s["leave_days"] + s["unpaid_days"], s["late_min"], s["hours"], s["ot"])
