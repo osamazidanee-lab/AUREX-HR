@@ -358,7 +358,8 @@ class EmployeeCardDialog(QDialog):
         self.repo, self.emp, self.can_salary, self.summary = repo, emp, can_salary, summary
         self.setWindowTitle(T("بطاقة الموظف — %s") % emp["name"]); fit_window(self, 760, 560, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self)
-        top = QHBoxLayout(); t = QLabel("📇 %s  <span style='color:#64748b'>#%s</span>" % (emp["name"], emp["code"])); t.setObjectName("title"); top.addWidget(t, 1)
+        fp = emp.get("device_uid") or 0
+        top = QHBoxLayout(); t = QLabel("📇 %s  <span style='color:#64748b'>#%s%s</span>" % (emp["name"], emp["code"], ("  •  بصمة #%d" % fp) if fp else "")); t.setObjectName("title"); top.addWidget(t, 1)
         self.m = QComboBox(); n = _d.today(); y, mo = n.year, n.month
         for i in range(18):
             self.m.addItem("%04d-%02d" % (y, mo)); mo -= 1
@@ -432,7 +433,9 @@ class EmployeeCardDialog(QDialog):
 
 
 class EmployeesPage(Page):
-    HEAD = ["الرقم", "الاسم", "الاسم EN", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
+    # رقم البصمة (device_uid) صار عمود ظاهر هون — طلب المستخدم المباشر: "بدي رقم الموظف واسمه ورقم
+    # البصمة... يكون موجود بأي مكان" — كان مخزَّناً فقط (يُعدَّل من نافذة تعديل الموظف) بلا أي مكان يعرضه.
+    HEAD = ["الرقم", "الاسم", "الاسم EN", "رقم البصمة", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الموظفون", "إضافة وتعديل وتعطيل الموظفين — الهاتف والهوية والأجور مشفّرة")
@@ -459,7 +462,7 @@ class EmployeesPage(Page):
         q = self.q.text().strip().lower(); did = self.dept.currentData()
         self.rows = [e for e in r.employees(active_only=not self.inactive.isChecked())
                      if (not did or e["dept_id"] == did) and (not q or q in (e["code"] + e["name_ar"] + e["name_en"] + e["phone"] + e["job_title"]).lower())]
-        data = [(e["code"], e["name_ar"], e["name_en"], dn.get(e["dept_id"], ""), e["job_title"], sn.get(e["shift_id"], ""), e["phone"],
+        data = [(e["code"], e["name_ar"], e["name_en"], str(e.get("device_uid") or "") or "—", dn.get(e["dept_id"], ""), e["job_title"], sn.get(e["shift_id"], ""), e["phone"],
                  ("—" if not self.can("employees.salary") else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))), "نشط" if e["active"] else "معطّل") for e in self.rows]
         fill(self.t, data, [None if e["active"] else "#94a3b8" for e in self.rows]); self.count.setText("%d موظف" % len(self.rows))
 
