@@ -151,6 +151,31 @@ class Repo:
         rows = self.db.q("SELECT code,ts,device_id FROM punches ORDER BY ts DESC")
         return rows[:n]
 
+    def punch_log(self, start, end_excl, emp_id=None, limit=500):
+        """سجل بصمات مفصّل بأي مدى زمني (مش بالضرورة شهر كامل): كل بصمة مع اسم الموظف وقسمه واسم الجهاز،
+        وتصنيف تلقائي (دخول/خروج/حركة إضافية) حسب ترتيبها ضمن بصمات نفس الموظف بنفس اليوم — أول بصمة
+        باليوم = دخول، آخر وحدة = خروج، وأي بصمة بينهما = حركة إضافية. يرجع الأحدث أولاً، بحد أقصى limit."""
+        sql = ("SELECT p.id,p.ts,p.code,p.device_id,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
+               "FROM punches p LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
+               "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?")
+        params = [start, end_excl]
+        if emp_id:
+            sql += " AND e.id=?"; params.append(emp_id)
+        sql += " ORDER BY p.ts"
+        rows = self.db.q(sql, params)
+        by_day = {}
+        for r in rows:
+            by_day.setdefault((r["code"], r["ts"][:10]), []).append(r)
+        out = []
+        for grp in by_day.values():
+            for i, r in enumerate(grp):
+                kind = "in" if i == 0 else ("out" if i == len(grp) - 1 else "mid")
+                out.append({"id": r["id"], "ts": r["ts"], "code": r["code"], "emp_id": r["emp_id"],
+                            "name": r["name_ar"] or r["name_en"] or r["code"], "dept": r["dept_name"] or "",
+                            "device": r["device_name"] or "", "kind": kind})
+        out.sort(key=lambda x: x["ts"], reverse=True)
+        return out[:limit]
+
     def holidays(self):
         return self.db.q("SELECT id,day,name FROM holidays ORDER BY day")
 

@@ -35,15 +35,17 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 21 and w.can("payroll")
+    assert len(w.pages) == 22 and w.can("payroll")
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     # شريط التنقّل العلوي (navrow) صار فوق بدل الدرج الجانبي، وهو ظاهر دائماً بشكل افتراضي (لا يُخفى تلقائياً).
     # زر ☰ (_toggle_drawer) يسمح بإخفائه/إظهاره يدوياً فقط لتوفير مساحة، والتنقّل بين الأقسام يتم عبر
     # self.open() مباشرة بلا أي علاقة بإخفاء/إظهار الشريط.
-    assert w.navrow.isVisible()
-    w._toggle_drawer(); assert not w.navrow.isVisible()
-    w._toggle_drawer(); assert w.navrow.isVisible()
+    # ملاحظة: النافذة بالاختبار ما بتُعرض فعلياً (بلا .show())، فـ isVisible() ترجع False حتى لو الودجت نفسه
+    # ما انخفى أبداً (لأنها تتبع كل السلسلة الأب)؛ isHidden() هي الصح هون لأنها تعكس فقط حالة الودجت نفسه.
+    assert not w.navrow.isHidden()
+    w._toggle_drawer(); assert w.navrow.isHidden()
+    w._toggle_drawer(); assert not w.navrow.isHidden()
     w.open("employees"); assert w.cur == "employees"
     w.open("home")
     emp_page = w.page("employees"); w.open("employees")

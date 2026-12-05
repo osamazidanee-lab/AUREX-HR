@@ -1002,6 +1002,80 @@ class ReportsPage(Page):
         export_table(self, "تقرير الحضور %s" % self.m.currentText(), h, d, "attendance_%s" % self.m.currentText())
 
 
+class AttendanceSearchPage(Page):
+    """فهرس بحثي للموظفين + سجل بصمات: بحث حيّ بالاسم أو الرقم يطلع تفاصيل الحضور/الانصراف يوم بيوم لأي
+    مدى تاريخ تحدده (مش بس شهر)، وتحته سجل بصمات خام (كل الموظفين أو المختار فقط) بترتيب الأحدث أولاً مع
+    تصنيف تلقائي دخول/خروج/حركة إضافية — يلبّي طلب المستخدم المباشر: "فهرس للموظفين، أبحث وقتيش أجا ووقتيش راح"."""
+    DET_H = ["التاريخ", "اليوم", "الوردية", "دخول", "خروج", "الساعات", "تأخير (د)", "خروج مبكر (د)", "إضافي (س)", "الحالة"]
+    LOG_H = ["الوقت", "الموظف", "القسم", "الجهاز", "الحالة"]
+    KIND_AR = {"in": "دخول", "out": "خروج", "mid": "حركة إضافية"}
+    KIND_COL = {"in": "#16a34a", "out": "#2563eb", "mid": "#ca8a04"}
+
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "فهرس الحضور والبحث", "ابحث باسم الموظف أو رقمه لمعرفة وقت حضوره وانصرافه بأي مدى تاريخ، وتحته سجل بصمات كل الموظفين")
+        top = QHBoxLayout()
+        self.search = QLineEdit(); self.search.setPlaceholderText(T("🔍 اكتب اسم الموظف أو رقمه ..."))
+        self.search.textChanged.connect(self._fill_matches)
+        self.emp = QComboBox(); self.emp.setMinimumWidth(220); self.emp.currentIndexChanged.connect(self.refresh)
+        today = date.today()
+        self.d1 = QDateEdit(QDate(today.year, today.month, 1)); self.d2 = QDateEdit(QDate(today.year, today.month, today.day))
+        for d in (self.d1, self.d2):
+            d.setCalendarPopup(True); d.setDisplayFormat("yyyy-MM-dd"); d.dateChanged.connect(self.refresh)
+        top.addWidget(self.search, 1); top.addWidget(self.emp, 1)
+        top.addWidget(QLabel(T("من"))); top.addWidget(self.d1); top.addWidget(QLabel(T("إلى"))); top.addWidget(self.d2)
+        top.addWidget(btn("📤 تصدير التفاصيل", self.export, perm="export")); self.v.addLayout(top)
+        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#7c3aed"))]
+        [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
+        self.v.addWidget(QLabel("<b>تفاصيل الحضور يوماً بيوم</b> (اختر موظفاً أعلاه)"))
+        self.t = make_table(self.DET_H); self.v.addWidget(self.t, 1)
+        self.v.addWidget(QLabel("<b>سجل البصمات</b> (الأحدث أولاً — كل الموظفين، أو الموظف المختار فقط)"))
+        self.log = make_table(self.LOG_H, False); self.log.horizontalHeader().setStretchLastSection(True); self.v.addWidget(self.log, 1)
+        self.cur_rows = (self.DET_H, []); self._fill_matches()
+
+    def _fill_matches(self):
+        """يعيد بناء قائمة الموظفين المطابقين لنص البحث (بالاسم أو الرقم)، أول دخول بلا فلترة = كل الموظفين
+        (لعرض سجل البصمات العام قبل اختيار أحد بعينه)."""
+        q = self.search.text().strip()
+        cur = self.emp.currentData(); self.emp.blockSignals(True); self.emp.clear()
+        self.emp.addItem(T("كل الموظفين (سجل عام)"), None)
+        for e in self.repo.employees():
+            if not q or q in (e.get("name") or "") or q in str(e.get("code") or ""):
+                self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+        self.emp.setCurrentIndex(max(self.emp.findData(cur), 0)); self.emp.blockSignals(False)
+        self.refresh()
+
+    def refresh(self):
+        eid = self.emp.currentData()
+        a, b = self.d1.date().toPython(), self.d2.date().toPython()
+        if b < a:
+            a, b = b, a
+        if eid:
+            e = self.repo.employee(eid)
+            shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
+            pats = {p["id"]: p for p in self.repo.patterns()}; fn = A.resolver(e, shifts, pats, dflt)
+            punches = [p["ts"] for p in self.repo.punches(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == e["code"]]
+            hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map().get(eid)
+            rows, s = A.range_rows(fn, punches, a, b, hol, None, lm)
+            for c, k in zip(self.c, ("present", "absent", "late_days", "hours", "ot")):
+                c.big.setText("%g" % round(s[k], 1))
+            self.t.setColumnCount(len(self.DET_H)); self.t.setHorizontalHeaderLabels(self.DET_H)
+            data = [(r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rows]
+            fill(self.t, data, [STATUS_COL.get(r["kind"]) for r in rows]); self.cur_rows = (self.DET_H, data)
+        else:
+            for c in self.c:
+                c.big.setText("0")
+            self.t.setRowCount(0); self.cur_rows = (self.DET_H, [])
+        log = self.repo.punch_log(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00", eid, limit=300)
+        data = [(r["ts"], r["name"], r["dept"], r["device"], T(self.KIND_AR.get(r["kind"], ""))) for r in log]
+        fill(self.log, data, [self.KIND_COL.get(r["kind"]) for r in log])
+
+    def export(self):
+        h, d = self.cur_rows
+        if not d:
+            return say(self, "اختر موظفاً أولاً لتصدير تفاصيله.", True)
+        export_table(self, "فهرس الحضور %s" % self.emp.currentText(), h, d, "attendance_search")
+
+
 class PayrollPage(Page):
     HEAD = ["الرقم", "الموظف", "النوع", "الساعات", "إضافي آلي (س)", "غياب+بدون راتب", "الأساسي", "خصم الغياب", "أجر الإضافي", "إضافي يدوي", "بدلات", "مكافآت", "خصومات", "قسط السلفة", "تأمين", "ضريبة", "الصافي"]
 

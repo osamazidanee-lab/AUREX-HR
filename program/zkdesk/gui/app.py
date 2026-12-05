@@ -248,6 +248,7 @@ SECTIONS = {
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#3b82f6", "devices", "سحب وإرسال"),
     "doors": ("بوابات الدخول", "lock", "#64748b", "#334155", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
     "reports": ("الحضور والتقارير", "chart", "#8b5cf6", "#3b82f6", "reports", "تأخير وغياب"),
+    "attsearch": ("فهرس الحضور", "finger", "#a78bfa", "#ec4899", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
     "rules": ("قواعد الرواتب", "settings", "#64748b", "#6366f1", "payroll.rules", "تأمين وضريبة ورصيد"),
     "users": ("المستخدمون", "shield", "#d946ef", "#6366f1", "users", "الصلاحيات"),
@@ -261,7 +262,7 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#ec4899", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "auto", "mobile")),
+GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "auto", "mobile")),
           ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help"))]
 
 
@@ -454,7 +455,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
-                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
+                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: pages.AttendanceSearchPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),

@@ -77,14 +77,14 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False):
 LEAVE_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
 
 
-def month_rows(shift, punches, month, holidays=None, today=None, leaves=None):
-    """shift: dict أو دالة d→dict|None (None = يوم راحة بالتناوب). leaves: {YYYY-MM-DD: (kind, paid)}."""
+def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None):
+    """متل month_rows بالضبط لكن بمدى تواريخ حر (a..b ضمناً) بدل حصره بشهر كامل — يسمح ببحث/تقرير حضور
+    موظف لأي مدى (أسبوع، مدى مخصص، أو حتى يوم واحد) بلا تكرار منطق day_row."""
     holidays, leaves = holidays or {}, leaves or {}
     by = {}
     for ts in punches:
         t = ts if isinstance(ts, datetime) else datetime.strptime(str(ts)[:19], FMT)
         by.setdefault(t.date(), []).append(t)
-    a, b = month_range(month)
     rows, d = [], a
     while d <= b:
         sh = shift(d) if callable(shift) else shift
@@ -96,6 +96,12 @@ def month_rows(shift, punches, month, holidays=None, today=None, leaves=None):
          "incomplete": sum(1 for r in rows if r["kind"] == "incomplete"), "work_days": work_days,
          "leave_days": sum(1 for r in rows if r["kind"] == "leave"), "unpaid_days": sum(1 for r in rows if r["kind"] == "unpaid")}
     return rows, s
+
+
+def month_rows(shift, punches, month, holidays=None, today=None, leaves=None):
+    """shift: dict أو دالة d→dict|None (None = يوم راحة بالتناوب). leaves: {YYYY-MM-DD: (kind, paid)}."""
+    a, b = month_range(month)
+    return range_rows(shift, punches, a, b, holidays, today, leaves)
 
 
 def payroll(emp, shift, s, x=None):
