@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.33"
+VERSION = "5.3.34"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -418,6 +418,11 @@ class MainWindow(QMainWindow):
                 menu.addAction(act)
             mbtn.setMenu(menu); nv.addWidget(mbtn); self.nav_menu_btns.append(mbtn)
         nv.addStretch()
+        # بحث عام بالشريط العلوي (طلب المستخدم المباشر): اكتب اسم/رقم موظف من أي صفحة وبالـ Enter
+        # يوديك مباشرة لصفحة الموظفين مع تصفية النتيجة فوراً — بلا حاجة تدخل الصفحة وتكتب ثانية.
+        self.gsearch = QLineEdit(); self.gsearch.setObjectName("gsearch"); self.gsearch.setPlaceholderText(T("🔎 بحث بالاسم أو الرقم ..."))
+        self.gsearch.setFixedWidth(220); self.gsearch.returnPressed.connect(self._global_search)
+        nv.addWidget(self.gsearch)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -426,6 +431,14 @@ class MainWindow(QMainWindow):
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self.cur = "home"; self.open("home")
+
+    def _global_search(self):
+        """بحث عام: ياخد النص من مربع البحث بالشريط العلوي ويفتح صفحة الموظفين مع هذا النص بمربع
+        بحثها (اللي أصلاً بيبحث بالاسم/الرقم/الهاتف) — يشتغل من أي صفحة بالبرنامج."""
+        q = self.gsearch.text().strip()
+        if not q or "employees" not in self.pages:
+            return
+        self.open("employees"); ep = self.pages["employees"]; ep.q.setText(q); ep.q.setFocus()
 
     def _toggle_stats(self):
         """زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية (طلب المستخدم: تصغيرها وإخفاؤها خلف
@@ -571,10 +584,11 @@ class MainWindow(QMainWindow):
         حقيقية من هون بأمان بعد، بانتظار صورة أو رابط من المستخدم لاحقاً)."""
         from PySide6.QtWidgets import QScrollArea
         inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(14); v.setContentsMargins(0, 0, 6, 0)
-        # بانر ترحيبي كبير (بديل مؤقت لخلفية المكتب الفوتوغرافية بالصورة المرجعية).
-        hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(26, 22, 26, 22)
-        hl.addWidget(brand_label(84))
-        tl = QVBoxLayout(); tl.setSpacing(2)
+        # بانر ترحيبي مصغّر (طلب المستخدم المباشر: الجزء العلوي كان ياخد مساحة كبيرة جداً — صار أرفع
+        # بكثير بهوامش وحجم شعار/خط أصغر، بلا تغيير بالمحتوى نفسه).
+        hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(14, 8, 14, 8)
+        hl.addWidget(brand_label(40))
+        tl = QVBoxLayout(); tl.setSpacing(1)
         t1 = QLabel("OZ_HR"); t1.setObjectName("herotitle")
         t2 = QLabel(T("نظام إدارة الموارد البشرية")); t2.setObjectName("herosub")
         t3 = QLabel(T("معاً .. نحو بيئة عمل أفضل")); t3.setObjectName("herotag")

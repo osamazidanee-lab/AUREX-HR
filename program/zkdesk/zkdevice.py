@@ -202,7 +202,9 @@ def push_users(repo, dev, factory=None):
             if not (0 < uid <= 65535):
                 skipped.append(e["code"]); continue
             card = int(e["card_no"]) if str(e.get("card_no", "")).isdigit() else 0
-            full = e.get("name_en") or e.get("name_ar") or e["code"]
+            # الاسم العربي هو الأساس بهالبرنامج (موظفونا كلهم بالعربي) — نفضّله دائماً على الإنجليزي لو
+            # موجودين الاثنين معاً بملف الموظف، بدل العكس كما كان سابقاً.
+            full = e.get("name_ar") or e.get("name_en") or e["code"]
             if len(full) > NAME_MAX:
                 truncated.append("%s (%s)" % (full, e["code"]))
             c.set_user(uid=uid, name=full[:NAME_MAX], privilege=0, password="", group_id="", user_id=e["code"], card=card)
@@ -211,6 +213,26 @@ def push_users(repo, dev, factory=None):
         if c:
             _bye(c)
     return {"sent": sent, "skipped": skipped, "truncated": truncated}
+
+
+def enroll_user(dev, uid, factory=None):
+    """يفتح وضع تسجيل بصمة جديدة على الجهاز مباشرة من البرنامج (بدل الوقوف عند لوحة الجهاز والدخول
+    لقائمة "مستخدم جديد" يدوياً) — صلاحية موسعة لإضافة البصمات عن طريق البرنامج حسب طلب المستخدم: تُستدعى
+    هذه الدالة فيدخل الجهاز بوضع الانتظار فوراً، فيُطلب من الموظف الوقوف عنده ووضع إصبعه (عادة 3 مرات حسب
+    توجيه الجهاز نفسه) ليُسجَّل قالب بصمته. تحظرها الدالة حتى ينتهي الجهاز (نجاحاً أو مهلة)، لذا تُستدعى من
+    خيط خلفية لا خيط الواجهة (انظر DevicesPage.on_enroll بالواجهة)."""
+    if _is_hikvision(dev):
+        return {"ok": False, "msg": "تسجيل بصمة عن بعد غير مدعوم حالياً لأجهزة Hikvision من هذا الزر — سجّلها من لوحة الجهاز مباشرة ثم اسحب المستخدمين."}
+    c = None
+    try:
+        c = _conn(dev, factory)
+        ok = c.enroll_user(uid=uid)
+        return {"ok": bool(ok)}
+    except Exception as e:
+        return {"ok": False, "msg": str(e)}
+    finally:
+        if c:
+            _bye(c)
 
 
 def set_time(dev, factory=None):

@@ -364,11 +364,42 @@ class EmployeeCardDialog(QDialog):
             self.m.addItem("%04d-%02d" % (y, mo)); mo -= 1
             if mo == 0:
                 y, mo = y - 1, 12
-        self.m.currentIndexChanged.connect(self.load); top.addWidget(QLabel("الشهر")); top.addWidget(self.m); v.addLayout(top)
+        self.m.currentIndexChanged.connect(self.load); top.addWidget(QLabel("الشهر")); top.addWidget(self.m)
+        top.addWidget(btn("📋 تفاصيل الدوام اليومية", self.daily)); v.addLayout(top)
         self.grid = QGridLayout(); self.grid.setSpacing(12); v.addLayout(self.grid, 1)
         self.net = QLabel(); self.net.setObjectName("title"); self.net.setAlignment(Qt.AlignCenter); v.addWidget(self.net)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(self.reject); bb.button(QDialogButtonBox.Close).clicked.connect(self.accept); v.addWidget(bb)
         self.load()
+
+    def daily(self):
+        """تفاصيل الدوام يوماً بيوم لهذا الموظف بالشهر المختار (دخول/خروج/ساعات/تأخير/خروج مبكر)، مع سجل
+        البصمات الخام مصنَّفاً تلقائياً (دخول/خروج/خروج بإذن ورجوع) — طلب المستخدم المباشر: "يجينا صفحته،
+        دواماته طول الشهر، والدخول والخروج والساعات والتأخير والخروج مبكر، خروج بإذن ورجوع"."""
+        import calendar
+        y, mo = (int(x) for x in self.m.currentText().split("-"))
+        a = date(y, mo, 1); b = date(y, mo, calendar.monthrange(y, mo)[1])
+        e = self.repo.employee(self.emp["id"])
+        shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
+        pats = {p["id"]: p for p in self.repo.patterns()}; fn = A.resolver(e, shifts, pats, dflt)
+        punches = [p["ts"] for p in self.repo.punches(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == e["code"]]
+        hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map().get(self.emp["id"])
+        rows, s = A.range_rows(fn, punches, a, b, hol, None, lm)
+        d = QDialog(self); d.setWindowTitle(T("تفاصيل الدوام اليومية — %s (%s)") % (e["name"], self.m.currentText())); fit_window(d, 860, 600, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(d)
+        v.addWidget(QLabel(T("أيام حضور %d  •  غياب %d  •  تأخير %d يوم  •  الساعات %.2f  •  الإضافي %.2f") % (s["present"], s["absent"], s["late_days"], s["hours"], s["ot"])))
+        det_h = ["التاريخ", "اليوم", "الوردية", "دخول", "خروج", "الساعات", "تأخير (د)", "خروج مبكر (د)", "إضافي (س)", "الحالة"]
+        tb = make_table(det_h); v.addWidget(tb, 1)
+        data = [(r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rows]
+        fill(tb, data, [STATUS_COL.get(r["kind"]) for r in rows])
+        v.addWidget(QLabel(T("<b>سجل البصمات</b> (دخول / خروج / خروج بإذن ورجوع)")))
+        log = self.repo.punch_log(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00", self.emp["id"], limit=500)
+        kind_ar = {"in": "دخول", "out": "خروج", "midout": "خروج بإذن", "midin": "عودة من إذن", "mid": "حركة إضافية"}
+        kind_col = {"in": "#16a34a", "out": "#2563eb", "midout": "#ca8a04", "midin": "#0d9488", "mid": "#ca8a04"}
+        logt = make_table(["الوقت", "الحالة"], False); v.addWidget(logt, 1)
+        ldata = [(r["ts"], T(kind_ar.get(r["kind"], ""))) for r in log]
+        fill(logt, ldata, [kind_col.get(r["kind"]) for r in log])
+        bb2 = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb2.rejected.connect(d.reject); bb2.accepted.connect(d.accept); v.addWidget(bb2)
+        d.exec()
 
     @staticmethod
     def tile(ic, c1, c2, title, big, lines):
@@ -789,7 +820,8 @@ class DevicesPage(Page):
         r1, r2 = QHBoxLayout(), QHBoxLayout()
         for text, fn in (("➕ إضافة جهاز", self.on_add),):
             r1.addWidget(btn(text, fn, perm="devices.ops"))
-        for text, fn in (("⬇️ سحب الحضور", self.on_collect), ("👥 سحب المستخدمين", self.on_pull), ("⬆️ إرسال الموظفين للجهاز", self.on_push), ("🕒 ضبط الوقت", self.on_time)):
+        for text, fn in (("⬇️ سحب الحضور", self.on_collect), ("👥 سحب المستخدمين", self.on_pull), ("⬆️ إرسال الموظفين للجهاز", self.on_push),
+                         ("👆 تفعيل بصمة موظف", self.on_enroll), ("🕒 ضبط الوقت", self.on_time)):
             r2.addWidget(btn(text, fn, perm="devices.ops"))
         r2.addWidget(btn("📤 تصدير Excel", self.on_export, perm="devices.ops"))
         r1.addStretch(); self.v.addLayout(r1); self.v.addLayout(r2)
@@ -934,6 +966,47 @@ class DevicesPage(Page):
     def on_time(self):
         self._go("ضبط وقت الجهاز", lambda d: zkdevice.set_time(d, self.factory), lambda r: "تم ضبط وقت الجهاز على وقت هذا الكمبيوتر")
 
+    def on_enroll(self):
+        """تفعيل بصمة موظف مباشرة من البرنامج (صلاحية موسعة طلبها المستخدم): يختار الجهاز والموظف هنا،
+        فيدخل الجهاز بوضع تسجيل إصبع جديد فوراً — ساعتها يُطلب من الموظف الوقوف عند الجهاز ووضع إصبعه."""
+        d = self.cur()
+        if not d or not self.need("devices.ops"):
+            return
+        dlg = EnrollDialog(self.repo)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        e = dlg.chosen()
+        if not e:
+            return say(self, "اختر موظفاً أولاً", True)
+        uid = int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() else 0)
+        if not (0 < uid <= 65535):
+            return say(self, "رقم الموظف غير صالح لجهاز البصمة (لازم يكون رقماً صحيحاً بين 1 و65535) — اضبط «رقم الجهاز» بملف الموظف أولاً.", True)
+        self.log_box.appendPlainText("👆 الجهاز «%s» الآن بوضع تسجيل بصمة جديدة — قل للموظف «%s» يقف عند الجهاز ويضع إصبعه الآن (عادة 3 مرات حسب تعليمات الجهاز) ..." % (d["name"], e["name"]))
+        self.log("جهاز: تفعيل بصمة الموظف %s" % e["code"])
+
+        def done(res, err):
+            if err or not (res or {}).get("ok"):
+                self.log_box.appendPlainText("❌ تعذّر تسجيل البصمة: %s" % (err or (res or {}).get("msg") or "لم تُرصد بصمة خلال المهلة — جرّب مرة أخرى"))
+            else:
+                self.log_box.appendPlainText("✅ تم تسجيل بصمة الموظف «%s» بنجاح — جاهز يبصم دخول/خروج من الآن" % e["name"])
+            self.refresh()
+        run_bg(self, lambda: zkdevice.enroll_user(d, uid, self.factory), done)
+
+
+class EnrollDialog(QDialog):
+    """اختيار الموظف قبل تفعيل تسجيل بصمته (DevicesPage.on_enroll)."""
+    def __init__(self, repo):
+        super().__init__(); self.repo = repo; self.setWindowTitle(T("تفعيل بصمة لموظف")); f = rtl_form(QFormLayout(self))
+        self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"]) for e in repo.employees()]
+        f.addRow(T("الموظف"), self.emp)
+        note = QLabel(T("بعد الضغط «موافق» يدخل جهاز البصمة بوضع تسجيل إصبع جديد لهذا الموظف مباشرة — اطلب منه الوقوف عند الجهاز فوراً ووضع إصبعه (عادة 3 مرات) حسب تعليمات الجهاز."))
+        note.setWordWrap(True); f.addRow(note)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); f.addRow(bb)
+
+    def chosen(self):
+        eid = self.emp.currentData()
+        return self.repo.employee(eid) if eid else None
+
 
 # ------------------------------------------------------------------ الحضور والتقارير
 def month_choices(n=18):
@@ -1008,8 +1081,8 @@ class AttendanceSearchPage(Page):
     تصنيف تلقائي دخول/خروج/حركة إضافية — يلبّي طلب المستخدم المباشر: "فهرس للموظفين، أبحث وقتيش أجا ووقتيش راح"."""
     DET_H = ["التاريخ", "اليوم", "الوردية", "دخول", "خروج", "الساعات", "تأخير (د)", "خروج مبكر (د)", "إضافي (س)", "الحالة"]
     LOG_H = ["الوقت", "الموظف", "القسم", "الجهاز", "الحالة"]
-    KIND_AR = {"in": "دخول", "out": "خروج", "mid": "حركة إضافية"}
-    KIND_COL = {"in": "#16a34a", "out": "#2563eb", "mid": "#ca8a04"}
+    KIND_AR = {"in": "دخول", "out": "خروج", "midout": "خروج بإذن", "midin": "عودة من إذن", "mid": "حركة إضافية"}
+    KIND_COL = {"in": "#16a34a", "out": "#2563eb", "midout": "#ca8a04", "midin": "#0d9488", "mid": "#ca8a04"}
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "فهرس الحضور والبحث", "ابحث باسم الموظف أو رقمه لمعرفة وقت حضوره وانصرافه بأي مدى تاريخ، وتحته سجل بصمات كل الموظفين")
@@ -1045,29 +1118,59 @@ class AttendanceSearchPage(Page):
         self.refresh()
 
     def refresh(self):
+        """سحب سجل البصمات وحساب الحضور (خصوصاً "كل الموظفين (سجل عام)" بوجود مئات الموظفين/آلاف
+        البصمات) عملية ثقيلة كانت تُنفَّذ مباشرة على خيط الواجهة في كل فتح للصفحة أو تغيير تاريخ/موظف،
+        فتُجمِّد النافذة لثوانٍ ("فهرس الحضور ثقيل، بطول لما يفتح" — شكوى المستخدم المباشرة). نفس حل
+        PayrollPage.refresh: تنفيذها بخيط خلفية + منع تكرار الطلب أثناء التحميل."""
+        if getattr(self, "_loading", False):
+            return
+        self._loading = True
+        for w in (self.search, self.emp, self.d1, self.d2):
+            w.setEnabled(False)
+        for c in self.c:
+            c.big.setText("⏳")
         eid = self.emp.currentData()
         a, b = self.d1.date().toPython(), self.d2.date().toPython()
         if b < a:
             a, b = b, a
-        if eid:
-            e = self.repo.employee(eid)
-            shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
-            pats = {p["id"]: p for p in self.repo.patterns()}; fn = A.resolver(e, shifts, pats, dflt)
-            punches = [p["ts"] for p in self.repo.punches(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == e["code"]]
-            hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map().get(eid)
-            rows, s = A.range_rows(fn, punches, a, b, hol, None, lm)
-            for c, k in zip(self.c, ("present", "absent", "late_days", "hours", "ot")):
-                c.big.setText("%g" % round(s[k], 1))
-            self.t.setColumnCount(len(self.DET_H)); self.t.setHorizontalHeaderLabels(self.DET_H)
-            data = [(r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rows]
-            fill(self.t, data, [STATUS_COL.get(r["kind"]) for r in rows]); self.cur_rows = (self.DET_H, data)
-        else:
-            for c in self.c:
-                c.big.setText("0")
-            self.t.setRowCount(0); self.cur_rows = (self.DET_H, [])
-        log = self.repo.punch_log(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00", eid, limit=300)
-        data = [(r["ts"], r["name"], r["dept"], r["device"], T(self.KIND_AR.get(r["kind"], ""))) for r in log]
-        fill(self.log, data, [self.KIND_COL.get(r["kind"]) for r in log])
+        start, end_excl = a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00"
+
+        def work():
+            res = {"det": None, "sum": None}
+            if eid:
+                e = self.repo.employee(eid)
+                shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
+                pats = {p["id"]: p for p in self.repo.patterns()}; fn = A.resolver(e, shifts, pats, dflt)
+                punches = [p["ts"] for p in self.repo.punches(start, end_excl) if p["code"] == e["code"]]
+                hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map().get(eid)
+                rows, s = A.range_rows(fn, punches, a, b, hol, None, lm)
+                res["det"] = (rows, s)
+            res["log"] = self.repo.punch_log(start, end_excl, eid, limit=300)
+            return res
+
+        def done(res, err):
+            self._loading = False
+            for w in (self.search, self.emp, self.d1, self.d2):
+                w.setEnabled(True)
+            if err:
+                for c in self.c:
+                    c.big.setText("0")
+                return say(self, "تعذّر تحميل الفهرس: %s" % err, True)
+            if res["det"]:
+                rows, s = res["det"]
+                for c, k in zip(self.c, ("present", "absent", "late_days", "hours", "ot")):
+                    c.big.setText("%g" % round(s[k], 1))
+                self.t.setColumnCount(len(self.DET_H)); self.t.setHorizontalHeaderLabels(self.DET_H)
+                data = [(r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rows]
+                fill(self.t, data, [STATUS_COL.get(r["kind"]) for r in rows]); self.cur_rows = (self.DET_H, data)
+            else:
+                for c in self.c:
+                    c.big.setText("0")
+                self.t.setRowCount(0); self.cur_rows = (self.DET_H, [])
+            log = res["log"]
+            data = [(r["ts"], r["name"], r["dept"], r["device"], T(self.KIND_AR.get(r["kind"], ""))) for r in log]
+            fill(self.log, data, [self.KIND_COL.get(r["kind"]) for r in log])
+        run_bg(self, work, done)
 
     def export(self):
         h, d = self.cur_rows

@@ -77,15 +77,18 @@ QMenu { background: rgba(255,255,255,0.98); border: 1px solid rgba(167,139,250,0
 QMenu::item { padding: 7px 14px; border-radius: 8px; color: #312e81; font-size: 13px; }
 QMenu::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #ede9fe, stop:1 #fce7f3); color: #4c1d95; }
 QMenu::separator { height: 1px; background: rgba(167,139,250,0.25); margin: 4px 8px; }
+/* مربع البحث العام بالشريط العلوي. */
+QLineEdit#gsearch { background: rgba(255,255,255,0.85); border: 1px solid rgba(167,139,250,0.35); border-radius: 9px; padding: 5px 10px; font-size: 12px; color: #312e81; }
+QLineEdit#gsearch:focus { border: 1px solid #a78bfa; background: #ffffff; }
 QPushButton#menubtn { font-size: 18px; font-weight: 700; padding: 4px; border-radius: 10px; }
 QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #a78bfa, stop:1 #7c3aed); color: #ffffff; border: 1px solid #6d28d9; padding: 9px 22px; font-size: 14px; }
 QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #c4b5fd, stop:1 #a78bfa); }
 /* بانر ترحيبي أعلى الصفحة الرئيسية: زجاجي باستيل بتدرّج بنفسجي-وردي شفاف (بدل الكحلي/الذهبي الداكن القديم)
    — التصميم المرجعي اللي اختاره المستخدم (زجاجي باستيل). */
-QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(167,139,250,0.4), stop:1 rgba(244,114,182,0.32)); border-radius: 24px; border: 1px solid rgba(255,255,255,0.75); }
-QFrame#hero QLabel#herotitle { color: #312e81; font-size: 26px; font-weight: 800; }
-QFrame#hero QLabel#herosub { color: #7c3aed; font-size: 14px; font-weight: 700; }
-QFrame#hero QLabel#herotag { color: rgba(109,40,217,0.75); font-size: 12px; }
+QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(167,139,250,0.4), stop:1 rgba(244,114,182,0.32)); border-radius: 16px; border: 1px solid rgba(255,255,255,0.75); }
+QFrame#hero QLabel#herotitle { color: #312e81; font-size: 16px; font-weight: 800; }
+QFrame#hero QLabel#herosub { color: #7c3aed; font-size: 11px; font-weight: 700; }
+QFrame#hero QLabel#herotag { color: rgba(109,40,217,0.75); font-size: 9.5px; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #0f172a; }
 QLabel#hint { color: #64748b; }
 QLabel#clock { font-size: 20px; font-weight: 700; color: #7c3aed; }

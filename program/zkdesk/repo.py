@@ -153,8 +153,10 @@ class Repo:
 
     def punch_log(self, start, end_excl, emp_id=None, limit=500):
         """سجل بصمات مفصّل بأي مدى زمني (مش بالضرورة شهر كامل): كل بصمة مع اسم الموظف وقسمه واسم الجهاز،
-        وتصنيف تلقائي (دخول/خروج/حركة إضافية) حسب ترتيبها ضمن بصمات نفس الموظف بنفس اليوم — أول بصمة
-        باليوم = دخول، آخر وحدة = خروج، وأي بصمة بينهما = حركة إضافية. يرجع الأحدث أولاً، بحد أقصى limit."""
+        وتصنيف تلقائي حسب ترتيبها ضمن بصمات نفس الموظف بنفس اليوم — أول بصمة باليوم = دخول، آخر وحدة =
+        خروج، وأي بصمة بينهما = "خروج بإذن ورجوع" (بصمتان متتاليتان بالنص = خروج ثم عودة، حسب طلب
+        المستخدم: تتبّع الخروج بإذن والرجوع عن طريق البصمة نفسها بلا أي إدخال يدوي إضافي). يرجع الأحدث
+        أولاً، بحد أقصى limit."""
         sql = ("SELECT p.id,p.ts,p.code,p.device_id,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
                "FROM punches p LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
                "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?")
@@ -168,8 +170,14 @@ class Repo:
             by_day.setdefault((r["code"], r["ts"][:10]), []).append(r)
         out = []
         for grp in by_day.values():
+            n = len(grp)
             for i, r in enumerate(grp):
-                kind = "in" if i == 0 else ("out" if i == len(grp) - 1 else "mid")
+                if i == 0:
+                    kind = "in"
+                elif i == n - 1:
+                    kind = "out"
+                else:
+                    kind = "midout" if (i % 2) == 1 else "midin"  # فردي = خروج بإذن، زوجي = عودة من الإذن
                 out.append({"id": r["id"], "ts": r["ts"], "code": r["code"], "emp_id": r["emp_id"],
                             "name": r["name_ar"] or r["name_en"] or r["code"], "dept": r["dept_name"] or "",
                             "device": r["device_name"] or "", "kind": kind})
