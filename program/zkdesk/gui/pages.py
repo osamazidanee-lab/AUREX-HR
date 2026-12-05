@@ -878,8 +878,8 @@ class DevicesPage(Page):
         r1, r2 = QHBoxLayout(), QHBoxLayout()
         for text, fn in (("➕ إضافة جهاز", self.on_add),):
             r1.addWidget(btn(text, fn, perm="devices.ops"))
-        for text, fn in (("⬇️ سحب الحضور", self.on_collect), ("👥 سحب المستخدمين", self.on_pull), ("⬆️ إرسال الموظفين للجهاز", self.on_push),
-                         ("👆 تفعيل بصمة موظف", self.on_enroll), ("🕒 ضبط الوقت", self.on_time)):
+        for text, fn in (("⬇️ سحب الحضور", self.on_collect), ("👥 سحب المستخدمين", self.on_pull), ("🔁 إصلاح الأسماء المشوّهة", self.on_fix_names),
+                         ("⬆️ إرسال الموظفين للجهاز", self.on_push), ("👆 تفعيل بصمة موظف", self.on_enroll), ("🕒 ضبط الوقت", self.on_time)):
             r2.addWidget(btn(text, fn, perm="devices.ops"))
         r2.addWidget(btn("📤 تصدير Excel", self.on_export, perm="devices.ops"))
         r1.addStretch(); self.v.addLayout(r1); self.v.addLayout(r2)
@@ -1011,6 +1011,15 @@ class DevicesPage(Page):
     def on_pull(self):
         self._go("سحب المستخدمين", lambda d: zkdevice.pull_users(self.repo, d, False, self.lc.limits()[0], self.factory),
                  lambda r: "تم: %(total)d مستخدم (جدد %(new)d، محدّثون %(updated)d)" % r)
+
+    def on_fix_names(self):
+        """إصلاح أسماء ظهرت علامات استفهام (????) أو حروف مشوّهة بدل العربي — سجلات قديمة اتسحبت قبل
+        إصلاح ترميز الأسماء (cp1256)، فبقيت محفوظة مشوّهة بقاعدة البيانات ولا يصلحها السحب العادي
+        (ما بيستبدل اسم موجود أصلاً). هاد الزر يعيد سحب كل الأسماء من الجهاز نفسه ويستبدل أي اسم محفوظ
+        بالاسم الصحيح الحالي على الجهاز، ويفرض كتابته بالعربي مباشرة."""
+        if self.cur() and ask(self, "سيُستبدل اسم كل موظف عنده اسم محفوظ حالياً باسمه الصحيح من الجهاز نفسه (يفيد لإصلاح الأسماء اللي ظهرت علامات استفهام أو مشوّهة). متابعة؟"):
+            self._go("إصلاح الأسماء من الجهاز", lambda d: zkdevice.pull_users(self.repo, d, True, self.lc.limits()[0], self.factory, name_lang="ar"),
+                     lambda r: "تم: %(total)d مستخدم — أُعيد كتابة اسم %(updated)d موظف من الجهاز" % r)
 
     def on_push(self):
         if self.cur() and ask(self, "إرسال الموظفين النشطين (الرقم والاسم والبطاقة) إلى الجهاز؟"):

@@ -175,7 +175,10 @@ def collect(repo, dev, max_emp=0, factory=None):
     return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
 
 
-def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
+def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None, name_lang=None):
+    """name_lang: تمرير 'ar'/'en' هون يفرض لغة السحب لهذه العملية بالذات بغض النظر عن إعداد الجهاز
+    المحفوظ (مستخدمة بزر "إصلاح الأسماء المشوّهة" — DevicesPage.on_fix_names — لإجبار إعادة كتابة الاسم
+    بالعربي حتى لو تعطّل تصنيف اللغة التلقائي سابقاً وأنتج أسماء مشوّهة/علامات استفهام محفوظة بقاعدة البيانات)."""
     if _is_hikvision(dev):
         from . import hikdevice
         return hikdevice.pull_users(repo, dev, overwrite, max_emp, factory)
@@ -185,7 +188,7 @@ def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
     finally:
         if c:
             _bye(c)
-    new, upd, sk = upsert_users(repo, users, overwrite, max_emp, dev.get("name_lang") or "auto")
+    new, upd, sk = upsert_users(repo, users, overwrite, max_emp, name_lang or (dev.get("name_lang") or "auto"))
     return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
 
 

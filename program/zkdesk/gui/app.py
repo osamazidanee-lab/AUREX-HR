@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.36"
+VERSION = "5.3.37"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -434,6 +434,12 @@ class MainWindow(QMainWindow):
         self.gsearch = QLineEdit(); self.gsearch.setObjectName("gsearch"); self.gsearch.setPlaceholderText(T("🔎 بحث بالاسم أو الرقم ..."))
         self.gsearch.setFixedWidth(220); self.gsearch.returnPressed.connect(self._global_search)
         nv.addWidget(self.gsearch)
+        self.dark_on = self.repo.setting("dark_mode", "0") == "1"
+        self.theme_btn = QPushButton("☀️" if self.dark_on else "🌙")
+        self.theme_btn.setObjectName("iconbtn"); self.theme_btn.setFixedWidth(34)
+        self.theme_btn.setToolTip(T("تبديل الوضع الليلي/النهاري"))
+        self.theme_btn.clicked.connect(self._toggle_theme)
+        nv.addWidget(self.theme_btn)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -450,6 +456,14 @@ class MainWindow(QMainWindow):
         if not q or "employees" not in self.pages:
             return
         self.open("employees"); ep = self.pages["employees"]; ep.q.setText(q); ep.q.setFocus()
+
+    def _toggle_theme(self):
+        """تبديل الوضع الليلي/النهاري فوراً بلا إعادة تشغيل، وحفظ الاختيار بإعدادات البرنامج ليبقى
+        نفس الوضع بالمرة الجاية (طلب المستخدم: وضع ليلي ووضع آخر)."""
+        self.dark_on = not self.dark_on
+        theme.apply(QApplication.instance(), self.dark_on)
+        self.repo.set_setting("dark_mode", "1" if self.dark_on else "0")
+        self.theme_btn.setText("☀️" if self.dark_on else "🌙")
 
     def _toggle_stats(self):
         """زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية (طلب المستخدم: تصغيرها وإخفاؤها خلف
@@ -814,6 +828,8 @@ def main():
         return 1
     db, key = got
     schema.create(db)
+    r = db.one("SELECT v FROM meta WHERE k=?", ("cfg_dark_mode",))
+    theme.apply(app, bool(r and r["v"] == "1"))
     lc = Licensing(db)
     ok, m = lc.status()
     while not ok:
