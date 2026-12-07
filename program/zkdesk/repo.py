@@ -18,13 +18,20 @@ class Repo:
         self.db, self.f = db, crypto.Fields(master_key)
 
     # ---------------- أقسام
-    def departments(self):
-        return self.db.q("SELECT id,name_ar,name_en,manager FROM departments ORDER BY name_ar")
+    # ألوان افتراضية مريحة للعين تُسند تلقائياً للأقسام الجديدة التي لا تحدد لوناً (دورية).
+    DEPT_PALETTE = ("#9a6a3c", "#2563eb", "#16a34a", "#dc2626", "#0d9488", "#ca8a04", "#d946ef", "#0ea5e9", "#64748b", "#ec4899")
 
-    def add_department(self, name_ar, name_en="", manager=""):
+    def departments(self):
+        rows = self.db.q("SELECT id,name_ar,name_en,manager,color FROM departments ORDER BY name_ar")
+        for i, d in enumerate(rows):
+            if not d.get("color"):
+                d["color"] = self.DEPT_PALETTE[i % len(self.DEPT_PALETTE)]
+        return rows
+
+    def add_department(self, name_ar, name_en="", manager="", color=""):
         if not name_ar.strip():
             raise ValueError("اسم القسم مطلوب")
-        return self.db.insert("departments", {"name_ar": name_ar.strip(), "name_en": name_en.strip(), "manager": manager.strip()})
+        return self.db.insert("departments", {"name_ar": name_ar.strip(), "name_en": name_en.strip(), "manager": manager.strip(), "color": color.strip()})
 
     def delete_department(self, did):
         self.db.x("DELETE FROM departments WHERE id=?", (did,))
@@ -98,10 +105,10 @@ class Repo:
 
 
     # ---------------- تعديلات الأقسام والورديات
-    def update_department(self, did, name_ar, name_en="", manager=""):
+    def update_department(self, did, name_ar, name_en="", manager="", color=""):
         if not name_ar.strip():
             raise ValueError("اسم القسم مطلوب")
-        self.db.x("UPDATE departments SET name_ar=?,name_en=?,manager=? WHERE id=?", (name_ar.strip(), name_en.strip(), manager.strip(), did))
+        self.db.x("UPDATE departments SET name_ar=?,name_en=?,manager=?,color=? WHERE id=?", (name_ar.strip(), name_en.strip(), manager.strip(), color.strip(), did))
 
     def update_shift(self, sid, **kw):
         cols = [k for k in ("name", "start_t", "end_t", "grace_min", "break_min", "ot_mult", "weekend", "active") if k in kw]

@@ -113,6 +113,10 @@ EMP_NEW3 = [("iqama_exp", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEF
             ("passport_exp", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
             ("contract_end", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+# لون مميّز لكل قسم (طلب المستخدم: "بدي يجيب لي نظام الأقسام ملونين، كل قسم له لون محدد") — نص Hex
+# (مثل #9a6a3c) يُستعمل كشارة لونية بقوائم الموظفين والتقارير بدل اللون الموحّد القديم.
+DEPT_NEW = [("color", "NVARCHAR(9) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
 DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
            ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
@@ -142,6 +146,7 @@ def create(db):
     _upgrade(db, "employees", EMP_NEW)
     _upgrade(db, "employees", EMP_NEW2)
     _upgrade(db, "employees", EMP_NEW3)
+    _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):
         db.insert("meta", {"k": "schema", "v": str(VERSION)})

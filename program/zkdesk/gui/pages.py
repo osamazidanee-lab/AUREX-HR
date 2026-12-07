@@ -607,13 +607,16 @@ class EmployeesPage(Page):
 
     def refresh(self):
         r = self.repo; self._fill_depts()
-        dn = {d["id"]: d["name_ar"] for d in r.departments()}; sn = {s["id"]: s["name"] for s in r.shifts()}
+        depts = r.departments(); dn = {d["id"]: d["name_ar"] for d in depts}; dc = {d["id"]: d["color"] for d in depts}; sn = {s["id"]: s["name"] for s in r.shifts()}
         q = self.q.text().strip().lower(); did = self.dept.currentData()
         self.rows = [e for e in r.employees(active_only=not self.inactive.isChecked())
                      if (not did or e["dept_id"] == did) and (not q or q in (e["code"] + e["name_ar"] + e["name_en"] + e["phone"] + e["job_title"]).lower())]
         data = [(e["code"], e["name_ar"], e["name_en"], str(e.get("device_uid") or "") or "—", dn.get(e["dept_id"], ""), e["job_title"], sn.get(e["shift_id"], ""), e["phone"],
                  ("—" if not self.can("employees.salary") else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))), "نشط" if e["active"] else "معطّل") for e in self.rows]
-        fill(self.t, data, [None if e["active"] else "#94a3b8" for e in self.rows]); self.count.setText("%d موظف" % len(self.rows))
+        # تلوين كل صف بلون قسم الموظف (طلب المستخدم: "نظام الأقسام ملونين") — غير النشط يبقى رمادياً بصرف
+        # النظر عن لون قسمه حتى يبقى التعطيل واضحاً بصرياً.
+        fill(self.t, data, ["#94a3b8" if not e["active"] else dc.get(e["dept_id"]) for e in self.rows])
+        self.count.setText("%d موظف" % len(self.rows))
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
@@ -656,8 +659,22 @@ class SimpleDialog(QDialog):
     def __init__(self, title, fields, values=None):
         super().__init__(); self.setWindowTitle(T(title)); fit_window(self, 380, 160, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self)); self.w = {}
         for k, lbl in fields:
-            self.w[k] = QLineEdit((values or {}).get(k, "") or ""); f.addRow(lbl, self.w[k])
+            self.w[k] = QLineEdit((values or {}).get(k, "") or "")
+            if k == "color":
+                # حقل اللون (مثل لون القسم): مربع نص بصيغة Hex + زر منتقي ألوان بصري بدل كتابة الكود يدوياً.
+                row = QWidget(); hl = QHBoxLayout(row); hl.setContentsMargins(0, 0, 0, 0)
+                pick = QPushButton("🎨"); pick.setFixedWidth(34)
+                pick.clicked.connect(lambda _, w=self.w[k]: self._pick_color(w))
+                hl.addWidget(self.w[k], 1); hl.addWidget(pick); f.addRow(lbl, row)
+            else:
+                f.addRow(lbl, self.w[k])
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); f.addRow(bb)
+
+    def _pick_color(self, w):
+        from PySide6.QtWidgets import QColorDialog
+        c = QColorDialog.getColor(QColor(w.text().strip() or "#9a6a3c"), self, T("اختر لوناً"))
+        if c.isValid():
+            w.setText(c.name())
 
     def vals(self):
         return {k: w.text().strip() for k, w in self.w.items()}
@@ -682,7 +699,7 @@ class GenericPage(Page):
         export_table(self, self._title, self._headers, [r[1] for r in self.rows], self._title)
 
     def refresh(self):
-        self.rows = self.loader(); fill(self.t, [r[1] for r in self.rows])
+        self.rows = self.loader(); fill(self.t, [r[1] for r in self.rows], [r[2].get("color") if isinstance(r[2], dict) else None for r in self.rows])
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
@@ -711,7 +728,7 @@ class GenericPage(Page):
 
 def departments_page(repo, lc):
     def edit(d=None):
-        dlg = SimpleDialog("قسم", (("name_ar", "اسم القسم"), ("name_en", "الاسم الإنجليزي"), ("manager", "المدير")), d)
+        dlg = SimpleDialog("قسم", (("name_ar", "اسم القسم"), ("name_en", "الاسم الإنجليزي"), ("manager", "المدير"), ("color", "اللون المميّز للقسم")), d)
         if dlg.exec() != QDialog.Accepted:
             return False
         v = dlg.vals()
@@ -720,8 +737,12 @@ def departments_page(repo, lc):
         except Exception as e:
             say(None, "تعذّر الحفظ: %s" % e, True); return False
         return True
-    return GenericPage(repo, lc, "الأقسام", "هيكل الشركة", ["القسم", "الاسم الإنجليزي", "المدير"],
-                       lambda: [(d["id"], (d["name_ar"], d["name_en"], d["manager"]), d) for d in repo.departments()], lambda: edit(None), edit, repo.delete_department, perm="departments")
+    # اسم القسم يظهر ملوّناً بلونه المميّز (نفس اللون المستخدم بقوائم الموظفين والتقارير) — انظر
+    # GenericPage.refresh() حيث تُقرأ قيمة "color" من السجل الخام تلقائياً إن وُجدت.
+    return GenericPage(repo, lc, "الأقسام", "هيكل الشركة — لكل قسم لون مميّز يظهر بقوائم الموظفين والتقارير",
+                       ["القسم", "الاسم الإنجليزي", "المدير"],
+                       lambda: [(d["id"], (d["name_ar"], d["name_en"], d["manager"]), d) for d in repo.departments()],
+                       lambda: edit(None), edit, repo.delete_department, perm="departments")
 
 
 class ShiftDialog(QDialog):
