@@ -73,6 +73,18 @@ class Repo:
         sets = ",".join("%s=?" % k for k in data)
         self.db.x("UPDATE employees SET %s WHERE id=?" % sets, tuple(data.values()) + (eid,))
 
+    def update_employee_code(self, eid, new_code):
+        """تعديل رقم الموظف من داخل البرنامج (طلب المستخدم: "في تقارير الحضور بدي يكون رقم الموظف ...
+        أني أعدله أنا يكون من البرنامج التعديل"). مفصول عن update_employee عمداً لأن رقم الموظف هو
+        نفسه كود البصمة بالجهاز (ربط البصمات بسجل الموظف)، فلازم تحقّق صريح من عدم التكرار قبل أي تغيير."""
+        new_code = str(new_code or "").strip()
+        if not new_code:
+            raise ValueError("رقم الموظف مطلوب")
+        dup = self.db.one("SELECT id FROM employees WHERE code=? AND id<>?", (new_code, eid))
+        if dup:
+            raise ValueError("رقم الموظف مستخدم مسبقاً لموظف آخر")
+        self.db.x("UPDATE employees SET code=? WHERE id=?", (new_code, eid))
+
     def employees(self, active_only=True):
         sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
         return [self._dec(r) for r in self.db.q(sql)]

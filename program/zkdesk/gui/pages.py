@@ -160,18 +160,69 @@ def QApplication_restore():
 
 
 # ------------------------------------------------------------------ تصدير
-def save_pdf(path, title, headers, rows):
+def _table_html(title, headers, rows):
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
     html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:9pt'><h2 style='color:#2b3a8c'>%s</h2><p>%s &mdash; Osama Zidan IT &amp; Communication Technology</p>" % (esc(title), datetime.now().strftime("%Y-%m-%d %H:%M"))
     html += "<table border='1' cellspacing='0' cellpadding='4' width='100%'><tr style='background:#2b3a8c;color:white'>" + "".join("<th>%s</th>" % esc(h) for h in headers) + "</tr>"
     for r in rows:
         html += "<tr>" + "".join("<td align='center'>%s</td>" % esc(c) for c in r) + "</tr>"
-    doc = QTextDocument(); doc.setHtml(html + "</table></body></html>")
+    return html + "</table></body></html>"
+
+
+def save_pdf(path, title, headers, rows):
+    doc = QTextDocument(); doc.setHtml(_table_html(title, headers, rows))
     w = QPdfWriter(path); w.setPageSize(QPageSize(QPageSize.A4)); w.setPageOrientation(QPageLayout.Landscape if len(headers) > 7 else QPageLayout.Portrait)
     doc.print_(w)
 
 
+def print_table(parent, title, headers, rows):
+    """طباعة مباشرة لطابعة حقيقية (بدل حفظ PDF) — زر "🖨 طباعة" المنفصل الذي طلبه المستخدم."""
+    if hasattr(parent, "can") and not parent.can("export"):
+        return say(parent, "ليس لديك صلاحية الطباعة.", True, "صلاحيات")
+    if not rows:
+        return say(parent, "لا يوجد بيانات للطباعة.", True)
+    from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+    doc = QTextDocument(); doc.setHtml(_table_html(title, headers, rows))
+    pr = QPrinter(QPrinter.HighResolution); pr.setPageOrientation(QPageLayout.Landscape if len(headers) > 7 else QPageLayout.Portrait)
+    dlg = QPrintDialog(pr, parent)
+    if dlg.exec() == QPrintDialog.Accepted:
+        doc.print_(pr)
+
+
+def export_pdf(parent, title, headers, rows, name="report"):
+    """زر "📄 PDF" منفصل: يحفظ مباشرة بصيغة PDF بلا اختيار صيغة إضافي."""
+    if hasattr(parent, "can") and not parent.can("export"):
+        return say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات")
+    if not rows:
+        return say(parent, "لا يوجد بيانات للتصدير.", True)
+    path, _ = QFileDialog.getSaveFileName(parent, "تصدير PDF", name, "PDF (*.pdf)")
+    if not path:
+        return None
+    try:
+        path = path if path.lower().endswith(".pdf") else path + ".pdf"; save_pdf(path, title, headers, rows)
+    except Exception as e:
+        return say(parent, "تعذّر التصدير: %s" % e, True)
+    say(parent, "تم الحفظ:\n%s" % path); return path
+
+
+def export_xlsx(parent, title, headers, rows, name="report"):
+    """زر "📊 Excel" منفصل: يحفظ مباشرة بصيغة Excel بلا اختيار صيغة إضافي."""
+    if hasattr(parent, "can") and not parent.can("export"):
+        return say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات")
+    if not rows:
+        return say(parent, "لا يوجد بيانات للتصدير.", True)
+    path, _ = QFileDialog.getSaveFileName(parent, "تصدير Excel", name, "Excel (*.xlsx)")
+    if not path:
+        return None
+    try:
+        path = path if path.lower().endswith(".xlsx") else path + ".xlsx"; export.to_xlsx(path, headers, rows, title)
+    except Exception as e:
+        return say(parent, "تعذّر التصدير: %s" % e, True)
+    say(parent, "تم الحفظ:\n%s" % path); return path
+
+
 def export_table(parent, title, headers, rows, name="report"):
+    """زر تصدير موحّد (صيغة واحدة تُختار من مربع الحفظ) — ما زال مستعملاً بأماكن لا تحتاج أزرار منفصلة."""
     if hasattr(parent, "can") and not parent.can("export"):
         say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات"); return None
     path, flt = QFileDialog.getSaveFileName(parent, "تصدير", name, "Excel (*.xlsx);;PDF (*.pdf);;CSV (*.csv)")
@@ -238,6 +289,13 @@ class DashboardPage(Page):
         # ملاحظة: هذه اللوحة (compact=True) تُستخدم الآن مباشرة بالصفحة الرئيسية العريضة فقط (مو بدرج جانبي
         # ضيّق)، فصف أفقي واحد مطابق للتصميم المعتمد (Main-Final.dc.html / المرجع الأخير) هو الصحيح هنا.
         g = QHBoxLayout(); g.setSpacing(6 if mini else 8); [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
+        # بطاقات "حضروا اليوم/متأخرون/لم يبصموا بعد/في إجازة اليوم" قابلة للضغط: تفتح قائمة بالموظفين
+        # المعنيين بالاسم والوقت (طلب المستخدم). "الموظفون النشطون" و"الأجهزة" تبقيان بلا ضغط (أرقام إجمالية
+        # بلا تفصيل زمني له معنى هون).
+        self.drill_kind = {1: "present", 2: "late", 3: "absent", 4: "onleave"}
+        for i, kind in self.drill_kind.items():
+            c = self.c[i]; c.setCursor(Qt.PointingHandCursor); c.setToolTip("اضغط لعرض التفاصيل")
+            c.mousePressEvent = (lambda ev, k=kind: self._drill(k))
         if not compact:
             row = QHBoxLayout()
             left = QVBoxLayout(); left.addWidget(QLabel("<b>آخر البصمات</b>")); self.t = make_table(["الموظف", "الوقت", "الجهاز"]); left.addWidget(self.t)
@@ -252,16 +310,24 @@ class DashboardPage(Page):
         for p in r.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00"):
             first.setdefault(p["code"], p["ts"])
         lm = r.leave_map(); late = absent = onleave = 0
+        # صفوف التفصيل لبطاقات "حضروا/متأخرون/لم يبصموا/إجازة" (تُفتح بالضغط على البطاقة).
+        self.rows = {"present": [], "late": [], "absent": [], "onleave": []}
         for e in emps:
             sh = A.resolver(e, shifts, pats, dflt)(today)
+            name = e["name"]
             if e["code"] in first:
                 t0 = datetime.strptime(first[e["code"]][:19], A.FMT)
-                late += 1 if A.day_row(today, sh, [t0, t0 + timedelta(minutes=5)])["late"] else 0
+                t_disp = t0.strftime("%H:%M")
+                self.rows["present"].append((name, t_disp))
+                if A.day_row(today, sh, [t0, t0 + timedelta(minutes=5)])["late"]:
+                    late += 1; self.rows["late"].append((name, t_disp))
             elif e["id"] in lm and today.isoformat() in lm[e["id"]]:
                 onleave += 1
+                kind = lm[e["id"]][today.isoformat()][0]
+                self.rows["onleave"].append((name, r.LEAVE_KINDS.get(kind, (kind, True))[0]))
             elif sh is not None and not A.is_weekend(today, sh):
-                absent += 1
-        present = sum(1 for e in emps if e["code"] in first); devs = r.devices()
+                absent += 1; self.rows["absent"].append((name, "—"))
+        present = len(self.rows["present"]); devs = r.devices()
         for c, v in zip(self.c, (len(emps), present, late, absent, onleave, len(devs))):
             c.big.setText(str(v))
         if self.compact:
@@ -269,6 +335,19 @@ class DashboardPage(Page):
         names = {e["code"]: e["name"] for e in emps}; dn = {d["id"]: d["name"] for d in devs}
         fill(self.t, [(names.get(p["code"], p["code"]), p["ts"], dn.get(p["device_id"], "يدوي")) for p in r.recent_punches(12)])
         fill(self.d, [(d["name"], "%s:%s" % (d["ip"], d["port"]), d["last_sync"] or "لم يُسحب بعد") for d in devs])
+
+    def _drill(self, kind):
+        """نافذة التفصيل عند الضغط على إحدى بطاقات (حضروا/متأخرون/لم يبصموا/إجازة اليوم): اسم الموظف ووقته."""
+        titles = {"present": "حضروا اليوم", "late": "متأخرون اليوم", "absent": "لم يبصموا بعد اليوم", "onleave": "في إجازة اليوم"}
+        col2 = {"present": "وقت الحضور", "late": "وقت الحضور", "absent": "الحالة", "onleave": "نوع الإجازة"}
+        rows = getattr(self, "rows", {}).get(kind, [])
+        d = QDialog(self); d.setWindowTitle(titles[kind]); fit_window(d, 420, 480, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(d); v.addWidget(QLabel("<b>%s</b> — %d" % (titles[kind], len(rows))))
+        t = make_table(["الموظف", col2[kind]]); fill(t, rows); v.addWidget(t)
+        btns = QHBoxLayout(); exp = QPushButton("📤 تصدير"); exp.clicked.connect(lambda: export_table(d, titles[kind], ["الموظف", col2[kind]], rows, kind))
+        close = QPushButton("إغلاق"); close.clicked.connect(d.accept)
+        btns.addWidget(exp); btns.addStretch(); btns.addWidget(close); v.addLayout(btns)
+        d.exec()
 
 
 # ------------------------------------------------------------------ الموظفون
@@ -284,7 +363,10 @@ class EmployeeDialog(QDialog):
         g = lambda k: str(e.get(k, "") if e.get(k) is not None else "")
         self.code, self.name_ar, self.name_en, self.job, self.hire = QLineEdit(g("code")), QLineEdit(g("name_ar")), QLineEdit(g("name_en")), QLineEdit(g("job_title")), QLineEdit(g("hire_date"))
         self.hire.setPlaceholderText("YYYY-MM-DD")
-        self.code.setEnabled(emp is None)
+        # رقم الموظف قابل للتعديل حتى لموظف موجود (طلب المستخدم) — لم يعد مقفولاً بعد أول حفظ. التحقق من
+        # عدم التكرار يتم بـ repo.update_employee_code() عند الحفظ (انظر save() أدناه).
+        if emp is not None:
+            self.code.setToolTip("رقم الموظف هو نفسه كود البصمة بجهاز الحضور — تأكد أن الرقم الجديد مطابق لما سُجِّل بالجهاز قبل حفظ التعديل.")
         self.dept, self.shift = QComboBox(), QComboBox()
         self.pat = QComboBox(); self.pat.addItem("— بلا تناوب (وردية ثابتة) —", None); [self.pat.addItem(x["name"], x["id"]) for x in repo.patterns()]
         self.pat_start = QDateEdit(QDate.fromString(g("pattern_start") or QDate.currentDate().toString("yyyy-MM-dd"), "yyyy-MM-dd")); self.pat_start.setCalendarPopup(True); self.pat_start.setDisplayFormat("yyyy-MM-dd")
@@ -405,6 +487,9 @@ class EmployeeDialog(QDialog):
                 d.pop(k, None)
         try:
             if self.emp:
+                new_code = self.code.text().strip()
+                if new_code and new_code != self.emp["code"]:
+                    self.repo.update_employee_code(self.emp["id"], new_code)
                 self.repo.update_employee(self.emp["id"], **d)
             else:
                 self.repo.add_employee(code=self.code.text(), **d)
@@ -1123,7 +1208,8 @@ class ReportsPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الحضور والتقارير", "اختر الشهر وموظفاً (أو الكل) — تأخير، غياب، ساعات، إضافي، وتصدير Excel / PDF")
         top = QHBoxLayout(); self.m, self.e = QComboBox(), QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh); self.e.currentIndexChanged.connect(self.refresh)
-        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1); top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual")); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
+        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1); top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual"))
+        top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
         g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#9a6a3c"))]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         self.t = make_table(self.SUM_H); self.v.addWidget(self.t, 1); self.cur_rows = ([], []); self._fill_emps(); self.refresh()
@@ -1153,9 +1239,17 @@ class ReportsPage(Page):
             data = [(x["emp"]["code"], x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"], x["s"]["hours"], x["s"]["ot"], x["s"]["leave_days"] + x["s"]["unpaid_days"], x["s"]["incomplete"]) for x in res]
             fill(self.t, data); self.cur_rows = (self.SUM_H, data)
 
-    def export(self):
-        h, d = self.cur_rows
-        export_table(self, "تقرير الحضور %s" % self.m.currentText(), h, d, "attendance_%s" % self.m.currentText())
+    def _report_title(self):
+        return "تقرير الحضور %s" % self.m.currentText()
+
+    def print_(self):
+        h, d = self.cur_rows; print_table(self, self._report_title(), h, d)
+
+    def pdf(self):
+        h, d = self.cur_rows; export_pdf(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
+
+    def xlsx(self):
+        h, d = self.cur_rows; export_xlsx(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
 
 
 class AttendanceSearchPage(Page):
@@ -1179,7 +1273,7 @@ class AttendanceSearchPage(Page):
             d.setCalendarPopup(True); d.setDisplayFormat("yyyy-MM-dd"); d.dateChanged.connect(self.refresh)
         top.addWidget(self.search, 1); top.addWidget(self.emp, 1)
         top.addWidget(QLabel(T("من"))); top.addWidget(self.d1); top.addWidget(QLabel(T("إلى"))); top.addWidget(self.d2)
-        top.addWidget(btn("📤 تصدير التفاصيل", self.export, perm="export")); self.v.addLayout(top)
+        top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
         g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#9a6a3c"))]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         self.v.addWidget(QLabel("<b>تفاصيل الحضور يوماً بيوم</b> (اختر موظفاً أعلاه)"))
@@ -1255,11 +1349,23 @@ class AttendanceSearchPage(Page):
             fill(self.log, data, [self.KIND_COL.get(r["kind"]) for r in log])
         run_bg(self, work, done)
 
-    def export(self):
+    def print_(self):
+        h, d = self.cur_rows
+        if not d:
+            return say(self, "اختر موظفاً أولاً للطباعة.", True)
+        print_table(self, "فهرس الحضور %s" % self.emp.currentText(), h, d)
+
+    def pdf(self):
         h, d = self.cur_rows
         if not d:
             return say(self, "اختر موظفاً أولاً لتصدير تفاصيله.", True)
-        export_table(self, "فهرس الحضور %s" % self.emp.currentText(), h, d, "attendance_search")
+        export_pdf(self, "فهرس الحضور %s" % self.emp.currentText(), h, d, "attendance_search")
+
+    def xlsx(self):
+        h, d = self.cur_rows
+        if not d:
+            return say(self, "اختر موظفاً أولاً لتصدير تفاصيله.", True)
+        export_xlsx(self, "فهرس الحضور %s" % self.emp.currentText(), h, d, "attendance_search")
 
 
 class PayrollPage(Page):
@@ -1269,7 +1375,8 @@ class PayrollPage(Page):
         super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب — يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.total = QLabel(""); top.addWidget(self.total)
-        top.addWidget(btn("📋 تفاصيل الراتب الشهري", self.details)); top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("📊 مقارنة شهرية", self.compare)); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
+        top.addWidget(btn("📋 تفاصيل الراتب الشهري", self.details)); top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("📊 مقارنة شهرية", self.compare))
+        top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.v.addWidget(self.t, 1); self.data = []; self.res = []; self.refresh()
 
     def refresh(self):
@@ -1294,8 +1401,18 @@ class PayrollPage(Page):
             fill(self.t, self.data); self.total.setText("<b>إجمالي الصافي: %.2f</b>" % sum(r[-1] for r in self.data))
         run_bg(self, lambda: A.month_all(self.repo, month), done)
 
-    def export(self):
-        if export_table(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self.data + [("", "الإجمالي") + ("",) * 14 + (round(sum(r[-1] for r in self.data), 2),)], "payroll_%s" % self.m.currentText()):
+    def _rows_with_total(self):
+        return self.data + [("", "الإجمالي") + ("",) * 14 + (round(sum(r[-1] for r in self.data), 2),)] if self.data else []
+
+    def print_(self):
+        print_table(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self._rows_with_total())
+
+    def pdf(self):
+        if export_pdf(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self._rows_with_total(), "payroll_%s" % self.m.currentText()):
+            self.log("تصدير كشف رواتب %s" % self.m.currentText())
+
+    def xlsx(self):
+        if export_xlsx(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self._rows_with_total(), "payroll_%s" % self.m.currentText()):
             self.log("تصدير كشف رواتب %s" % self.m.currentText())
 
     def details(self):
