@@ -1,4 +1,5 @@
 """مستودع البيانات: موظفون، أقسام، ورديات. الحقول الحساسة تُشفَّر قبل الحفظ."""
+import re
 from . import crypto
 
 SENSITIVE_TEXT = ("phone", "national_id", "email")
@@ -91,6 +92,28 @@ class Repo:
         if dup:
             raise ValueError("رقم الموظف مستخدم مسبقاً لموظف آخر")
         self.db.x("UPDATE employees SET code=? WHERE id=?", (new_code, eid))
+
+    # ---------------- الرمز الشخصي لتسجيل الدخول/الخروج عبر صفحة الجوال (checkin)
+    def set_employee_pin(self, eid, pin):
+        """يحدِّد/يغيّر الرمز الشخصي (4-8 أرقام) — يُستعمل مرة واحدة لربط جوال الموظف بسجله، مشفَّر
+        بنفس تجزئة كلمات سر المستخدمين (scrypt)، لا يُحفظ ولا يُعرض أبداً نصاً صريحاً."""
+        from zkapp import security
+        pin = (pin or "").strip()
+        if not re.fullmatch(r"\d{4,8}", pin):
+            raise ValueError("الرمز الشخصي يجب أن يكون من 4 إلى 8 أرقام")
+        self.db.x("UPDATE employees SET pin_hash=? WHERE id=?", (security.hash_pw(pin), eid))
+
+    def clear_employee_pin(self, eid):
+        self.db.x("UPDATE employees SET pin_hash='' WHERE id=?", (eid,))
+
+    def check_employee_pin(self, code, pin):
+        """يبحث برقم الموظف (code) — صفحة الجوال لا تعرف المعرّف الداخلي — ويتحقق من الرمز الشخصي.
+        يرجع معرّف الموظف (id) عند التطابق، أو None (رقم خاطئ، رمز خاطئ، موظف معطَّل، أو لا رمز مُعيَّن)."""
+        from zkapp import security
+        r = self.db.one("SELECT id, pin_hash, active FROM employees WHERE code=?", (str(code or "").strip(),))
+        if not r or not r["active"] or not r["pin_hash"]:
+            return None
+        return r["id"] if security.check_pw(str(pin or ""), r["pin_hash"]) else None
 
     def employees(self, active_only=True):
         sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"

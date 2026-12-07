@@ -350,6 +350,17 @@ class MobilePage(Page):
         b = QPushButton("📦 نشر تحديث التطبيق (APK)"); b.setProperty("perm", "automation"); b.clicked.connect(self.publish_apk); r3.addWidget(b)
         r3.addStretch(); self.v.addLayout(r3)
         self.apkv = QLabel(""); self.apkv.setObjectName("hint"); self.v.addWidget(self.apkv)
+
+        # تسجيل الحضور عبر صفحة ويب من جوال الموظف نفسه (بلا تطبيق) — منفصل عن تطبيق المدير أعلاه.
+        ckf = QFrame(); ckf.setObjectName("card"); ckv = QVBoxLayout(ckf)
+        ckv.addWidget(QLabel(T("تسجيل حضور الموظفين عبر الجوال (بلا تطبيق)")))
+        self.checkin_url = QLabel(""); self.checkin_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.checkin_url.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.checkin_url)
+        ck_hint = QLabel("اطلب من كل موظف فتح هذا الرابط من متصفح جواله مرة واحدة، ثم إدخال رقمه الوظيفي ورمزه الشخصي (عيّنه له من بطاقة الموظف ← تبويب «جوال الحضور»)، ثم فتح القفل ببصمة/وجه جواله. أول زيارة قد يُظهر المتصفح تحذير «الاتصال غير خاص» لأن شهادة الخادم ذاتية التوقيع — هذا متوقّع، والموظف يضغط «متابعة» أو «زيارة الموقع على أي حال».")
+        ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); ckv.addWidget(ck_hint)
+        self.emp_devs = QListWidget(); self.emp_devs.setMaximumHeight(90); ckv.addWidget(QLabel("جوالات الحضور المرتبطة:")); ckv.addWidget(self.emp_devs)
+        b = QPushButton("🗑 إلغاء ربط جوال الحضور المحدد"); b.setProperty("perm", "automation"); b.clicked.connect(self.revoke_emp_device); ckv.addWidget(b)
+        self.v.addWidget(ckf)
+
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(2000)
 
     def srv(self):
@@ -361,6 +372,7 @@ class MobilePage(Page):
         self.on.setChecked(r.setting("mobile_enabled", "0") == "1"); self.port.setValue(int(r.num_setting("mobile_port", 8787))); self.pub.setChecked(r.setting("mobile_public", "0") == "1"); self.ext.setText(r.setting("mobile_external", ""))
         self.addr.setText("%s:%d" % (mobile.lan_ip(), self.port.value()))
         v = r.setting("mobile_apk_version", ""); self.apkv.setText("نسخة التطبيق المنشورة للتحديث: %s" % (v or "لا يوجد"))
+        self.checkin_url.setText("https://%s:%d/checkin" % (mobile.lan_ip(), self.port.value()))
         self.tick()
 
     def tick(self):
@@ -376,6 +388,12 @@ class MobilePage(Page):
                 self.devs.addItem("%s — آخر ظهور: %s — %s [%s]" % (d["name"], d.get("last_seen") or "لم يتصل", d.get("ip", ""), did))
         if sel >= 0:
             self.devs.setCurrentRow(min(sel, self.devs.count() - 1))
+        sel2 = self.emp_devs.currentRow(); self.emp_devs.clear()
+        for did, d in s.state.emp_devices().items():
+            if d.get("active"):
+                self.emp_devs.addItem("%s — آخر ظهور: %s — %s [%s]" % (d["name"], d.get("last_seen") or "لم يتصل", d.get("ip", ""), did))
+        if sel2 >= 0:
+            self.emp_devs.setCurrentRow(min(sel2, self.emp_devs.count() - 1))
 
     @staticmethod
     def _id(item):
@@ -456,6 +474,13 @@ class MobilePage(Page):
         did = self._id(self.devs.currentItem()); s = self.srv()
         if did and s:
             s.state.revoke(did); self.tick()
+
+    def revoke_emp_device(self):
+        if not self.need("automation"):
+            return
+        did = self._id(self.emp_devs.currentItem()); s = self.srv()
+        if did and s:
+            s.state.revoke_emp(did); self.tick()
 
     def publish_apk(self):
         if not self.need("automation"):

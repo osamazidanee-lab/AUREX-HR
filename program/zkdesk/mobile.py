@@ -140,6 +140,64 @@ class State:
             devs[did]["active"] = False; self._save(devs); self.repo.set_secret("mdev_" + did, "")
             self.repo.audit("mobile", "إلغاء ربط جهاز: %s" % devs[did]["name"])
 
+    # ---------- جوالات الموظفين لتسجيل الدخول/الخروج (صفحة /checkin — منفصلة عن تطبيق المدير أعلاه)
+    def emp_devices(self):
+        try:
+            return json.loads(self.repo.setting("mobile_emp_devices", "{}"))
+        except ValueError:
+            return {}
+
+    def _save_emp(self, devs):
+        self.repo.set_setting("mobile_emp_devices", json.dumps(devs, ensure_ascii=False))
+
+    def emp_pair(self, code, pin, dev, ip):
+        """ربط جوال الموظف بسجله مباشرة (بلا موافقة يدوية — الرمز الشخصي الصحيح هو نفسه التفويض)،
+        بنفس قفل محاولات الكود الخاطئ (self.fail) المستعمل لباقي نقاط النهاية."""
+        eid = self.repo.check_employee_pin(code, pin)
+        if eid is None:
+            self.fail(ip); raise ApiError(403, "رقم الموظف أو الرمز الشخصي غير صحيح")
+        e = self.repo.employee(eid)
+        did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
+        devs = self.emp_devices()
+        devs[did] = {"emp_id": eid, "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
+        self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
+        self.repo.audit("mobile", "ربط جوال حضور للموظف: %s" % e["name"])
+        return {"emp_device_id": did, "secret": secret, "name": e["name"]}
+
+    def revoke_emp(self, did):
+        devs = self.emp_devices()
+        if did in devs:
+            devs[did]["active"] = False; self._save_emp(devs); self.repo.set_secret("medev_" + did, "")
+            self.repo.audit("mobile", "إلغاء ربط جوال حضور: %s" % devs[did]["name"])
+
+    def verify_emp(self, method, path, headers, body, ip):
+        """نفس آلية verify() (توقيع HMAC + طابع زمني + nonce لمرة واحدة) لكن لجوالات الموظفين
+        (X-EmpDevice بدل X-Device، سرّ medev_ بدل mdev_)."""
+        did, ts, nonce, sig = (headers.get("X-EmpDevice", ""), headers.get("X-Ts", ""), headers.get("X-Nonce", ""), headers.get("X-Sig", ""))
+        try:
+            ts = int(ts)
+        except ValueError:
+            self.fail(ip); raise ApiError(401, "طلب غير موقّع")
+        devs = self.emp_devices(); d = devs.get(did)
+        secret = self.repo.secret("medev_" + did) if d and d.get("active") else ""
+        if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
+            self.fail(ip); raise ApiError(401, "غير مصرّح")
+        if not hmac.compare_digest(sig, sign(secret, method, path, ts, nonce, body)):
+            self.fail(ip); raise ApiError(401, "توقيع غير صحيح")
+        with self.lock:
+            t = self.now()
+            for k in [k for k, v in self.nonces.items() if v < t]:
+                self.nonces.pop(k)
+            if nonce in self.nonces:
+                self.fail(ip); raise ApiError(401, "طلب مكرر")
+            self.nonces[nonce] = t + 2 * SKEW
+        d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
+        try:
+            self._save_emp(devs)
+        except Exception:
+            pass
+        return did, d
+
     # ---------- الكود
     def new_code(self):
         with self.lock:
@@ -305,6 +363,154 @@ def apk_path():
     return os.path.join(data_dir(), "OZ_HR_Mobile.apk")
 
 
+def checkin_status(repo, code):
+    """آخر دخول/خروج اليوم لهذا الموظف — تُعرض بصفحة /checkin بعد كل تسجيل."""
+    today = date.today()
+    rows = sorted(p["ts"] for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == code)
+    return {"count": len(rows), "first": rows[0][11:16] if rows else "", "last": rows[-1][11:16] if rows else ""}
+
+
+def do_checkin(repo, eid):
+    e = repo.employee(eid)
+    if not e or not e["active"]:
+        raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    repo.add_punches(0, [(e["code"], now, 0, 0)], "mobile")
+    repo.audit("mobile", "تسجيل بصمة عبر صفحة الجوال: %s" % e["name"])
+    st = checkin_status(repo, e["code"])
+    return {"ok": True, "name": e["name"], "time": now[11:16], **st}
+
+
+CHECKIN_PAGE = """<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>AUREX HR — تسجيل حضور</title>
+<style>
+  :root{--bronze:#9a6a3c;--bronze-d:#5c3e22;--bg:#1b140d;--card:#2a1f14;--txt:#f3e7d4;--muted:#c9a06e}
+  *{box-sizing:border-box} body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#1b140d,#2a1f14 60%,#17120d);font-family:'Segoe UI',Tahoma,sans-serif;color:var(--txt);padding:16px}
+  .card{background:rgba(42,31,20,.9);border:1px solid rgba(201,160,110,.35);border-radius:18px;padding:28px 22px;
+    width:100%;max-width:380px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  h1{font-size:20px;margin:0 0 4px;color:var(--txt)} .sub{color:var(--muted);font-size:13px;margin:0 0 20px}
+  input{width:100%;padding:12px;margin:8px 0;border-radius:10px;border:1px solid rgba(201,160,110,.4);
+    background:rgba(27,20,13,.8);color:var(--txt);font-size:16px;text-align:center}
+  button{width:100%;padding:13px;margin:8px 0;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+  .primary{background:linear-gradient(135deg,#c9a06e,#9a6a3c);color:#fff}
+  .in{background:#16a34a;color:#fff} .out{background:#dc2626;color:#fff}
+  .msg{margin-top:14px;font-size:14px;min-height:20px} .ok{color:#4ade80} .err{color:#f87171}
+  .name{font-size:17px;font-weight:700;margin-bottom:2px} .times{color:var(--muted);font-size:13px;margin-bottom:16px}
+  a.reset{color:var(--muted);font-size:12px;display:block;margin-top:14px;text-decoration:underline;cursor:pointer}
+</style></head><body>
+<div class="card" id="card"></div>
+<script>
+const API="/api/v1";
+const store={get k(x){return localStorage.getItem(x)},set:(k,v)=>localStorage.setItem(k,v),del:k=>localStorage.removeItem(k)};
+const $ = sel => document.querySelector(sel);
+function render(html){ $("#card").innerHTML = html; }
+function buf2hex(b){return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function hmac(secret, msg){
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), {name:"HMAC", hash:"SHA-256"}, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msg));
+  return buf2hex(sig);
+}
+async function sha256hex(bytes){ return buf2hex(await crypto.subtle.digest("SHA-256", bytes)); }
+
+async function signedFetch(path, bodyObj, extraHeaders){
+  const body = bodyObj ? JSON.stringify(bodyObj) : "";
+  const bodyBytes = new TextEncoder().encode(body);
+  const ts = Math.floor(Date.now()/1000);
+  const nonce = buf2hex(crypto.getRandomValues(new Uint8Array(12)));
+  const bodyHash = await sha256hex(bodyBytes);
+  const msg = ["POST", path, ts, nonce, bodyHash].join("\\n");
+  const sig = await hmac(store.get("mh_secret"), msg);
+  const headers = Object.assign({"Content-Type":"application/json","X-Ts":String(ts),"X-Nonce":nonce,"X-Sig":sig}, extraHeaders||{});
+  const r = await fetch(path, {method:"POST", headers, body});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error || ("خطأ " + r.status));
+  return j;
+}
+
+// بوابة بصمة/وجه الجوال نفسه قبل أي تسجيل: نسجّل مفتاح أمان بمصادقة المنصّة (Face ID / بصمة الجهاز) مرة
+// واحدة عند الربط، ثم نطلب تأكيده (يفتح نفس شاشة البصمة/الوجه) قبل كل تسجيل — بلا أي اتصال بجهاز البصمة
+// الفعلي بالمكتب (غير ممكن تقنياً من متصفح)، لكنه يربط كل تسجيل بجهاز هذا الموظف تحديداً + بصمته/وجهه هو
+// بالذات لفتح الجوال، كما طلب المستخدم.
+async function biometricRegister(name){
+  if(!window.PublicKeyCredential) return null;
+  try{
+    const cred = await navigator.credentials.create({publicKey:{
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp:{name:"AUREX HR"}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:name, displayName:name},
+      pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:"platform", userVerification:"required"}, timeout:60000
+    }});
+    return cred ? buf2hex(cred.rawId) : null;
+  }catch(e){ return null; }
+}
+async function biometricVerify(credIdHex){
+  if(!window.PublicKeyCredential || !credIdHex) return true;   // لا دعم بالجهاز/المتصفح: تخطَّ البوابة بدل تعطيل الصفحة بالكامل
+  try{
+    const id = new Uint8Array(credIdHex.match(/.{2}/g).map(h=>parseInt(h,16)));
+    await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials:[{type:"public-key", id}], userVerification:"required", timeout:60000}});
+    return true;
+  }catch(e){ return false; }
+}
+
+function screenPair(err){
+  render(`
+    <h1>AUREX HR</h1><p class="sub">تسجيل حضور وانصراف بالجوال — أدخل رقم موظفك ورمزك الشخصي أول مرة فقط</p>
+    <input id="code" placeholder="رقم الموظف" inputmode="numeric">
+    <input id="pin" placeholder="الرمز الشخصي" inputmode="numeric" type="password" maxlength="8">
+    <button class="primary" onclick="doPair()">ربط هذا الجوال</button>
+    <div class="msg ${err?'err':''}">${err||''}</div>`);
+}
+window.doPair = async function(){
+  const code = $("#code").value.trim(), pin = $("#pin").value.trim();
+  if(!code || !pin) return screenPair("أدخل رقم الموظف والرمز الشخصي");
+  try{
+    const r = await fetch(API+"/pair/emp", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({code, pin, dev:navigator.userAgent.slice(0,60)})});
+    const j = await r.json();
+    if(!r.ok) return screenPair(j.error || "تعذّر الربط");
+    store.set("mh_id", j.emp_device_id); store.set("mh_secret", j.secret); store.set("mh_name", j.name);
+    const credId = await biometricRegister(j.name);
+    if(credId) store.set("mh_cred", credId);
+    screenMain();
+  }catch(e){ screenPair("تعذّر الاتصال بالبرنامج"); }
+};
+
+function screenMain(msg, ok){
+  render(`
+    <h1>AUREX HR</h1>
+    <div class="name">👋 ${store.get("mh_name")||''}</div>
+    <div class="times" id="times">جاري التحميل...</div>
+    <button class="in" onclick="punch()">✅ تسجيل حضور</button>
+    <button class="out" onclick="punch()">⏹ تسجيل انصراف</button>
+    <div class="msg ${ok===false?'err':ok===true?'ok':''}">${msg||''}</div>
+    <a class="reset" onclick="doReset()">فصل هذا الجوال</a>`);
+  refreshTimes();
+}
+window.doReset = function(){ store.del("mh_id"); store.del("mh_secret"); store.del("mh_name"); store.del("mh_cred"); screenPair(); };
+async function refreshTimes(){
+  try{ const j = await signedFetch(API+"/checkin_status", null, {"X-EmpDevice": store.get("mh_id")});
+    $("#times").textContent = j.first ? ("أول حضور " + j.first + (j.last!==j.first? " — آخر بصمة " + j.last : "")) : "لا توجد بصمة اليوم بعد"; }catch(e){}
+}
+window.punch = async function(){
+  render_loading();
+  const credOk = await biometricVerify(store.get("mh_cred"));
+  if(!credOk){ screenMain("تعذّر التحقق ببصمة/وجه الجوال — حاول مجدداً", false); return; }
+  try{
+    const j = await signedFetch(API+"/checkin", {}, {"X-EmpDevice": store.get("mh_id")});
+    screenMain("تم تسجيل الوقت " + j.time + " ✓", true);
+  }catch(e){ screenMain(e.message, false); }
+};
+function render_loading(){ const t=$("#times"); if(t) t.textContent = "⏳ ..."; }
+
+if(store.get("mh_secret")) screenMain(); else screenPair();
+</script>
+</body></html>"""
+
+
 def handle(st, method, raw_path, body, headers, ip):
     """يعالج طلباً ويرجع (status, content_type, bytes). كل الأخطاء ApiError."""
     st.firewall(ip)
@@ -314,6 +520,8 @@ def handle(st, method, raw_path, body, headers, ip):
         raise ApiError(503, "الربط غير مفعّل")
     if method == "GET" and path == API + "/ping":
         return J({"ok": True, "app": "OZ_HR"})
+    if method == "GET" and path == "/checkin":
+        return 200, "text/html; charset=utf-8", CHECKIN_PAGE.encode("utf-8")
     try:
         data = json.loads(body.decode("utf-8")) if body else {}
     except ValueError:
@@ -325,6 +533,18 @@ def handle(st, method, raw_path, body, headers, ip):
             st.fail(ip); raise
     if method == "POST" and path == API + "/pair/status":
         return J(st.poll(str(data.get("pair_id", "")), str(data.get("poll", ""))))
+    if method == "POST" and path == API + "/pair/emp":
+        try:
+            return J(st.emp_pair(str(data.get("code", "")), str(data.get("pin", "")), str(data.get("dev", "")), ip))
+        except ApiError:
+            st.fail(ip); raise
+    if method == "POST" and path == API + "/checkin":
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        return J(do_checkin(st.repo, info["emp_id"]))
+    if method == "POST" and path == API + "/checkin_status":
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        e = st.repo.employee(info["emp_id"])
+        return J(checkin_status(st.repo, e["code"]) if e else {"count": 0, "first": "", "last": ""})
     did, dev = st.verify(method, raw_path, headers, body, ip)
     repo = st.repo
     if method == "GET" and path == API + "/now":

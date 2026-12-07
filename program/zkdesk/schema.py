@@ -117,6 +117,10 @@ EMP_NEW3 = [("iqama_exp", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEF
 # (مثل #9a6a3c) يُستعمل كشارة لونية بقوائم الموظفين والتقارير بدل اللون الموحّد القديم.
 DEPT_NEW = [("color", "NVARCHAR(9) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+# رمز شخصي (PIN من 4-8 أرقام، مشفَّر بنفس تجزئة كلمات سر المستخدمين) لتسجيل الدخول/الخروج عبر صفحة
+# الجوال (checkin) — يربط جوال الموظف بسجله أول مرة، بدل أي كلمة سر أخرى.
+EMP_NEW4 = [("pin_hash", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
 DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
            ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
@@ -146,6 +150,7 @@ def create(db):
     _upgrade(db, "employees", EMP_NEW)
     _upgrade(db, "employees", EMP_NEW2)
     _upgrade(db, "employees", EMP_NEW3)
+    _upgrade(db, "employees", EMP_NEW4)
     _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):

@@ -452,6 +452,25 @@ class EmployeeDialog(QDialog):
             f.addRow("", self.meth[k])
         f.addRow(QLabel("البصمات نفسها (إصبع/كف/وجه) تُسجَّل على الجهاز مباشرة، والبرنامج يرسل الرقم والاسم والبطاقة."))
         tabs.addTab(t4, "البصمة")
+
+        # تسجيل الدخول عبر الجوال: رمز شخصي (PIN) يستعمله الموظف لربط جواله بصفحة /checkin — يُحفظ فوراً
+        # (لا ينتظر زر الحفظ العام) لأنه إجراء مستقل بحساسية أمنية (قاعدة الأمان: فصل التفويض عن حفظ البيانات).
+        if emp is not None:
+            t5 = QWidget(); v5 = QVBoxLayout(t5)
+            gb7 = QGroupBox(T("تسجيل الدخول عبر الجوال"))
+            f7 = rtl_form(QFormLayout(gb7))
+            has_pin = bool(e.get("pin_hash"))
+            f7.addRow(QLabel(T("الحالة: ") + (T("رمز شخصي مُفعَّل ✓") if has_pin else T("لا يوجد رمز شخصي بعد"))))
+            self.pin_new = QLineEdit(); self.pin_new.setPlaceholderText("4 إلى 8 أرقام"); self.pin_new.setMaxLength(8)
+            f7.addRow(T("رمز شخصي جديد"), self.pin_new)
+            row = QHBoxLayout()
+            btn_set = QPushButton(T("تعيين / تحديث الرمز")); btn_set.clicked.connect(self._set_pin)
+            btn_clear = QPushButton(T("إلغاء الرمز")); btn_clear.clicked.connect(self._clear_pin)
+            row.addWidget(btn_set); row.addWidget(btn_clear)
+            f7.addRow(row)
+            f7.addRow(QLabel(T("يفتح الموظف صفحة تسجيل الحضور من جواله بإدخال رقمه الوظيفي وهذا الرمز، ثم يفتح القفل ببصمة جهازه (الوجه/الإصبع).")))
+            v5.addWidget(gb7); v5.addStretch()
+            tabs.addTab(t5, "جوال الحضور")
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); v.addWidget(bb)
 
     def save(self):
@@ -496,6 +515,21 @@ class EmployeeDialog(QDialog):
         except ValueError as ex:
             return say(self, str(ex), True)
         self.accept()
+
+    def _set_pin(self):
+        pin = self.pin_new.text().strip()
+        try:
+            self.repo.set_employee_pin(self.emp["id"], pin)
+        except ValueError as ex:
+            return say(self, str(ex), True)
+        self.pin_new.clear()
+        say(self, "تم تعيين الرمز الشخصي. أبلغ الموظف به ليدخله عند ربط جواله لأول مرة.")
+
+    def _clear_pin(self):
+        if not ask(self, "سيتعطّل تسجيل الدخول عبر الجوال لهذا الموظف حتى تُعيَّن له رمز جديد. متابعة؟"):
+            return
+        self.repo.clear_employee_pin(self.emp["id"])
+        say(self, "تم إلغاء الرمز الشخصي.")
 
 
 class EmployeeCardDialog(QDialog):

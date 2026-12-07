@@ -27,6 +27,64 @@ def call(st, did, secret, method, path, body=b"", ip="192.168.1.5", ts=None, non
     return mobile.handle(st, method, path, body, h, ip)
 
 
+def emp_pair_call(st, code, pin, dev="هاتفي", ip="192.168.1.9"):
+    body = json.dumps({"code": code, "pin": pin, "dev": dev}).encode()
+    status, _, raw = mobile.handle(st, "POST", "/api/v1/pair/emp", body, {}, ip)
+    return status, json.loads(raw)
+
+
+def emp_call(st, did, secret, method, path, body=b"", ip="192.168.1.9", ts=None, nonce=None):
+    ts = int(ts or time.time()); nonce = nonce or os.urandom(8).hex()
+    h = {"X-EmpDevice": did, "X-Ts": str(ts), "X-Nonce": nonce, "X-Sig": mobile.sign(secret, method, path, ts, nonce, body)}
+    return mobile.handle(st, method, path, body, h, ip)
+
+
+def test_emp_pair_rejects_wrong_pin():
+    repo = mk(); eid = repo.add_employee(code="7", name_ar="سارة", hourly_rate=10, salary_type="hourly")
+    repo.set_employee_pin(eid, "4321")
+    st = mobile.State(repo)
+    before = len(st.fails.get("192.168.1.9", []))
+    with pytest.raises(mobile.ApiError) as e:
+        emp_pair_call(st, "7", "0000")
+    assert e.value.status == 403 and "غير صحيح" in e.value.msg
+    assert len(st.fails.get("192.168.1.9", [])) > before
+
+
+def test_emp_pair_checkin_and_status():
+    repo = mk(); eid = repo.add_employee(code="7", name_ar="سارة", hourly_rate=10, salary_type="hourly")
+    repo.set_employee_pin(eid, "4321")
+    st = mobile.State(repo)
+    status, out = emp_pair_call(st, "7", "4321")
+    assert status == 200
+    did, secret = out["emp_device_id"], out["secret"]
+    assert out["name"] == "سارة"
+    today = date.today().isoformat()
+    before = [p for p in repo.punches(today + " 00:00:00", today + " 23:59:59") if p["code"] == "7"]
+    st2, _, b2 = emp_call(st, did, secret, "POST", "/api/v1/checkin")
+    assert st2 == 200
+    assert json.loads(b2)["ok"] is True
+    rows = repo.db.q("SELECT code,ts,source FROM punches WHERE code=? ORDER BY ts DESC", ("7",))
+    assert rows and rows[0]["source"] == "mobile"
+    after = [p for p in repo.punches(today + " 00:00:00", today + " 23:59:59") if p["code"] == "7"]
+    assert len(after) == len(before) + 1
+    st3, _, b3 = emp_call(st, did, secret, "POST", "/api/v1/checkin_status")
+    assert st3 == 200
+    stat = json.loads(b3)
+    assert stat["count"] >= 1 and stat["last"]
+
+
+def test_emp_device_revoked_cannot_checkin():
+    repo = mk(); eid = repo.add_employee(code="9", name_ar="علي", hourly_rate=10, salary_type="hourly")
+    repo.set_employee_pin(eid, "1234")
+    st = mobile.State(repo)
+    _, out = emp_pair_call(st, "9", "1234")
+    did, secret = out["emp_device_id"], out["secret"]
+    st.revoke_emp(did)
+    with pytest.raises(mobile.ApiError) as e:
+        st.verify_emp("POST", "/api/v1/checkin", {"X-EmpDevice": did, "X-Ts": str(int(time.time())), "X-Nonce": os.urandom(8).hex(), "X-Sig": "x"}, b"", "192.168.1.9")
+    assert e.value.status == 401
+
+
 def test_pair_and_signed_requests():
     repo = mk(); e = repo.add_employee(code="1", name_ar="أحمد", hourly_rate=10, salary_type="hourly")
     st = mobile.State(repo); did, sec = pair(st)
