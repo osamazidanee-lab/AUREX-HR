@@ -9,20 +9,20 @@ from . import theme
 PALETTES = {
     # الرئيسية: ألوان باستيل ناعمة (بنفسجي/وردي/سماوي) بدل التدرّج الداكن الصاخب القديم — حسب تصميم
     # "زجاجي باستيل" اللي اختاره المستخدم من 3 مقترحات أُرسلت له كصور.
-    "home": ["#eef2ff", "#a78bfa", "#f472b6", "#67e8f9", "#c4b5fd"],
-    "employees": ["#0a1233", "#3b82f6", "#8b5cf6", "#06b6d4", "#22d3ee"],
-    "departments": ["#101436", "#6366f1", "#a855f7", "#0ea5e9", "#f472b6"],
-    "shifts": ["#0c1432", "#0ea5e9", "#6366f1", "#22d3ee", "#a78bfa"],
+    "home": ["#f3e7d4", "#c9a06e", "#f472b6", "#67e8f9", "#d9b98a"],
+    "employees": ["#0a1233", "#3b82f6", "#b9875a", "#06b6d4", "#22d3ee"],
+    "departments": ["#101436", "#ac7d45", "#b9875a", "#0ea5e9", "#f472b6"],
+    "shifts": ["#0c1432", "#0ea5e9", "#ac7d45", "#22d3ee", "#c9a06e"],
     "leaves": ["#08202b", "#14b8a6", "#22c55e", "#38bdf8", "#facc15"],
-    "loans": ["#1a1230", "#f59e0b", "#ef4444", "#a855f7", "#fb7185"],
-    "adjust": ["#1b1130", "#ec4899", "#f97316", "#8b5cf6", "#fde047"],
+    "loans": ["#1a1230", "#f59e0b", "#ef4444", "#b9875a", "#fb7185"],
+    "adjust": ["#1b1130", "#ec4899", "#f97316", "#b9875a", "#fde047"],
     "devices": ["#071a2e", "#06b6d4", "#3b82f6", "#10b981", "#818cf8"],
-    "reports": ["#0e1136", "#8b5cf6", "#3b82f6", "#22d3ee", "#f472b6"],
+    "reports": ["#0e1136", "#b9875a", "#3b82f6", "#22d3ee", "#f472b6"],
     "payroll": ["#08241f", "#10b981", "#22d3ee", "#facc15", "#34d399"],
-    "settings": ["#14162e", "#64748b", "#6366f1", "#38bdf8", "#a78bfa"],
-    "users": ["#1c1030", "#d946ef", "#6366f1", "#f43f5e", "#38bdf8"],
-    "audit": ["#14182b", "#64748b", "#0ea5e9", "#a78bfa", "#f59e0b"],
-    "license": ["#1c1426", "#f59e0b", "#ec4899", "#8b5cf6", "#22d3ee"],
+    "settings": ["#14162e", "#64748b", "#ac7d45", "#38bdf8", "#c9a06e"],
+    "users": ["#1c1030", "#d946ef", "#ac7d45", "#f43f5e", "#38bdf8"],
+    "audit": ["#14182b", "#64748b", "#0ea5e9", "#c9a06e", "#f59e0b"],
+    "license": ["#1c1426", "#f59e0b", "#ec4899", "#b9875a", "#22d3ee"],
 }
 
 
@@ -125,6 +125,6 @@ class GlassTile(QAbstractButton):
         shine = QLinearGradient(badge.topLeft(), badge.bottomLeft()); shine.setColorAt(0, QColor(255, 255, 255, 90)); shine.setColorAt(.5, QColor(255, 255, 255, 0)); p.fillPath(bp, shine)
         pm = theme.icon(self.icon_name).pixmap(64, 64); p.drawPixmap(QRectF(badge.x() + sz * .21, badge.y() + sz * .21, sz * .58, sz * .58), pm, QRectF(pm.rect()))
         # العنوان فقط (بلا وصف فرعي — ما في مساحة كافية ببلاطة مصغّرة، والوصف أصلاً موجود كـ tooltip).
-        p.setPen(QColor("#1e1b4b")); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
+        p.setPen(QColor("#2a2015")); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(r.x() + 3, badge.bottom() + 4, r.width() - 6, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
         p.end()

@@ -49,7 +49,7 @@ def rtl_form(f):
     return f
 
 
-def say(parent, text, error=False, title="OZ_HR"):
+def say(parent, text, error=False, title="AUREX HR"):
     if SYNC:                                  # اختبارات: بلا نوافذ حاجبة
         LAST_MSG.append((title, text, error)); return
     (QMessageBox.warning if error else QMessageBox.information)(parent, T(title), T(text))
@@ -87,7 +87,7 @@ def fill(t, rows, colors=None):
             t.setItem(i, j, it)
 
 
-def card(big="0", cap="", accent="#4f46e5", ic=None, c1=None, c2=None, mini=False):
+def card(big="0", cap="", accent="#9a6a3c", ic=None, c1=None, c2=None, mini=False):
     """بطاقة إحصائية. لو انعطت ic (اسم أيقونة) + c1/c2 (تدرّج لوني)، تُرسم شارة أيقونة ملوّنة فوق الرقم
     (مطابقة لتصميم Main-Final.dc.html) — objectName مختلف (statcard) حتى ما يتأثر أي مكان ثاني بالبرنامج
     بيستخدم البطاقة البسيطة (card) القديمة. mini=True: نسخة أصغر بكثير (شارة وخط أصغر وحشو أقل) —
@@ -231,9 +231,9 @@ class DashboardPage(Page):
         self.compact = compact
         if compact:
             self.v.itemAt(0).widget().hide()
-        stats = (("الموظفون النشطون", "#2563eb", "emp", "#3b82f6", "#8b5cf6"), ("حضروا اليوم", "#16a34a", "finger", "#22c55e", "#16a34a"),
+        stats = (("الموظفون النشطون", "#2563eb", "emp", "#3b82f6", "#b9875a"), ("حضروا اليوم", "#16a34a", "finger", "#22c55e", "#16a34a"),
                  ("متأخرون اليوم", "#ca8a04", "shift", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "finger", "#f87171", "#dc2626"),
-                 ("في إجازة اليوم", "#0d9488", "leave", "#14b8a6", "#0d9488"), ("الأجهزة", "#7c3aed", "device", "#8b5cf6", "#7c3aed"))
+                 ("في إجازة اليوم", "#0d9488", "leave", "#14b8a6", "#0d9488"), ("الأجهزة", "#9a6a3c", "device", "#b9875a", "#9a6a3c"))
         self.c = [card(0, t, a, ic=ic, c1=c1, c2=c2, mini=mini) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
         # ملاحظة: هذه اللوحة (compact=True) تُستخدم الآن مباشرة بالصفحة الرئيسية العريضة فقط (مو بدرج جانبي
         # ضيّق)، فصف أفقي واحد مطابق للتصميم المعتمد (Main-Final.dc.html / المرجع الأخير) هو الصحيح هنا.
@@ -487,7 +487,7 @@ class EmployeeCardDialog(QDialog):
             return
         hide = lambda x, fmt="%.2f": (fmt % x) if self.can_salary else "—"
         T = self.tile
-        cards = [T("cal", "#3b82f6", "#8b5cf6", "أيام الدوام", "%d يوم" % c["days_worked"], ["من %d يوم عمل في الشهر" % c["work_days"], "غياب: %d   •   تأخر: %d يوم   •   إجازة: %d" % (c["absent"], c["late_days"], c["leave_days"]), "ساعات العمل: %.2f" % c["hours"]]),
+        cards = [T("cal", "#3b82f6", "#b9875a", "أيام الدوام", "%d يوم" % c["days_worked"], ["من %d يوم عمل في الشهر" % c["work_days"], "غياب: %d   •   تأخر: %d يوم   •   إجازة: %d" % (c["absent"], c["late_days"], c["leave_days"]), "ساعات العمل: %.2f" % c["hours"]]),
                  T("money", "#10b981", "#22d3ee", "الراتب الأساسي", hide(c["base_due"]), ["الأجر المتفق: %s %s" % (hide(c["contract"]), "للساعة" if c["type"] == "hourly" else "شهرياً"), "بدلات: %s" % hide(c["allow"])]),
                  T("shift", "#f59e0b", "#ef4444", "ساعات بعد الدوام", "%.2f س" % c["ot_hours"], ["من البصمات: %.2f س   •   يدوي: %.2f س" % (c["ot_hours_auto"], c["ot_hours_manual"]), "أجر الإضافي: %s" % hide(c["ot_pay"])]),
                  T("wallet", "#ec4899", "#f97316", "السلف", hide(c["loans_new_amount"]), ["سلف بدأت هذا الشهر: %d" % c["loans_new_count"], "قسط الشهر: %s   •   المتبقي: %s" % (hide(c["loan_installment"]), hide(c["loan_remaining"]))])]
@@ -842,7 +842,7 @@ class DeviceCard(QFrame):
             icon_lbl.setPixmap(theme.badge("lock", c1, c2, 42).pixmap(42, 42))
             icon_lbl.setToolTip(T("جهاز فتح أبواب — بصماته لا تُحتسب حضوراً"))
         else:
-            c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#6D5BD0", "#3730A3")
+            c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#ac7d45", "#5c3e22")
             icon_lbl.setPixmap(theme.badge("device", c1, c2, 42).pixmap(42, 42))
         h.addWidget(icon_lbl)
         meta = QVBoxLayout(); meta.setSpacing(2)
@@ -1124,7 +1124,7 @@ class ReportsPage(Page):
         super().__init__(repo, lc, "الحضور والتقارير", "اختر الشهر وموظفاً (أو الكل) — تأخير، غياب، ساعات، إضافي، وتصدير Excel / PDF")
         top = QHBoxLayout(); self.m, self.e = QComboBox(), QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh); self.e.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1); top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual")); top.addWidget(btn("📤 تصدير", self.export, perm="export")); self.v.addLayout(top)
-        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#7c3aed"))]
+        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#9a6a3c"))]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         self.t = make_table(self.SUM_H); self.v.addWidget(self.t, 1); self.cur_rows = ([], []); self._fill_emps(); self.refresh()
 
@@ -1180,7 +1180,7 @@ class AttendanceSearchPage(Page):
         top.addWidget(self.search, 1); top.addWidget(self.emp, 1)
         top.addWidget(QLabel(T("من"))); top.addWidget(self.d1); top.addWidget(QLabel(T("إلى"))); top.addWidget(self.d2)
         top.addWidget(btn("📤 تصدير التفاصيل", self.export, perm="export")); self.v.addLayout(top)
-        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#7c3aed"))]
+        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#9a6a3c"))]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
         self.v.addWidget(QLabel("<b>تفاصيل الحضور يوماً بيوم</b> (اختر موظفاً أعلاه)"))
         self.t = make_table(self.DET_H); self.v.addWidget(self.t, 1)

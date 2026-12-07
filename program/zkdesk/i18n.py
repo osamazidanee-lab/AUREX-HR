@@ -63,7 +63,7 @@ STRINGS = {
     "المستخدمون": "Users", "الصلاحيات": "Permissions",
     "سجل التدقيق": "Audit log", "من فعل ماذا": "Who did what",
     "الترخيص": "License", "معلومات الجهاز": "Device info",
-    "ربط الجوال": "Mobile link", "تطبيق OZ_HR Mobile": "OZ_HR Mobile app",
+    "ربط الجوال": "Mobile link", "تطبيق AUREX HR Mobile": "AUREX HR Mobile app",
     "تقارير آلية": "Automatic reports", "تيليجرام وسحب تلقائي": "Telegram & auto-pull",
     "النسخ الاحتياطي": "Backup", "حفظ واسترجاع مشفّر": "Encrypted save & restore",
     "دليل الاستخدام": "User guide", "شرح كل شيء": "Explains everything",
@@ -109,9 +109,9 @@ STRINGS = {
     "التقارير الآلية والسحب التلقائي": "Automatic reports & auto-pull",
     "تقرير حضور بجدول على تيليجرام + سحب البصمات تلقائياً + تنبيه انقطاع الجهاز":
         "Scheduled attendance report on Telegram + automatic punch pulling + device-disconnect alert",
-    "تطبيق OZ_HR Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة":
-        "OZ_HR Mobile app: an encrypted direct connection to this computer with a one-time code",
-    "فحص نسخة جديدة من OZ_HR وتثبيتها": "Check for a new OZ_HR version and install it",
+    "تطبيق AUREX HR Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة":
+        "AUREX HR Mobile app: an encrypted direct connection to this computer with a one-time code",
+    "فحص نسخة جديدة من AUREX HR وتثبيتها": "Check for a new AUREX HR version and install it",
     "مركز المساعدة": "Help center",
     "فيديوهات قصيرة لكل خطوة، ونص الشرح كاملاً": "Short videos for every step, plus the full written guide",
     # شجرة التربيط (حالة الاتصال)

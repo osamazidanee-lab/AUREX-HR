@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.40"
+VERSION = "5.3.41"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -46,7 +46,7 @@ class UnlockDialog(QDialog):
     def __init__(self, first, db_path=None):
         super().__init__()
         self.first, self.fails = first, 0
-        self.setWindowTitle("OZ_HR - " + (T("إنشاء قاعدة البيانات") if first else T("فتح قاعدة البيانات")))
+        self.setWindowTitle("AUREX HR - " + (T("إنشاء قاعدة البيانات") if first else T("فتح قاعدة البيانات")))
         fit_window(self, 480, 300, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.addWidget(brand_label(200))
         v.addWidget(QLabel(("هذا أول تشغيل: اختر <b>كلمة سر لقاعدة البيانات</b>. ستُطلب عند كل فتح للبرنامج، ولا يمكن استرجاعها إن نُسيت." if first
@@ -102,7 +102,7 @@ class ActivateDialog(QDialog):
         to = lic.owner_email()
         if not to:
             return msg(self, "البريد", "لم يُضبط بريد المالك في هذه النسخة.", True)
-        QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب تفعيل OZ_HR", lf.build_request("", "", "", lic.machine_id()))))
+        QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب تفعيل AUREX HR", lf.build_request("", "", "", lic.machine_id()))))
 
     def tg(self):
         bot = lic.telegram_bot()
@@ -159,9 +159,9 @@ class LoginDialog(QDialog):
         title = QLabel(T("إنشاء حساب المدير") if first else (T("🔒 البرنامج مقفل") if lock_user else T("👋 أهلاً بك مجدداً")))
         title.setObjectName("logintitle"); title.setAlignment(Qt.AlignCenter); f.addRow(title)
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
-        self.u.addAction(theme.icon("emp", "#7c3aed"), QLineEdit.LeadingPosition)
+        self.u.addAction(theme.icon("emp", "#9a6a3c"), QLineEdit.LeadingPosition)
         for w in (self.p, self.p2):
-            w.setEchoMode(QLineEdit.Password); w.addAction(theme.icon("lock", "#7c3aed"), QLineEdit.LeadingPosition)
+            w.setEchoMode(QLineEdit.Password); w.addAction(theme.icon("lock", "#9a6a3c"), QLineEdit.LeadingPosition)
         for w in (self.fn, self.u, self.p, self.p2):
             w.setObjectName("logininput"); w.setMinimumHeight(38)
         if first:
@@ -230,7 +230,7 @@ def _oz_pixmap(which="LOGO_PNG_B64"):
 
 
 def brand_label(width=150):
-    """شعار OZ_HR (PNG شفاف) بحجم الواجهة."""
+    """شعار AUREX HR (PNG شفاف) بحجم الواجهة."""
     pm = _oz_pixmap()
     l = QLabel(); l.setPixmap(pm.scaledToWidth(int(width * 1.5), Qt.SmoothTransformation)); l.setAlignment(Qt.AlignCenter)
     l.setStyleSheet("background:transparent;padding:4px"); return l
@@ -251,26 +251,26 @@ class LicensePage(pages.Page):
 
 # مفتاح القسم: (العنوان، الأيقونة، لونا الشارة، الصلاحية، الوصف)
 SECTIONS = {
-    "employees": ("الموظفون", "emp", "#3b82f6", "#8b5cf6", "employees", "الملفات والرواتب"),
-    "departments": ("الأقسام", "dept", "#6366f1", "#d946ef", "departments", "هيكل الشركة"),
-    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#6366f1", "shifts", "ثابت أو تناوب"),
+    "employees": ("الموظفون", "emp", "#3b82f6", "#b9875a", "employees", "الملفات والرواتب"),
+    "departments": ("الأقسام", "dept", "#ac7d45", "#d946ef", "departments", "هيكل الشركة"),
+    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#ac7d45", "shifts", "ثابت أو تناوب"),
     "leaves": ("الإجازات", "leave", "#14b8a6", "#22c55e", "leaves", "طلبات وأرصدة"),
     "loans": ("السلف والقروض", "wallet", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
     "adjust": ("مكافآت وإضافي", "gift", "#ec4899", "#f97316", "adjust", "إضافي بسعر مستقل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#3b82f6", "devices", "سحب وإرسال"),
     "doors": ("بوابات الدخول", "lock", "#64748b", "#334155", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
-    "reports": ("الحضور والتقارير", "chart", "#8b5cf6", "#3b82f6", "reports", "تأخير وغياب"),
-    "attsearch": ("فهرس الحضور", "finger", "#a78bfa", "#ec4899", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
+    "reports": ("الحضور والتقارير", "chart", "#b9875a", "#3b82f6", "reports", "تأخير وغياب"),
+    "attsearch": ("فهرس الحضور", "finger", "#c9a06e", "#ec4899", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
-    "rules": ("قواعد الرواتب", "settings", "#64748b", "#6366f1", "payroll.rules", "تأمين وضريبة ورصيد"),
-    "users": ("المستخدمون", "shield", "#d946ef", "#6366f1", "users", "الصلاحيات"),
-    "audit": ("سجل التدقيق", "list", "#0ea5e9", "#a78bfa", "audit", "من فعل ماذا"),
+    "rules": ("قواعد الرواتب", "settings", "#64748b", "#ac7d45", "payroll.rules", "تأمين وضريبة ورصيد"),
+    "users": ("المستخدمون", "shield", "#d946ef", "#ac7d45", "users", "الصلاحيات"),
+    "audit": ("سجل التدقيق", "list", "#0ea5e9", "#c9a06e", "audit", "من فعل ماذا"),
     "license": ("الترخيص", "key", "#f59e0b", "#ec4899", "license", "معلومات الجهاز"),
-    "mobile": ("ربط الجوال", "device", "#8b5cf6", "#22c55e", "automation", "تطبيق OZ_HR Mobile"),
+    "mobile": ("ربط الجوال", "device", "#b9875a", "#22c55e", "automation", "تطبيق AUREX HR Mobile"),
     "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
     "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
-    "guide": ("دليل الاستخدام", "list", "#6366f1", "#06b6d4", "guide", "شرح كل شيء"),
+    "guide": ("دليل الاستخدام", "list", "#ac7d45", "#06b6d4", "guide", "شرح كل شيء"),
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
     "help": ("مركز المساعدة", "list", "#f97316", "#ec4899", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
@@ -353,7 +353,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.repo, self.lc, self.user = repo, lc, user
         self.granted = perms.parse(user)
-        self.setWindowTitle("OZ_HR %s - %s" % (VERSION, user.get("full_name") or user["username"]))
+        self.setWindowTitle("AUREX HR %s - %s" % (VERSION, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
         # cap_max=False: المقاس الأولي فقط بيتحسب حسب الشاشة، وبعدها التحكم الكامل بالتكبير/التصغير يدوي
         # بالكامل (زر التكبير + سحب الحواف) بلا أي سقف لاحق يفرضه البرنامج — قبل هيك كان setMaximumSize يقفل
@@ -616,7 +616,7 @@ class MainWindow(QMainWindow):
         hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(14, 8, 14, 8)
         hl.addWidget(brand_label(40))
         tl = QVBoxLayout(); tl.setSpacing(1)
-        t1 = QLabel("OZ_HR"); t1.setObjectName("herotitle")
+        t1 = QLabel("AUREX HR"); t1.setObjectName("herotitle")
         t2 = QLabel(T("نظام إدارة الموارد البشرية")); t2.setObjectName("herosub")
         t3 = QLabel(T("معاً .. نحو بيئة عمل أفضل")); t3.setObjectName("herotag")
         tl.addWidget(t1); tl.addWidget(t2); tl.addWidget(t3); hl.addLayout(tl, 1)
@@ -657,7 +657,7 @@ class MainWindow(QMainWindow):
                 row2.addWidget(g, g.n)
         v.addLayout(row2)
         footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 14, 20, 14)
-        fl.addWidget(QLabel(T("OZ_HR — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch(); fl.addWidget(QLabel("v%s" % VERSION))
+        fl.addWidget(QLabel(T("AUREX HR — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch(); fl.addWidget(QLabel("v%s" % VERSION))
         v.addWidget(footer)
         v.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -721,7 +721,7 @@ class MainWindow(QMainWindow):
         w = self.stack.currentWidget()
         if key == "home":
             # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
-            self.back.setEnabled(False); self.crumb.setText("OZ_HR"); self.dash.refresh()
+            self.back.setEnabled(False); self.crumb.setText("AUREX HR"); self.dash.refresh()
         else:
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":
@@ -823,7 +823,7 @@ def main():
         pass
     os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
     app = QApplication(sys.argv)
-    app.setApplicationName("OZ_HR"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
+    app.setApplicationName("AUREX HR"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
     app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
     got = start_db(app)
     if not got:

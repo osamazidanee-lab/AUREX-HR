@@ -322,7 +322,7 @@ def tgreport_days():
 class MobilePage(Page):
     """ربط تطبيق الجوال: تفعيل الخادم، إنشاء كود/QR، موافقة على الجهاز، قائمة الأجهزة، ونشر تحديث التطبيق."""
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "ربط الجوال", "تطبيق OZ_HR Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة")
+        super().__init__(repo, lc, "ربط الجوال", "تطبيق AUREX HR Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة")
         self.win = win
         f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
         self.on = QCheckBox("تفعيل الربط مع الجوال"); self.port = QSpinBox(); self.port.setRange(1024, 65000); self.port.setValue(8787); self.port.setLayoutDirection(Qt.LeftToRight)
@@ -477,19 +477,19 @@ class MobilePage(Page):
 # كل عقدة: (الاسم، الوصف، أيقونة (الاسم، لون1، لون2) أو None، الأبناء) — الأيقونة توضّح طبيعة كل جزء
 # بنظرة سريعة بدل قراءة كل سطر نص بالشجرة.
 CONNECTION_TREE = ("قاعدة البيانات (SQLite محلي أو SQL Server)", "كل البيانات تُخزَّن هنا؛ كل جزء تحتها يقرأ منها ويكتب فيها عبر طبقة Repo", ("db", "#10b981", "#0ea5e9"), [
-    ("المستودع Repo (طبقة الوصول للبيانات)", "كل صفحة بالبرنامج تتكلم مع القاعدة من خلاله، لا مباشرة", ("list", "#6366f1", "#06b6d4"), [
-        ("الموظفون، الأقسام، الورديات، الأنماط", "الجداول الأساسية؛ منها تُبنى كل الحسابات", ("emp", "#3b82f6", "#8b5cf6"), []),
+    ("المستودع Repo (طبقة الوصول للبيانات)", "كل صفحة بالبرنامج تتكلم مع القاعدة من خلاله، لا مباشرة", ("list", "#ac7d45", "#06b6d4"), [
+        ("الموظفون، الأقسام، الورديات، الأنماط", "الجداول الأساسية؛ منها تُبنى كل الحسابات", ("emp", "#3b82f6", "#b9875a"), []),
         ("الحضور (Punches)", "تُسحب من الأجهزة أو تُدخل يدوياً، وتُحسب منها كل التقارير والرواتب", ("finger", "#06b6d4", "#3b82f6"), []),
         ("الإجازات، السلف، المكافآت والخصومات", "تدخل حساب كشف الرواتب الشهري تلقائياً", ("gift", "#ec4899", "#f97316"), []),
         ("كشف الرواتب", "يُحسب من الحضور + الإجازات + السلف + المكافآت + قواعد الرواتب معاً، لحظة الطلب", ("money", "#10b981", "#22d3ee"), []),
-        ("المستخدمون والصلاحيات", "تتحكم بأي صفحة وأي زر يظهر فعّال لكل مستخدم يدخل البرنامج", ("shield", "#d946ef", "#6366f1"), []),
-        ("سجل التدقيق", "كل عملية حساسة (دخول، حذف، تعديل راتب...) تُسجَّل هون تلقائياً", ("list", "#0ea5e9", "#a78bfa"), []),
-        ("الإعدادات (settings/secrets)", "كل مفاتيح وكلمات سر تيليجرام والجوال والنسخ الاحتياطي تُحفظ هون مشفّرة", ("lock", "#64748b", "#6366f1"), []),
+        ("المستخدمون والصلاحيات", "تتحكم بأي صفحة وأي زر يظهر فعّال لكل مستخدم يدخل البرنامج", ("shield", "#d946ef", "#ac7d45"), []),
+        ("سجل التدقيق", "كل عملية حساسة (دخول، حذف، تعديل راتب...) تُسجَّل هون تلقائياً", ("list", "#0ea5e9", "#c9a06e"), []),
+        ("الإعدادات (settings/secrets)", "كل مفاتيح وكلمات سر تيليجرام والجوال والنسخ الاحتياطي تُحفظ هون مشفّرة", ("lock", "#64748b", "#ac7d45"), []),
     ]),
     ("أجهزة البصمة (ZKTeco عبر pyzk)", "تتصل بالشبكة المحلية مباشرة من البرنامج؛ السحب/الإرسال يحدّث جدولي الموظفين والحضور بالقاعدة", ("finger", "#06b6d4", "#3b82f6"), []),
     ("السحب التلقائي والتنبيهات (automation.tick)", "مؤقّت داخل البرنامج يعمل كل دقيقة طالما مفتوح؛ يسحب من الأجهزة ويرسل تنبيهات تيليجرام تلقائياً", ("cycle", "#0ea5e9", "#22c55e"), []),
-    ("ربط الجوال (mobile.Server)", "خادم صغير يعمل بخيط منفصل داخل نفس البرنامج؛ تطبيق الجوال يتصل به بالشبكة المحلية (أو عبر Tailscale/فتح منفذ)، وهو بدوره يقرأ ويكتب بنفس القاعدة عبر Repo", ("device", "#8b5cf6", "#22c55e"), []),
-    ("تقارير تيليجرام (tgreport)", "يقرأ من القاعدة فقط، ويرسل عبر الإنترنت لبوت تيليجرام المضبوط بالإعدادات", ("telegram", "#0ea5e9", "#8b5cf6"), []),
+    ("ربط الجوال (mobile.Server)", "خادم صغير يعمل بخيط منفصل داخل نفس البرنامج؛ تطبيق الجوال يتصل به بالشبكة المحلية (أو عبر Tailscale/فتح منفذ)، وهو بدوره يقرأ ويكتب بنفس القاعدة عبر Repo", ("device", "#b9875a", "#22c55e"), []),
+    ("تقارير تيليجرام (tgreport)", "يقرأ من القاعدة فقط، ويرسل عبر الإنترنت لبوت تيليجرام المضبوط بالإعدادات", ("telegram", "#0ea5e9", "#b9875a"), []),
     ("الترخيص (licensing.Licensing)", "يتحقق عند كل فتح للبرنامج؛ يتحكم بحدود عدد الموظفين والأجهزة المسموحة، ولا يلمس بيانات القاعدة", ("key", "#f59e0b", "#ec4899"), []),
     ("التحديث التلقائي (selfupdate)", "الوحيد اللي يتصل بالإنترنت خارج الشبكة المحلية دايماً؛ يقرأ ملف الإصدار من مستودع zk-updates على GitHub ويُنزّل المثبّت الجديد فقط عند الموافقة", ("cycle", "#22c55e", "#0ea5e9"), []),
     ("النسخ الاحتياطي (backup)", "ينسخ أو يستعيد ملف القاعدة نفسه مباشرة (مشفّراً بكلمة سر)؛ لا علاقة له بالأجهزة أو الإنترنت", ("db", "#10b981", "#0ea5e9"), []),
@@ -559,7 +559,7 @@ class ConnectionDiagram(QWidget):
             ic, c1, c2 = icon
             pm = theme.badge(ic, c1, c2, sz).pixmap(sz, sz)
             p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 7), pm)
-        f = QFont(p.font()); f.setPointSizeF(7.6 if small else 8.4); f.setBold(True); p.setFont(f); p.setPen(QColor("#1e1b4b"))
+        f = QFont(p.font()); f.setPointSizeF(7.6 if small else 8.4); f.setBold(True); p.setFont(f); p.setPen(QColor("#2a2015"))
         txt = QRectF(rect.x() + 4, rect.top() + 7 + sz + 4, rect.width() - 8, rect.height() - (7 + sz + 8))
         p.drawText(txt, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, name)
 
@@ -612,7 +612,7 @@ class DoorGatesDiagram(QWidget):
             sz = 36; c1, c2 = ("#22c55e", "#15803d") if is_open else ("#94a3b8", "#475569")
             pm = theme.badge("lock", c1, c2, sz).pixmap(sz, sz)
             p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 10), pm)
-            f = QFont(p.font()); f.setPointSizeF(9.2); f.setBold(True); p.setFont(f); p.setPen(QColor("#1e1b4b"))
+            f = QFont(p.font()); f.setPointSizeF(9.2); f.setBold(True); p.setFont(f); p.setPen(QColor("#2a2015"))
             p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 2, rect.width() - 12, 20), Qt.AlignHCenter | Qt.AlignTop, name)
             f2 = QFont(p.font()); f2.setPointSizeF(8); f2.setBold(True); p.setFont(f2); p.setPen(ring)
             p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 22, rect.width() - 12, 16), Qt.AlignHCenter | Qt.AlignTop, T("🔓 مفتوح الآن") if is_open else T("🔒 مغلق"))
@@ -795,9 +795,9 @@ class ConnectionStatusPage(Page):
 
 
 class UpdatePage(Page):
-    """فحص تحديث جديد لـ OZ_HR من مستودع عام مخصّص للتحديثات فقط، وتنزيله والتحقق من بصمته وتثبيته بصمت."""
+    """فحص تحديث جديد لـ AUREX HR من مستودع عام مخصّص للتحديثات فقط، وتنزيله والتحقق من بصمته وتثبيته بصمت."""
     def __init__(self, repo, lc, win, version):
-        super().__init__(repo, lc, "التحديث", "فحص نسخة جديدة من OZ_HR وتثبيتها")
+        super().__init__(repo, lc, "التحديث", "فحص نسخة جديدة من AUREX HR وتثبيتها")
         self.win, self.version, self.info = win, version, None
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
         v.addWidget(QLabel("النسخة الحالية: <b>%s</b>" % version))
