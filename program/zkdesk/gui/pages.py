@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QRect, QThread, QTime, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPdfWriter, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, zkdevice
 from ..i18n import T
@@ -500,7 +500,7 @@ class EmployeeDialog(QDialog):
 
 class EmployeeCardDialog(QDialog):
     """بطاقة موظف: أيام الدوام، الراتب الأساسي، ساعات بعد الدوام، السلف — لأي شهر."""
-    def __init__(self, repo, emp, can_salary=True):
+    def __init__(self, repo, emp, can_salary=True, can_devices=False):
         super().__init__()
         from datetime import date as _d
         from .. import summary
@@ -515,11 +515,46 @@ class EmployeeCardDialog(QDialog):
             if mo == 0:
                 y, mo = y - 1, 12
         self.m.currentIndexChanged.connect(self.load); top.addWidget(QLabel("الشهر")); top.addWidget(self.m)
-        top.addWidget(btn("📋 تفاصيل الدوام اليومية", self.daily)); v.addLayout(top)
+        top.addWidget(btn("📋 تفاصيل الدوام اليومية", self.daily))
+        # أيقونة سحب بصمات هذا الموظف تحديداً من الجهاز مباشرة من صفحته الشخصية (طلب المستخدم) — بلا حاجة
+        # للذهاب لصفحة الأجهزة. تظهر فقط لمن يملك صلاحية "devices.ops" وعند وجود جهاز واحد على الأقل مسجَّل.
+        if can_devices and repo.devices():
+            top.addWidget(btn("🔄 سحب من جهاز البصمة", self.pull_device))
+        v.addLayout(top)
         self.grid = QGridLayout(); self.grid.setSpacing(12); v.addLayout(self.grid, 1)
         self.net = QLabel(); self.net.setObjectName("title"); self.net.setAlignment(Qt.AlignCenter); v.addWidget(self.net)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(self.reject); bb.button(QDialogButtonBox.Close).clicked.connect(self.accept); v.addWidget(bb)
         self.load()
+
+    def pull_device(self):
+        """سحب بصمات هذا الموظف تحديداً من جهاز البصمة مباشرة (نفس عملية "سحب الحضور" بصفحة الأجهزة،
+        لكن مختصرة من صفحته الشخصية بلا حاجة للتنقّل) — طلب المستخدم المباشر."""
+        devs = self.repo.devices()
+        if not devs:
+            return
+        if len(devs) == 1:
+            dev = devs[0]
+        else:
+            names = [d["name"] for d in devs]
+            name, ok = QInputDialog.getItem(self, T("اختر جهازاً"), T("الجهاز"), names, 0, False)
+            if not ok:
+                return
+            dev = next((d for d in devs if d["name"] == name), devs[0])
+        self.setEnabled(False)
+
+        def work():
+            return zkdevice.collect(self.repo, dev, 0, None)
+
+        def done(res, err):
+            self.setEnabled(True)
+            if err:
+                return say(self, "تعذّر السحب من الجهاز: %s" % err, True)
+            if res.get("door"):
+                say(self, "هذا الجهاز مخصَّص لفتح الأبواب فقط (بلا احتساب حضور).", True)
+            else:
+                say(self, "تم سحب %(new)d بصمة جديدة من %(total)d من جهاز «%(dn)s»" % dict(res, dn=dev["name"]))
+            self.load()
+        run_bg(self, work, done)
 
     def daily(self):
         """تفاصيل الدوام يوماً بيوم لهذا الموظف بالشهر المختار (دخول/خروج/ساعات/تأخير/خروج مبكر)، مع سجل
@@ -624,7 +659,7 @@ class EmployeesPage(Page):
     def on_card(self, *_):
         e = self.cur()
         if e:
-            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary"))).exec()
+            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops"))).exec()
 
     def on_add(self):
         if not self.need("employees.edit"):
