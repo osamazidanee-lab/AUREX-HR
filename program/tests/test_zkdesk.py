@@ -54,6 +54,23 @@ def test_employee_crud_and_encryption(repo):
     assert repo.employees() == []
 
 
+def test_employee_bank_and_photo(repo):
+    """بيانات البنك مشفّرة كالهاتف/الهوية، والصور (شخصية/هوية) تُحفظ Base64 بلا تشفير (نفس معاملة
+    الصور ببقية البرنامج) — طلب المستخدم: بيانات البنك وعنوان البنك + صورة شخصية وصورة الهوية."""
+    eid = repo.add_employee(code="55", name_ar="سارة", bank_name="بنك فلسطين", bank_account="123456789",
+                             bank_iban="PS00PALS000000000001234567890", bank_address="فرع غزة",
+                             photo_b64="cGhvdG8=", id_photo_b64="aWQ=")
+    raw = repo.db.one("SELECT bank_account,bank_iban,bank_name,photo_b64 FROM employees WHERE id=?", (eid,))
+    assert raw["bank_account"].startswith("enc1:") and raw["bank_iban"].startswith("enc1:")
+    assert raw["bank_name"] == "بنك فلسطين"           # اسم البنك وعنوانه ليسا من الحقول الحسّاسة المشفّرة
+    assert raw["photo_b64"] == "cGhvdG8="              # الصورة تُخزَّن كما هي (Base64) بلا تشفير
+    e = repo.employee(eid)
+    assert e["bank_account"] == "123456789" and e["bank_iban"] == "PS00PALS000000000001234567890"
+    assert e["bank_address"] == "فرع غزة" and e["photo_b64"] == "cGhvdG8=" and e["id_photo_b64"] == "aWQ="
+    repo.update_employee(eid, photo_b64="")
+    assert repo.employee(eid)["photo_b64"] == ""
+
+
 def test_validation(repo):
     repo.add_employee(code="1", name_ar="أ")
     with pytest.raises(ValueError):

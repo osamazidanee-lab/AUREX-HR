@@ -2,7 +2,7 @@
 import re
 from . import crypto
 
-SENSITIVE_TEXT = ("phone", "national_id", "email")
+SENSITIVE_TEXT = ("phone", "national_id", "email", "bank_account", "bank_iban")
 SENSITIVE_NUM = ("hourly_rate", "base_salary", "allowances", "ot_rate")
 EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "hire_date", "salary_type", "phone", "national_id", "email",
             "hourly_rate", "base_salary", "allowances", "auth_methods", "card_no", "device_uid", "notes", "active", "ot_rate", "pattern_id", "pattern_start",
@@ -11,7 +11,9 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             "passport_no", "governorate", "region", "address", "emergency_name", "emergency_relation", "emergency_phone",
             "job_category", "last_promotion", "prev_job", "prev_employer", "appoint_type",
             # تواريخ انتهاء (انظر schema.EMP_NEW3) — لتنبيهات صفحة "متابعة الموظفين"
-            "iqama_exp", "passport_exp", "contract_end")
+            "iqama_exp", "passport_exp", "contract_end",
+            # بيانات البنك (مشفّرة) + صورة شخصية وصورة هوية (Base64 — انظر schema.EMP_NEW5)
+            "bank_name", "bank_account", "bank_iban", "bank_address", "photo_b64", "id_photo_b64")
 
 
 class Repo:

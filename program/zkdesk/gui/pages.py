@@ -1,8 +1,8 @@
 """صفحات البرنامج الزجاجية: لوحة التحكم، الموظفون، الأقسام، الورديات، الأجهزة، الحضور والتقارير، الرواتب."""
-import os
+import base64, os
 from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QRect, QThread, QTime, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPdfWriter, QTextDocument
+from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPdfWriter, QPixmap, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
@@ -444,6 +444,56 @@ class EmployeeDialog(QDialog):
         f.addRow(QLabel("الأجور مشفّرة داخل قاعدة البيانات."))
         if can_salary:
             tabs.addTab(t3, "الراتب")
+
+        # بيانات البنك (مشفّرة كالهاتف/الهوية) — طلب المستخدم المباشر: "بدنا نضيف موضوع البنك، بيانات
+        # البنك وعنوان البنك". تظهر مع تبويب الراتب (نفس صلاحية الحساسية المالية).
+        self.bank_name, self.bank_acc, self.bank_iban, self.bank_addr = QLineEdit(g("bank_name")), QLineEdit(g("bank_account")), QLineEdit(g("bank_iban")), QLineEdit(g("bank_address"))
+        t3b = QWidget(); f3b = rtl_form(QFormLayout(t3b))
+        for lbl, w in (("اسم البنك", self.bank_name), ("رقم الحساب", self.bank_acc), ("رقم الآيبان (IBAN)", self.bank_iban), ("عنوان البنك / الفرع", self.bank_addr)):
+            f3b.addRow(lbl, w)
+        f3b.addRow(QLabel("بيانات البنك مشفّرة داخل قاعدة البيانات."))
+        if can_salary:
+            tabs.addTab(t3b, "البنك")
+
+        # صورة شخصية + صورة الهوية (Base64 بقاعدة البيانات) — طلب المستخدم المباشر: "نضيف صورة شخصية لكل
+        # موظف إذا وجدت، وسحب صورة الهوية كمان يكون خيار صورة".
+        self._photo_b64, self._id_b64 = g("photo_b64"), g("id_photo_b64")
+        t_ph = QWidget(); v_ph = QHBoxLayout(t_ph)
+
+        def photo_block(title, get_b64, set_b64):
+            box = QGroupBox(T(title)); bv = QVBoxLayout(box)
+            prev = QLabel(); prev.setFixedSize(140, 140); prev.setAlignment(Qt.AlignCenter)
+            prev.setStyleSheet("border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc")
+
+            def refresh_prev():
+                data = get_b64()
+                if data:
+                    pm = QPixmap(); pm.loadFromData(base64.b64decode(data))
+                    prev.setPixmap(pm.scaled(136, 136, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                else:
+                    prev.clear(); prev.setText(T("لا توجد صورة"))
+            refresh_prev()
+
+            def pick():
+                path, _ = QFileDialog.getOpenFileName(self, T("اختر صورة"), "", "Images (*.png *.jpg *.jpeg)")
+                if not path:
+                    return
+                pm = QPixmap(path)
+                if pm.isNull():
+                    return say(self, "تعذّر فتح هذه الصورة", True)
+                from PySide6.QtCore import QByteArray, QBuffer
+                pm = pm.scaled(800, 800, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                ba = QByteArray(); buf = QBuffer(ba); buf.open(QBuffer.WriteOnly); pm.save(buf, "JPEG", 85)
+                set_b64(base64.b64encode(bytes(ba)).decode("ascii")); refresh_prev()
+
+            def clear():
+                set_b64(""); refresh_prev()
+            bv.addWidget(prev, 0, Qt.AlignCenter)
+            r = QHBoxLayout(); r.addWidget(btn("📷 رفع صورة", pick)); r.addWidget(btn("🗑 حذف", clear)); bv.addLayout(r)
+            return box
+        v_ph.addWidget(photo_block("الصورة الشخصية", lambda: self._photo_b64, lambda v: setattr(self, "_photo_b64", v)))
+        v_ph.addWidget(photo_block("صورة الهوية", lambda: self._id_b64, lambda v: setattr(self, "_id_b64", v)))
+        tabs.addTab(t_ph, "الصور")
         self.card, self.uid = QLineEdit(g("card_no")), QSpinBox(); self.uid.setMaximum(65535); self.uid.setValue(int(e.get("device_uid") or 0))
         have = set((e.get("auth_methods") or "finger,palm,password,card,face").split(","))
         self.meth = {k: QCheckBox(t) for k, t in self.METHODS}; [self.meth[k].setChecked(k in have) for k in self.meth]
@@ -500,9 +550,10 @@ class EmployeeDialog(QDialog):
                  address=self.addr.text().strip(), emergency_name=self.em_name.text().strip(), emergency_relation=self.em_rel.text().strip(), emergency_phone=self.em_phone.text().strip(),
                  job_category=self.jcat.text().strip(), last_promotion=self.lastprom.text().strip(), prev_job=self.prevjob.text().strip(), prev_employer=self.prevemp.text().strip(),
                  appoint_type=self.apptype.currentData(), iqama_exp=self.iqama_exp.text().strip(), passport_exp=self.passport_exp.text().strip(),
-                 contract_end=self.contract_end.text().strip())
+                 contract_end=self.contract_end.text().strip(), bank_name=self.bank_name.text().strip(), bank_account=self.bank_acc.text().strip(),
+                 bank_iban=self.bank_iban.text().strip(), bank_address=self.bank_addr.text().strip(), photo_b64=self._photo_b64, id_photo_b64=self._id_b64)
         if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
-            for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type"):
+            for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type", "bank_name", "bank_account", "bank_iban", "bank_address"):
                 d.pop(k, None)
         try:
             if self.emp:
@@ -547,6 +598,7 @@ class EmployeeCardDialog(QDialog):
         top = QHBoxLayout()
         self.prev_btn = btn("◀", lambda: self._nav(-1)); self.next_btn = btn("▶", lambda: self._nav(1))
         top.addWidget(self.prev_btn)
+        self.avatar = QLabel(); self.avatar.setFixedSize(44, 44); self.avatar.setAlignment(Qt.AlignCenter); top.addWidget(self.avatar)
         self.title_lbl = QLabel(); self.title_lbl.setObjectName("title"); top.addWidget(self.title_lbl, 1)
         top.addWidget(self.next_btn)
         self.m = QComboBox(); n = _d.today(); y, mo = n.year, n.month
@@ -570,6 +622,12 @@ class EmployeeCardDialog(QDialog):
         e = self.emp; fp = e.get("device_uid") or 0
         self.setWindowTitle(T("بطاقة الموظف — %s") % e["name"])
         self.title_lbl.setText("📇 %s  <span style='color:#64748b'>#%s%s</span>" % (e["name"], e["code"], ("  •  بصمة #%d" % fp) if fp else ""))
+        photo = e.get("photo_b64") or ""
+        if photo:
+            pm = QPixmap(); pm.loadFromData(base64.b64decode(photo))
+            self.avatar.setPixmap(pm.scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        else:
+            self.avatar.clear()
         self.prev_btn.setEnabled(self.idx > 0); self.next_btn.setEnabled(self.idx < len(self.rows) - 1)
         self.prev_btn.setToolTip(T("الموظف السابق") if self.idx > 0 else T("هذا أول موظف بالقائمة"))
         self.next_btn.setToolTip(T("الموظف التالي") if self.idx < len(self.rows) - 1 else T("هذا آخر موظف بالقائمة"))

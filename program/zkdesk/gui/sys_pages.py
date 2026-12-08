@@ -2,9 +2,9 @@
 import json, os
 from datetime import datetime
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMenu, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
@@ -989,3 +989,92 @@ class HelpPage(Page):
             if self.player:
                 self.player.stop()
             self.player_box.hide(); self.missing.setText("فيديو هذا الموضوع غير متوفر في هذه النسخة بعد. اقرأ نص الشرح أدناه."); self.missing.show()
+
+
+# ------------------------------------------------------------------ بيانات الشركة واتصل بنا
+def company_logo_path():
+    """مسار شعار الشركة المرفوع من المستخدم (إن وُجد) — يُستخدم لاحقاً كرأس للتقارير/قسائم الرواتب."""
+    from ..mobile import data_dir
+    for ext in ("png", "jpg", "jpeg"):
+        p = os.path.join(data_dir(), "company_logo." + ext)
+        if os.path.exists(p):
+            return p
+    return ""
+
+
+class CompanyInfoPage(Page):
+    """بيانات الشركة (الاسم/الشعار/العنوان/الهاتف/تفاصيل إضافية) + نص "اتصل بنا" — تُقرأ لاحقاً من أي
+    مكان بالبرنامج (رأس التقارير وقسائم الرواتب وصفحات الموظفين) عبر repo.setting(). طلب المستخدم المباشر:
+    "نضيف فوق في الملفات بيانات الشركة كاملة... وفي نفس الملفات نكتب اتصل بنا"."""
+    FIELDS = (("company_name", "اسم الشركة"), ("company_address", "العنوان"), ("company_phone", "رقم الهاتف"),
+              ("company_email", "البريد الإلكتروني"), ("company_tax_no", "الرقم الضريبي / السجل التجاري"))
+
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "بيانات الشركة", "تظهر لاحقاً في رأس التقارير وقسائم الرواتب — اتصل بنا تظهر للموظفين")
+        gb1 = QGroupBox(T("بيانات الشركة")); v1 = QVBoxLayout(gb1)
+        row = QHBoxLayout(); self.logo_prev = QLabel(); self.logo_prev.setFixedSize(84, 84); self.logo_prev.setAlignment(Qt.AlignCenter)
+        self.logo_prev.setStyleSheet("border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc")
+        row.addWidget(self.logo_prev)
+        col = QVBoxLayout(); col.addWidget(btn("🖼 رفع شعار الشركة", self.pick_logo, perm="backup")); col.addWidget(btn("🗑 إزالة الشعار", self.rm_logo, perm="backup"))
+        row.addLayout(col); row.addStretch(); v1.addLayout(row)
+        f1 = rtl_form(QFormLayout()); self.fields = {}
+        for k, lbl in self.FIELDS:
+            w = QLineEdit(); self.fields[k] = w; f1.addRow(lbl, w)
+        self.details = QPlainTextEdit(); self.details.setPlaceholderText("أي تفاصيل إضافية عن الشركة (نشاطها، فروعها، ...)")
+        f1.addRow("تفاصيل إضافية", self.details)
+        v1.addLayout(f1)
+        self.v.addWidget(gb1)
+
+        gb2 = QGroupBox(T("اتصل بنا")); v2 = QVBoxLayout(gb2)
+        self.contact = QPlainTextEdit(); self.contact.setPlaceholderText("نص يظهر للموظفين كوسيلة تواصل مع الشركة (هاتف/واتساب/بريد/ساعات العمل)")
+        v2.addWidget(self.contact); self.v.addWidget(gb2)
+
+        self.v.addWidget(btn("💾 حفظ", self.save, perm="backup")); self.v.addStretch(); self.refresh()
+
+    def pick_logo(self):
+        if not self.need("backup"):
+            return
+        path, _ = QFileDialog.getOpenFileName(self, T("اختر شعار الشركة"), "", "Images (*.png *.jpg *.jpeg)")
+        if not path:
+            return
+        from ..mobile import data_dir
+        ext = path.rsplit(".", 1)[-1].lower()
+        if ext not in ("png", "jpg", "jpeg"):
+            return say(self, "صيغة الصورة غير مدعومة (png/jpg فقط)", True)
+        self.rm_logo(ask_confirm=False)
+        dest = os.path.join(data_dir(), "company_logo." + ext)
+        with open(path, "rb") as src, open(dest, "wb") as out:
+            out.write(src.read())
+        self.log("رفع شعار الشركة"); self.refresh()
+
+    def rm_logo(self, ask_confirm=True):
+        p = company_logo_path()
+        if not p:
+            return
+        if ask_confirm and not self.need("backup"):
+            return
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+        self.refresh()
+
+    def refresh(self):
+        for k, _ in self.FIELDS:
+            self.fields[k].setText(self.repo.setting(k, ""))
+        self.details.setPlainText(self.repo.setting("company_details", ""))
+        self.contact.setPlainText(self.repo.setting("contact_us", ""))
+        p = company_logo_path()
+        if p:
+            self.logo_prev.setPixmap(QPixmap(p).scaled(80, 80, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        else:
+            self.logo_prev.clear(); self.logo_prev.setText(T("بلا شعار"))
+
+    def save(self):
+        if not self.need("backup"):
+            return
+        for k, _ in self.FIELDS:
+            self.repo.set_setting(k, self.fields[k].text().strip())
+        self.repo.set_setting("company_details", self.details.toPlainText().strip())
+        self.repo.set_setting("contact_us", self.contact.toPlainText().strip())
+        self.log("تعديل بيانات الشركة"); say(self, "تم الحفظ")

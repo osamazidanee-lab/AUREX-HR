@@ -121,6 +121,15 @@ DEPT_NEW = [("color", "NVARCHAR(9) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT 
 # الجوال (checkin) — يربط جوال الموظف بسجله أول مرة، بدل أي كلمة سر أخرى.
 EMP_NEW4 = [("pin_hash", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+# بيانات البنك (مشفّرة كالهاتف/الهوية) + صورة شخصية وصورة هوية (Base64، غير مشفّرتين — نفس معاملة الصور
+# بباقي البرنامج) — طلب المستخدم المباشر: "بدنا نضيف موضوع البنك... وصورة شخصية لكل موظف... وسحب صورة الهوية".
+EMP_NEW5 = [("bank_name", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("bank_account", "NVARCHAR(400) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("bank_iban", "NVARCHAR(400) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("bank_address", "NVARCHAR(300) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("photo_b64", "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("id_photo_b64", "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
 DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
            ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
@@ -151,6 +160,7 @@ def create(db):
     _upgrade(db, "employees", EMP_NEW2)
     _upgrade(db, "employees", EMP_NEW3)
     _upgrade(db, "employees", EMP_NEW4)
+    _upgrade(db, "employees", EMP_NEW5)
     _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):

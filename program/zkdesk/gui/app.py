@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.47"
+VERSION = "5.3.48"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -251,6 +251,7 @@ class LicensePage(pages.Page):
 
 # مفتاح القسم: (العنوان، الأيقونة، لونا الشارة، الصلاحية، الوصف)
 SECTIONS = {
+    "company": ("بيانات الشركة", "settings", "#5B2EE5", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
     "employees": ("الموظفون", "emp", "#3b82f6", "#b9875a", "employees", "الملفات والرواتب"),
     "departments": ("الأقسام", "dept", "#ac7d45", "#d946ef", "departments", "هيكل الشركة"),
     "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#ac7d45", "shifts", "ثابت أو تناوب"),
@@ -275,7 +276,7 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#ec4899", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "auto", "mobile")),
+GROUPS = [("📁 الملفات", ("company",)), ("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "auto", "mobile")),
           ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help"))]
 
 
@@ -408,7 +409,7 @@ class MainWindow(QMainWindow):
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
-                   "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION)}
+                   "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
         self.nav_menu_btns = []
