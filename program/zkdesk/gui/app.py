@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.56"
+VERSION = "5.3.57"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -454,10 +454,26 @@ class MainWindow(QMainWindow):
         self.cur = "home"; self.open("home")
 
     def _global_search(self):
-        """بحث عام: ياخد النص من مربع البحث بالشريط العلوي ويفتح صفحة الموظفين مع هذا النص بمربع
-        بحثها (اللي أصلاً بيبحث بالاسم/الرقم/الهاتف) — يشتغل من أي صفحة بالبرنامج."""
+        """بحث عام: يفتح صفحة الموظفين مع النص بمربع بحثها (بالاسم/الرقم/الهاتف) لو طابق موظفاً واحداً
+        على الأقل — وإلا، ولو طابق اسم قسم، يفتح الأقسام ويحدّده (كان البحث العام قبلاً يفتح الموظفين
+        دائماً بغض النظر عن محتوى البحث حتى لو ما كان فيه أي موظف مطابق، رغم أن طلب المستخدم الأصلي
+        كان بحثاً موحّداً بكل أقسام البرنامج لا الموظفين فقط)."""
         q = self.gsearch.text().strip()
-        if not q or "employees" not in self.pages:
+        if not q:
+            return
+        ql = q.lower()
+        emp_hit = any(ql in (e.get("name") or "").lower() or q in str(e.get("code") or "") or q in (e.get("phone") or "")
+                      for e in self.repo.employees(active_only=False))
+        if not emp_hit and "departments" in self.pages:
+            for d in self.repo.departments():
+                if ql in (d.get("name_ar") or "").lower() or ql in (d.get("name_en") or "").lower():
+                    self.open("departments"); dp = self.pages["departments"]
+                    for row_i, r in enumerate(dp.rows):
+                        if r[0] == d["id"]:
+                            dp.t.selectRow(row_i)
+                            break
+                    return
+        if "employees" not in self.pages:
             return
         self.open("employees"); ep = self.pages["employees"]; ep.q.setText(q); ep.q.setFocus()
 

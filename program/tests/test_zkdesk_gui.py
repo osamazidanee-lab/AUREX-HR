@@ -49,6 +49,12 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     w.open("employees"); assert w.cur == "employees"
     w.open("home")
     emp_page = w.page("employees"); w.open("employees")
+    # البحث العام (شريط علوي): كان يفتح الموظفين دائماً بغض النظر عن محتوى البحث حتى لو ما كان فيه أي
+    # تطابق — الآن لو ما طابق أي موظف لكن طابق اسم قسم، يفتح الأقسام ويحدّده بدلاً من ذلك.
+    w.gsearch.setText("أحمد"); w._global_search(); assert w.cur == "employees" and w.page("employees").q.text() == "أحمد"
+    w.open("home"); w.gsearch.setText("المحاسبة"); w._global_search()
+    assert w.cur == "departments" and w.page("departments").t.currentRow() >= 0
+    assert "المحاسبة" in w.page("departments").t.item(w.page("departments").t.currentRow(), 0).text()
     # زر الرئيسية: ظاهر وفعّال بأي صفحة، وظاهر (لكن معطّل) بالرئيسية نفسها - لا يُخفى أبداً.
     # نستعمل isHidden() لا isVisible(): هذا الاختبار لا يستدعي show() على النافذة، فـ isVisible()
     # يرجع False دائماً بصرف النظر عن أي إخفاء صريح؛ isHidden() يعكس فقط هل استُدعي hide()/setVisible(False).
