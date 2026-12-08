@@ -200,9 +200,11 @@ def QApplication_restore():
 def _table_html(title, headers, rows):
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
     img, cname = _company_brand_html()
-    head = "<table width='100%%' style='margin-bottom:4px'><tr><td>%s</td><td align='right'><h2 style='color:#2b3a8c;margin:0'>%s</h2></td></tr></table>" % (img, esc(cname)) if (img or cname) else ""
-    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:9pt'>%s<h2 style='color:#2b3a8c'>%s</h2><p>%s &mdash; Osama Zidan IT &amp; Communication Technology</p>" % (head, esc(title), datetime.now().strftime("%Y-%m-%d %H:%M"))
-    html += "<table border='1' cellspacing='0' cellpadding='4' width='100%'><tr style='background:#2b3a8c;color:white'>" + "".join("<th>%s</th>" % esc(h) for h in headers) + "</tr>"
+    # لون رؤوس التقارير المطبوعة صار بنفسجي-كهربائي (#5B2EE5) بدل الكحلي القديم (#2b3a8c) ليطابق هوية
+    # AUREX HR الحقيقية حتى بالمستندات المطبوعة/PDF، مش بس شاشة البرنامج.
+    head = "<table width='100%%' style='margin-bottom:4px'><tr><td>%s</td><td align='right'><h2 style='color:#5B2EE5;margin:0'>%s</h2></td></tr></table>" % (img, esc(cname)) if (img or cname) else ""
+    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:9pt'>%s<h2 style='color:#5B2EE5'>%s</h2><p>%s &mdash; Osama Zidan IT &amp; Communication Technology</p>" % (head, esc(title), datetime.now().strftime("%Y-%m-%d %H:%M"))
+    html += "<table border='1' cellspacing='0' cellpadding='4' width='100%'><tr style='background:#5B2EE5;color:white'>" + "".join("<th>%s</th>" % esc(h) for h in headers) + "</tr>"
     for r in rows:
         html += "<tr>" + "".join("<td align='center'>%s</td>" % esc(c) for c in r) + "</tr>"
     return html + "</table></body></html>"
@@ -2031,14 +2033,16 @@ def save_slip(path, month, x, company=""):
     img, cname = _company_brand_html()
     company = cname or company  # اسم الشركة من "بيانات الشركة" أولى من اسم الترخيص لو انحفظ
     head = "<table width='100%%'><tr><td>%s</td></tr></table>" % img if img else ""
-    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt'>%s<h2 style='color:#2b3a8c'>قسيمة راتب — %s</h2><p>%s</p>" % (head, month, company)
+    # نفس لون هوية AUREX HR البنفسجي-الكهربائي (#5B2EE5) بدل الكحلي القديم (#2b3a8c) بقسيمة الراتب،
+    # وخلفية خانة الصافي صارت لافندر فاتح (#efe8fb) بدل الأزرق الباهت القديم (#e8f0ff) ليطابق الهوية.
+    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt'>%s<h2 style='color:#5B2EE5'>قسيمة راتب — %s</h2><p>%s</p>" % (head, month, company)
     html += "<p><b>الموظف:</b> %s (%s) &nbsp; <b>المسمى:</b> %s</p><p>أيام الحضور %d | الغياب %d | إجازات %d | التأخير %d دقيقة | الساعات %g | الإضافي %g</p>" % (
         e["name"], e["code"], e["job_title"], s["present"], s["absent"], s["leave_days"] + s["unpaid_days"], s["late_min"], s["hours"], s["ot"])
-    html += "<table border='1' cellspacing='0' cellpadding='6' width='100%'><tr style='background:#2b3a8c;color:white'><th>البند</th><th>المبلغ</th></tr>"
+    html += "<table border='1' cellspacing='0' cellpadding='6' width='100%'><tr style='background:#5B2EE5;color:white'><th>البند</th><th>المبلغ</th></tr>"
     for k, v in rows:
         if v:
             html += "<tr><td>%s</td><td align='center'>%.2f</td></tr>" % (k, v)
-    html += "<tr style='background:#e8f0ff'><td><b>الصافي</b></td><td align='center'><b>%.2f</b></td></tr></table><p style='color:#666'>Osama Zidan — IT &amp; Communication Technology</p></body></html>" % p["net"]
+    html += "<tr style='background:#efe8fb'><td><b>الصافي</b></td><td align='center'><b>%.2f</b></td></tr></table><p style='color:#666'>Osama Zidan — IT &amp; Communication Technology</p></body></html>" % p["net"]
     doc = QTextDocument(); doc.setHtml(html); w = QPdfWriter(path); w.setPageSize(QPageSize(QPageSize.A4)); doc.print_(w)
 
 
