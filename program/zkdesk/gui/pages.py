@@ -134,8 +134,10 @@ def card(big="0", cap="", accent="#9a6a3c", ic=None, c1=None, c2=None, mini=Fals
     if mini:
         v.setContentsMargins(6, 6, 6, 6)
     if ic:
-        v.setSpacing(1 if mini else 2)
-        sz = 22 if mini else 40
+        v.setSpacing(2 if mini else 2)
+        # 34px بدل 22px بوضع mini: على 22px كانت تفاصيل الشارة الزجاجية (الوهج/التلميع/الرمز) تتلاشى
+        # لدرجة تبين كنقطة لون مسطّحة فقط ولا تُقرأ كتصميم جديد (ملاحظة المستخدم بعد التحديث 5.5.0).
+        sz = 34 if mini else 40
         il = QLabel(); il.setAlignment(Qt.AlignCenter); il.setPixmap(theme.badge(ic, c1 or accent, c2 or accent, sz).pixmap(sz, sz)); v.addWidget(il)
     b = QLabel(str(big)); b.setObjectName("big"); b.setAlignment(Qt.AlignCenter); b.setStyleSheet("color:%s" % accent)
     c = QLabel(cap); c.setObjectName("cap"); c.setAlignment(Qt.AlignCenter); c.setWordWrap(True)
