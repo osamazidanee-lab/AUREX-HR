@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" manager_installer.iss
-          if (-not (Test-Path installer_output\ZKLicenseManager_Setup_5.0.5.exe)) { Write-Error 'installer not produced'; exit 1 }
+          if (-not (Test-Path installer_output\ZKLicenseManager_Setup_5.1.0.exe)) { Write-Error 'installer not produced'; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: ZKLicenseManager_Setup

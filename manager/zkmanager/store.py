@@ -324,6 +324,18 @@ class Vault:
             if "bot" in kw:
                 self.write_build_config()
 
+    # ---------------------------------------------------------- استقبال طلبات التفعيل تلقائياً بالبريد (IMAP)
+    def imap(self):
+        """إعدادات صندوق استقبال طلبات التفعيل. يستعمل نفس مستخدم وكلمة سر SMTP (نفس صندوق البريد) —
+        لا داعٍ لتكرار حفظ كلمة السر مرتين؛ هذا القسم يحفظ فقط ما يخص القراءة (الخادم والمنفذ والمجلد)."""
+        self._need()
+        return self.settings().setdefault("imap", {"enabled": False, "host": "", "port": 993, "folder": "INBOX"})
+
+    def save_imap(self, **kw):
+        with self.mu:
+            self.imap().update(kw)
+            self._save_reg_unlocked()
+
     def write_build_config(self):
         """ملف غير سري يلتقطه البناء: المفتاح العام + بريد المالك + اسم بوت تيليجرام."""
         st = self.settings()

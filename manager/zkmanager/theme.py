@@ -112,7 +112,12 @@ def _home(p, s):
     p.drawRect(QRectF(.24 * s, .46 * s, .52 * s, .4 * s)); p.drawRect(QRectF(.42 * s, .62 * s, .16 * s, .24 * s))
 
 
-ICONS = {"dash": _dash, "new": _plus, "customers": _people, "db": _db, "telegram": _tg, "settings": _gear, "key": _key, "shield": _shield, "list": _list, "home": _home}
+def _mail(p, s):
+    p.drawRoundedRect(QRectF(.12 * s, .24 * s, .76 * s, .52 * s), s * .04, s * .04)
+    path = QPainterPath(); path.moveTo(.14 * s, .28 * s); path.lineTo(.5 * s, .56 * s); path.lineTo(.86 * s, .28 * s); p.drawPath(path)
+
+
+ICONS = {"dash": _dash, "new": _plus, "customers": _people, "db": _db, "telegram": _tg, "settings": _gear, "key": _key, "shield": _shield, "list": _list, "home": _home, "mail": _mail}
 
 
 def icon(name, color="#ffffff"):

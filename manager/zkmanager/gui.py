@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QInputDialog, QAbstractItemView, QApplication, QH
                                QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QTextBrowser,
                                QPushButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QMenu)
 from zkapp import licformat as lf
-from . import guide, mailer, store, telegram_bot, theme
+from . import guide, mailer, mail_bot, store, telegram_bot, theme
 from .widgets import AnimatedBackground, Clock, GlassTile, stat_card
 from .telegram_bot import add_months
 
@@ -153,6 +153,7 @@ def fix_key_mismatch(parent):
 
 store_v = None      # Vault المشترك
 BOT = None
+MAILBOT = None
 
 
 # ------------------------------------------------------------------ نموذج الإصدار
@@ -286,7 +287,8 @@ class CodesDialog(QDialog):
 class HomePage(QWidget):
     """الشاشة الرئيسية: ترحيب، بطاقات الحالة، بلاطات الأقسام، المتابعة والنشاط."""
     TILES = [("new", "ترخيص جديد", "new", "#10b981", "#06b6d4", "إصدار كود تفعيل"), ("customers", "العملاء", "customers", "#3b82f6", "#8b5cf6", "التراخيص والتجديد"),
-             ("tg", "تيليجرام", "telegram", "#0ea5e9", "#6366f1", "طلبات وموافقة"), ("settings", "الإعدادات والنسخ", "settings", "#64748b", "#6366f1", "ملف .zkvault"),
+             ("tg", "تيليجرام", "telegram", "#0ea5e9", "#6366f1", "طلبات وموافقة"), ("mail", "طلبات البريد", "mail", "#ec4899", "#8b5cf6", "استقبال تلقائي"),
+             ("settings", "الإعدادات والنسخ", "settings", "#64748b", "#6366f1", "ملف .zkvault"),
              ("guide", "دليل الاستخدام", "list", "#ec4899", "#f59e0b", "شرح خطوة بخطوة")]
 
     def __init__(self, win):
@@ -309,7 +311,8 @@ class HomePage(QWidget):
     def refresh(self):
         cs = store_v.customers(); st = [store_v.status(c) for c in cs]
         n = lambda k: sum(1 for s in st if s == k)
-        vals = (len(cs), n("active") + n("soon"), n("soon"), n("expired"), len(BOT.pending) if BOT else 0)
+        pend = (len(BOT.pending) if BOT else 0) + (len(MAILBOT.pending) if MAILBOT else 0)
+        vals = (len(cs), n("active") + n("soon"), n("soon"), n("expired"), pend)
         for c, x in zip(self.cards, vals):
             c.big.setText(str(x))
         self.sub.setText("بصمة المفتاح: %s   •   كل كود تفعيل يعمل مرة واحدة على جهاز واحد" % lf.key_id(store_v.public_text()))
@@ -502,6 +505,87 @@ class TelegramPage(QWidget):
             BOT.reject(p["mid"]); self.refresh()
 
 
+class EmailPage(QWidget):
+    """استقبال طلبات التفعيل تلقائياً بالبريد (IMAP) — نفس فكرة صفحة تيليجرام بالضبط: إعداد + قائمة
+    معلّقة + موافقة/رفض بضغطة. يستعمل نفس مستخدم/كلمة سر SMTP المحفوظة في «الإعدادات»."""
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        v = QVBoxLayout(self)
+        self.status = QLabel(); v.addWidget(self.status)
+        g = QGroupBox("الإعداد"); f = QFormLayout(g)
+        self.host = QLineEdit(); self.host.setLayoutDirection(Qt.LeftToRight); self.host.setPlaceholderText("imap.gmail.com")
+        self.port = QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(993)
+        self.folder = QLineEdit(); self.folder.setText("INBOX"); self.folder.setLayoutDirection(Qt.LeftToRight)
+        self.enabled = QCheckBox("تشغيل الاستقبال التلقائي")
+        note = QLabel("يستعمل نفس مستخدم وكلمة مرور البريد المحفوظين في «الإعدادات ← البريد الإلكتروني».")
+        note.setWordWrap(True); note.setObjectName("hint")
+        for lbl, w in (("خادم IMAP", self.host), ("المنفذ", self.port), ("المجلد", self.folder), ("", note), ("", self.enabled)):
+            f.addRow(lbl, w)
+        r = QHBoxLayout()
+        b1 = QPushButton("حفظ وتشغيل"); b1.clicked.connect(self.save); r.addWidget(b1)
+        b2 = QPushButton("اختبار الاتصال"); b2.clicked.connect(self.test); r.addWidget(b2)
+        f.addRow(r); v.addWidget(g)
+        g3 = QGroupBox("طلبات بريد معلّقة"); gv = QVBoxLayout(g3)
+        self.t = QTableWidget(0, 4); self.t.setHorizontalHeaderLabels(["المنشأة", "البريد", "الجهاز", "الوقت"]); self.t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.t.setSelectionBehavior(QAbstractItemView.SelectRows); self.t.horizontalHeader().setStretchLastSection(True); gv.addWidget(self.t)
+        rr = QHBoxLayout()
+        for text, fn in (("موافقة", self.approve), ("رفض", self.reject)):
+            bb = QPushButton(text); bb.clicked.connect(fn); rr.addWidget(bb)
+        gv.addLayout(rr); v.addWidget(g3)
+        self.loaded = False
+
+    def cur_cfg(self):
+        sm = store_v.settings().get("smtp", {})
+        return {"host": self.host.text().strip(), "port": self.port.value(), "folder": self.folder.text().strip() or "INBOX",
+                "user": sm.get("user", ""), "password": sm.get("password", "")}
+
+    def refresh(self):
+        c = store_v.imap()
+        if not self.loaded:
+            self.host.setText(c.get("host", "")); self.port.setValue(int(c.get("port", 993) or 993))
+            self.folder.setText(c.get("folder", "INBOX") or "INBOX"); self.enabled.setChecked(bool(c.get("enabled"))); self.loaded = True
+        on = MAILBOT.on
+        self.status.setText("<b style='color:%s'>● %s</b> %s" % ("#1a8a3a" if on else "#a33", "الاستقبال يعمل" if on else "الاستقبال متوقف", MAILBOT.err or ""))
+        pend = list(MAILBOT.pending.values()); self.t.setRowCount(len(pend)); self.pend = pend
+        for i, p in enumerate(pend):
+            for j, x in enumerate((p["customer"], p.get("email", "-"), p["mid"], p["ts"])):
+                self.t.setItem(i, j, QTableWidgetItem(x))
+
+    def save(self):
+        store_v.save_imap(host=self.host.text().strip(), port=self.port.value(), folder=self.folder.text().strip() or "INBOX", enabled=self.enabled.isChecked())
+        MAILBOT.stop()
+        if store_v.imap().get("enabled"):
+            if not MAILBOT.start():
+                return say(self, "تعذّر التشغيل: تأكد من حفظ بريد ومستخدم وكلمة مرور SMTP في «الإعدادات» أولاً.", True)
+        self.win.refresh_all()
+
+    def test(self):
+        try:
+            MAILBOT.verify(self.cur_cfg())
+            say(self, "✔ الاتصال ناجح")
+        except mail_bot.ImapError as e:
+            say(self, "تعذّر الاتصال: %s" % e, True)
+
+    def sel(self):
+        r = self.t.currentRow()
+        return self.pend[r] if 0 <= r < len(self.pend) else None
+
+    def approve(self):
+        p = self.sel()
+        if p:
+            try:
+                MAILBOT.approve(p["mid"]); say(self, "تم الإصدار وإرسال الأكواد بالبريد")
+            except lf.LicError as e:
+                say(self, str(e), True)
+            self.win.refresh_all()
+
+    def reject(self):
+        p = self.sel()
+        if p:
+            MAILBOT.reject(p["mid"]); self.refresh()
+
+
 class SettingsPage(QWidget):
     def __init__(self):
         super().__init__()
@@ -601,11 +685,11 @@ class ActivityFilter(QObject):
 class MainWindow(QMainWindow):
     """مركز قيادة: شاشة رئيسية ببلاطات زجاجية فوق خلفية بيضاء متحركة؛ كل قسم يُفتح بلمسة لونه."""
     NAV = [("new", "ترخيص جديد", "new", "#10b981", "#06b6d4"), ("customers", "العملاء والتراخيص", "customers", "#3b82f6", "#8b5cf6"), ("tg", "تيليجرام", "telegram", "#0ea5e9", "#6366f1"),
-           ("settings", "الإعدادات والنسخ", "settings", "#64748b", "#6366f1"), ("guide", "دليل الاستخدام", "list", "#ec4899", "#f59e0b")]
+           ("mail", "طلبات البريد", "mail", "#ec4899", "#8b5cf6"), ("settings", "الإعدادات والنسخ", "settings", "#64748b", "#6366f1"), ("guide", "دليل الاستخدام", "list", "#ec4899", "#f59e0b")]
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ZK License Manager 5.0.5 - مركز التراخيص"); self.resize(1180, 780)
+        self.setWindowTitle("ZK License Manager 5.1.0 - مركز التراخيص"); self.resize(1180, 780)
         self.last, self.quitting = time.time(), False
         self.bg = AnimatedBackground(theme_name="home"); self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(16, 12, 16, 8); root.setSpacing(10)
@@ -618,8 +702,8 @@ class MainWindow(QMainWindow):
         root.addWidget(bar)
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.home = HomePage(self)
-        self.form, self.cust, self.tg, self.set, self.gd = LicenseForm(self.issued), Customers(self), TelegramPage(self), SettingsPage(), GuidePage()
-        self.pages = {"home": self.home, "new": self.form, "customers": self.cust, "tg": self.tg, "settings": self.set, "guide": self.gd}
+        self.form, self.cust, self.tg, self.mail, self.set, self.gd = LicenseForm(self.issued), Customers(self), TelegramPage(self), EmailPage(self), SettingsPage(), GuidePage()
+        self.pages = {"home": self.home, "new": self.form, "customers": self.cust, "tg": self.tg, "mail": self.mail, "settings": self.set, "guide": self.gd}
         self.titles = {k: t for k, t, *_ in self.NAV}; self.titles["home"] = "ZK License Manager"
         self.index = {}
         for k, w in self.pages.items():
@@ -651,8 +735,9 @@ class MainWindow(QMainWindow):
         if getattr(store_v, "backup_error", ""):
             warn = "   —   ⚠️ تعذّر حفظ النسخة التلقائية: " + store_v.backup_error[:60]
         self.keybar.setText("🔑 بصمة مفتاحك: %s   —   يجب أن تظهر نفس البصمة في برنامج العميل%s" % (lf.key_id(store_v.public_text()), warn))
-        on = bool(BOT and BOT.on)
-        self.botlbl.setText("● البوت يعمل" if on else "○ البوت متوقف"); self.botlbl.setStyleSheet("color:%s" % ("#16a34a" if on else "#94a3b8"))
+        on = bool(BOT and BOT.on); mon = bool(MAILBOT and MAILBOT.on)
+        self.botlbl.setText("● تيليجرام %s  •  ● البريد %s" % ("يعمل" if on else "متوقف", "يعمل" if mon else "متوقف"))
+        self.botlbl.setStyleSheet("color:%s" % ("#16a34a" if (on or mon) else "#94a3b8"))
         w = self.stack.currentWidget()
         if hasattr(w, "refresh"):
             w.refresh()
@@ -668,18 +753,19 @@ class MainWindow(QMainWindow):
             return
         if self.isVisible() and time.time() - self.last > IDLE_LOCK:
             self.lock_ui()
-        elif self.stack.currentWidget() is self.tg:
-            self.tg.refresh()
+        elif self.stack.currentWidget() in (self.tg, self.mail):
+            self.stack.currentWidget().refresh()
 
     def lock_ui(self):
         self.hide()
-        if not BOT.on:
+        running = BOT.on or MAILBOT.on
+        if not running:
             store_v.lock()
         d = PasswordDialog(locked=True)
         while True:
             if d.exec() == QDialog.Accepted:
                 break
-            if not BOT.on:
+            if not running:
                 return self.quit_all()
             return            # يبقى بالخلفية بالأيقونة والواجهة مقفلة
         self.last = time.time(); self.show(); self.refresh_all()
@@ -692,18 +778,18 @@ class MainWindow(QMainWindow):
         self.last = time.time(); self.show(); self.raise_(); self.activateWindow(); self.refresh_all()
 
     def closeEvent(self, e):
-        if self.quitting or not (BOT.on and self.tray):
-            BOT.stop(); store_v.lock(); e.accept(); QApplication.quit(); return
+        if self.quitting or not ((BOT.on or MAILBOT.on) and self.tray):
+            BOT.stop(); MAILBOT.stop(); store_v.lock(); e.accept(); QApplication.quit(); return
         e.ignore(); self.hide()
-        self.tray.showMessage("ZK License Manager", "يعمل البوت بالخلفية. للإيقاف: أيقونة الساعة ← إيقاف نهائي.", QSystemTrayIcon.Information, 4000)
+        self.tray.showMessage("ZK License Manager", "يعمل الاستقبال التلقائي بالخلفية. للإيقاف: أيقونة الساعة ← إيقاف نهائي.", QSystemTrayIcon.Information, 4000)
 
     def quit_all(self):
-        self.quitting = True; BOT.stop(); store_v.lock(); QApplication.quit()
+        self.quitting = True; BOT.stop(); MAILBOT.stop(); store_v.lock(); QApplication.quit()
 
 
 def main():
-    global store_v, BOT
-    store_v = store.Vault(); BOT = telegram_bot.Bot(store_v)
+    global store_v, BOT, MAILBOT
+    store_v = store.Vault(); BOT = telegram_bot.Bot(store_v); MAILBOT = mail_bot.MailBot(store_v)
     app = QApplication(sys.argv); app.setQuitOnLastWindowClosed(False)
     app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
     ico = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "manager.ico")
@@ -724,5 +810,7 @@ def main():
         fix_key_mismatch(None)
     if store_v.tg().get("enabled") and store_v.tg().get("token"):
         BOT.start()
+    if store_v.imap().get("enabled"):
+        MAILBOT.start()
     w = MainWindow(); w.show()
     return app.exec()

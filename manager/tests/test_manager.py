@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from zkapp import licformat as lf
-from zkmanager import mailer, store, telegram_bot as tb
+from zkmanager import mail_bot as mb, mailer, store, telegram_bot as tb
 
 PW = "Owner-Pass-12345"
 MID = "A1B2-C3D4-E5F6"
@@ -105,14 +105,89 @@ def test_mail_send(vault):
     assert sent[0] == ("login", "u@x.com", "pw") and sent[1][0] == "msg"
 
 
+class FakeImap:
+    """محاكاة IMAP4_SSL بالحد الأدنى: صندوق واحد (INBOX)، كل رسالة (raw, seen)."""
+    def __init__(self, msgs):
+        self.msgs = msgs                            # dict: num(str) -> [raw_bytes, seen_bool]
+        self.folder = "INBOX"
+
+    def select(self, folder, readonly=False):
+        self.folder = folder; return ("OK", [b"1"])
+
+    def search(self, charset, what):
+        assert what == "UNSEEN"
+        nums = [n.encode() for n, (raw, seen) in self.msgs.items() if not seen]
+        return ("OK", [b" ".join(nums)])
+
+    def fetch(self, num, what):
+        n = num.decode() if isinstance(num, bytes) else num
+        raw, seen = self.msgs[n]
+        return ("OK", [(None, raw)])
+
+    def store(self, num, flag, val):
+        n = num.decode() if isinstance(num, bytes) else num
+        self.msgs[n][1] = True
+        return ("OK", [b""])
+
+    def logout(self):
+        pass
+
+
+def fake_imap_factory(fake):
+    def connect_factory(cfg):
+        def connect():
+            return fake
+        return connect
+    return connect_factory
+
+
+def _raw(frm, subject, body):
+    return ("From: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s" % (frm, subject, body)).encode("utf-8")
+
+
+def test_mail_bot_flow(vault):
+    vault.save_settings(vault.settings().get("owner_email", "o@x.com"), {"host": "smtp.x.com", "port": 465, "security": "ssl", "user": "o@x.com", "password": "pw", "from_name": "O"})
+    vault.save_imap(host="imap.x.com", port=993, folder="INBOX", enabled=True)
+    req = lf.build_request("شركة النور", "059", "c@x.com", "A1B1-C1D1-E1F1")
+    other = "مرحباً، سؤال عادي لا علاقة له بالتفعيل."
+    fake = FakeImap({"1": [_raw("c@x.com", "طلب تفعيل", req), False], "2": [_raw("friend@x.com", "أهلاً", other), False]})
+    bot = mb.MailBot(vault, fake_imap_factory(fake))
+    assert bot.ready()
+    bot._poll_once()
+    assert "A1B1-C1D1-E1F1" in bot.pending and bot.pending["A1B1-C1D1-E1F1"]["customer"] == "شركة النور"
+    assert bot.pending["A1B1-C1D1-E1F1"]["email"] == "c@x.com"
+    assert fake.msgs["1"][1] is True and fake.msgs["2"][1] is False      # الرسالة العادية لم تُلمس (تبقى غير مقروءة)
+    sent = []
+    class S:
+        def __init__(s, *a, **k): pass
+        def login(s, u, p): pass
+        def send_message(s, m): sent.append(m)
+        def quit(s): pass
+        def __enter__(s): return s
+        def __exit__(s, *a): pass
+    with mock.patch.object(smtplib, "SMTP_SSL", S):
+        cust = bot.approve("A1B1-C1D1-E1F1")
+    assert cust["customer"] == "شركة النور" and "A1B1-C1D1-E1F1" not in bot.pending
+    assert any(c["mid"] == "A1B1-C1D1-E1F1" for c in vault.customers())
+    assert len(sent) == 1
+
+
+def test_mail_bot_reject_and_verify(vault):
+    fake = FakeImap({})
+    bot = mb.MailBot(vault, fake_imap_factory(fake))
+    assert bot.verify({"host": "h", "port": 993, "folder": "INBOX", "user": "u", "password": "p"})
+    vault.save_imap(host="", enabled=False)
+    assert not bot.ready() and not bot.start()
+
+
 def test_gui_smoke(vault):
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
     from zkmanager import gui
     qa = QApplication.instance() or QApplication([])
-    gui.store_v = vault; gui.BOT = tb.Bot(vault, fake_factory([]))
+    gui.store_v = vault; gui.BOT = tb.Bot(vault, fake_factory([])); gui.MAILBOT = mb.MailBot(vault, fake_imap_factory(FakeImap({})))
     w = gui.MainWindow()
-    assert set(w.pages) == {"home", "new", "customers", "tg", "settings", "guide"}
+    assert set(w.pages) == {"home", "new", "customers", "tg", "mail", "settings", "guide"}
     for k in w.pages:
         w.open(k)
     w.open("home"); assert w.home.cards[0].big.text() == str(len(vault.customers())) and "KEY-" in w.home.sub.text()
