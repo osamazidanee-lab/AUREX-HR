@@ -90,12 +90,13 @@ QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(91,46
 QFrame#hero QLabel#herotitle { color: #2d2340; font-size: 16px; font-weight: 800; }
 QFrame#hero QLabel#herosub { color: #8a3fd1; font-size: 11px; font-weight: 700; }
 QFrame#hero QLabel#herotag { color: rgba(91,46,229,0.75); font-size: 9.5px; }
-/* واجهة تسجيل الدخول: نفس هوية "رأس داكن + بطاقة فاتحة" بألوان Aurora الصحيحة. */
-QWidget#loginwin { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #f9f6ff, stop:0.55 #f3eeff, stop:1 #efe8fb); }
-QFrame#logincard { background: rgba(255,255,255,0.9); border: 1px solid rgba(91,46,229,0.25); border-radius: 20px; }
-QLabel#logintitle { color: #2d2340; font-size: 15px; font-weight: 800; margin-top: 2px; margin-bottom: 4px; }
-QLineEdit#logininput { background: rgba(255,255,255,0.94); border: 1px solid rgba(91,46,229,0.22); border-radius: 10px; padding: 6px 10px; font-size: 13px; color: #2d2340; }
-QLineEdit#logininput:focus { border: 1px solid #5B2EE5; }
+/* واجهة تسجيل الدخول: دائماً داكنة (مطابقة لمخطط التصميم المعتمد Login.dc.html) بغض النظر عن وضع
+   البرنامج العام ليلي/نهاري — شاشة الدخول هوية ثابتة لا تتبع تبديل الوضع. */
+QWidget#loginwin { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #1b1726, stop:0.5 #161320, stop:1 #110f19); }
+QFrame#logincard { background: rgba(31,27,46,0.88); border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; }
+QLabel#logintitle { color: #f6f1ff; font-size: 15px; font-weight: 800; margin-top: 2px; margin-bottom: 4px; }
+QLineEdit#logininput { background: rgba(45,39,64,0.92); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px 10px; font-size: 13px; color: #f6f1ff; }
+QLineEdit#logininput:focus { border: 1px solid #8a5cff; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #17141f; }
 QLabel#hint { color: #6b6478; }
 QLabel#clock { font-size: 20px; font-weight: 700; color: #8a3fd1; }
