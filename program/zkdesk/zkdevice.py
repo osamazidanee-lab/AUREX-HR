@@ -17,7 +17,10 @@ def _factory(dev):
     # لكل حرف عربي)، لا UTF-8 الافتراضي في pyzk (يأخذ 2-3 بايت لكل حرف عربي). حقل الاسم على الجهاز محدود
     # بعدد بايتات ثابت (غالباً 24)، فبترميز UTF-8 كان الاسم العربي يُقصّ منتصفه أو يظهر مشوّهاً. cp1256
     # يسمح بسحب الاسم العربي كاملاً بلا تشويه ولا قصّ.
-    return ZK(dev["ip"], port=int(dev["port"]), timeout=8, password=int(dev.get("password") or 0), force_udp=False, ommit_ping=True, encoding="cp1256")
+    # timeout=8 كان قصيراً جداً لأجهزة متصلة عبر الإنترنت (IP عام لا شبكة محلية) أو عندها مئات
+    # المستخدمين/البصمات: عملية "سحب المستخدمين"/"إصلاح الأسماء المشوّهة" كانت تفشل بـ"timed out" رغم
+    # أن الجهاز متصل فعلاً وعمله سليم، لمجرد أن جلب القائمة الكاملة استغرق أكثر من 8 ثوانٍ.
+    return ZK(dev["ip"], port=int(dev["port"]), timeout=30, password=int(dev.get("password") or 0), force_udp=False, ommit_ping=True, encoding="cp1256")
 
 
 def _fix_mojibake(nm):

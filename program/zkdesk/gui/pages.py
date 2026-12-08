@@ -52,11 +52,23 @@ def rtl_form(f):
 def say(parent, text, error=False, title="AUREX HR"):
     if SYNC:                                  # اختبارات: بلا نوافذ حاجبة
         LAST_MSG.append((title, text, error)); return
-    (QMessageBox.warning if error else QMessageBox.information)(parent, T(title), T(text))
+    # نبني الصندوق يدوياً بدل تمرير StandardButtons الافتراضية: على وندوز بلغة نظام إنجليزية كانت كلمة
+    # "OK" تظهر كما هي رغم أن كل البرنامج عربي بالكامل (وحتى نوافذ أخرى بالبرنامج نفسه تستعمل "موافق")
+    # — تناقض لغوي واضح بالتصميم. هذا يفرض زر "موافق" دائماً بغض النظر عن لغة نظام التشغيل.
+    box = QMessageBox(QMessageBox.Critical if error else QMessageBox.Information, T(title), T(text), parent=parent)
+    box.addButton("موافق", QMessageBox.AcceptRole)
+    box.exec()
 
 
 def ask(parent, text):
-    return QMessageBox.question(parent, T("تأكيد"), T(text)) == QMessageBox.Yes
+    # نفس السبب أعلاه: QMessageBox.question() الافتراضية تُظهر "Yes"/"No" بالإنجليزي على نظام إنجليزي
+    # بدل "نعم"/"لا" — فنبني الصندوق يدوياً بزرّين عربيين صريحين ليبقى شكل كل نوافذ التأكيد متّسقاً.
+    box = QMessageBox(QMessageBox.Question, T("تأكيد"), T(text), parent=parent)
+    yes_btn = box.addButton("نعم", QMessageBox.YesRole)
+    box.addButton("لا", QMessageBox.NoRole)
+    box.setDefaultButton(yes_btn)
+    box.exec()
+    return box.clickedButton() is yes_btn
 
 
 def ar(bb):
