@@ -90,6 +90,11 @@ QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(91,46
 QFrame#hero QLabel#herotitle { color: #2d2340; font-size: 16px; font-weight: 800; }
 QFrame#hero QLabel#herosub { color: #8a3fd1; font-size: 11px; font-weight: 700; }
 QFrame#hero QLabel#herotag { color: rgba(91,46,229,0.75); font-size: 9.5px; }
+/* رأس نوافذ الإضافة/التعديل: داكن ثابت دائماً (مطابق لمخطط Dialog.dc.html المعتمد)، بنفس منطق شاشة
+   الدخول — لا يتبع وضع البرنامج الليلي/النهاري. */
+QFrame#dialoghead { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #1b1726, stop:1 #110f19); border-top-left-radius: 14px; border-top-right-radius: 14px; }
+QFrame#dialoghead QLabel#dialogheadtitle { color: #f6f1ff; font-size: 14px; font-weight: 800; }
+QFrame#dialoghead QLabel#dialogheadsub { color: #c9b6ff; font-size: 10.5px; }
 /* واجهة تسجيل الدخول: دائماً داكنة (مطابقة لمخطط التصميم المعتمد Login.dc.html) بغض النظر عن وضع
    البرنامج العام ليلي/نهاري — شاشة الدخول هوية ثابتة لا تتبع تبديل الوضع. */
 QWidget#loginwin { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #1b1726, stop:0.5 #161320, stop:1 #110f19); }
@@ -197,6 +202,9 @@ QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(91,46
 QFrame#hero QLabel#herotitle { color: #f6f1ff; font-size: 16px; font-weight: 800; }
 QFrame#hero QLabel#herosub { color: #c9b6ff; font-size: 11px; font-weight: 700; }
 QFrame#hero QLabel#herotag { color: rgba(201,182,255,0.8); font-size: 9.5px; }
+QFrame#dialoghead { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #1b1726, stop:1 #110f19); border-top-left-radius: 14px; border-top-right-radius: 14px; }
+QFrame#dialoghead QLabel#dialogheadtitle { color: #f6f1ff; font-size: 14px; font-weight: 800; }
+QFrame#dialoghead QLabel#dialogheadsub { color: #c9b6ff; font-size: 10.5px; }
 QWidget#loginwin { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #1b1726, stop:0.5 #161320, stop:1 #110f19); }
 QFrame#logincard { background: rgba(31,27,46,0.88); border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; }
 QLabel#logintitle { color: #f6f1ff; font-size: 15px; font-weight: 800; margin-top: 2px; margin-bottom: 4px; }
@@ -414,6 +422,42 @@ def _phone(p, s):
 
 
 ICONS.update({"active": _active, "present": _present, "late": _late, "pending": _pending, "leaveday": _leaveday, "checkout": _checkout, "phone": _phone})
+
+
+# ---- نظام أيقونات أزرار شريط الأدوات (طباعة/تصدير/استيراد/تعديل/حذف/تفعيل) — طلب المستخدم المباشر
+# "حط لي جوا داخل التصاميم أيقونات مثل الطباعة، مثل PDF... بدي كل شيء يكون نظام أيقونات".
+def _edit(p, s):
+    body = QPainterPath(); body.moveTo(.62 * s, .16 * s); body.lineTo(.84 * s, .38 * s); body.lineTo(.4 * s, .82 * s); body.lineTo(.16 * s, .86 * s); body.lineTo(.2 * s, .62 * s); body.closeSubpath()
+    p.drawPath(body); p.drawLine(QPointF(.55 * s, .23 * s), QPointF(.77 * s, .45 * s))
+
+
+def _trash(p, s):
+    p.drawLine(QPointF(.2 * s, .28 * s), QPointF(.8 * s, .28 * s)); p.drawLine(QPointF(.38 * s, .14 * s), QPointF(.62 * s, .14 * s))
+    p.drawLine(QPointF(.26 * s, .28 * s), QPointF(.3 * s, .9 * s)); p.drawLine(QPointF(.74 * s, .28 * s), QPointF(.7 * s, .9 * s)); p.drawLine(QPointF(.3 * s, .9 * s), QPointF(.7 * s, .9 * s))
+    p.drawLine(QPointF(.42 * s, .4 * s), QPointF(.44 * s, .78 * s)); p.drawLine(QPointF(.58 * s, .4 * s), QPointF(.56 * s, .78 * s))
+
+
+def _print(p, s):
+    p.drawRoundedRect(QRectF(.16 * s, .34 * s, .68 * s, .36 * s), s * .06, s * .06)
+    p.drawRect(QRectF(.3 * s, .1 * s, .4 * s, .26 * s)); p.drawRect(QRectF(.28 * s, .62 * s, .44 * s, .3 * s))
+
+
+def _power(p, s):
+    p.drawLine(QPointF(.5 * s, .14 * s), QPointF(.5 * s, .48 * s))
+    arc = QPainterPath(); arc.moveTo(.68 * s, .26 * s); arc.arcTo(QRectF(.16 * s, .22 * s, .68 * s, .68 * s), 55, 250); p.drawPath(arc)
+
+
+def _upload(p, s):
+    p.drawLine(QPointF(.18 * s, .86 * s), QPointF(.82 * s, .86 * s)); p.drawLine(QPointF(.5 * s, .78 * s), QPointF(.5 * s, .22 * s))
+    p.drawLine(QPointF(.5 * s, .22 * s), QPointF(.3 * s, .42 * s)); p.drawLine(QPointF(.5 * s, .22 * s), QPointF(.7 * s, .42 * s))
+
+
+def _download(p, s):
+    p.drawLine(QPointF(.18 * s, .86 * s), QPointF(.82 * s, .86 * s)); p.drawLine(QPointF(.5 * s, .14 * s), QPointF(.5 * s, .7 * s))
+    p.drawLine(QPointF(.5 * s, .7 * s), QPointF(.3 * s, .5 * s)); p.drawLine(QPointF(.5 * s, .7 * s), QPointF(.7 * s, .5 * s))
+
+
+ICONS.update({"edit": _edit, "trash": _trash, "print": _print, "power": _power, "upload": _upload, "download": _download})
 
 
 def icon(name, color="#ffffff"):

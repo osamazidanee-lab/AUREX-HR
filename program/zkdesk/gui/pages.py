@@ -1,7 +1,7 @@
 """صفحات البرنامج الزجاجية: لوحة التحكم، الموظفون، الأقسام، الورديات، الأجهزة، الحضور والتقارير، الرواتب."""
 import base64, os
 from datetime import date, datetime, timedelta
-from PySide6.QtCore import QDate, QRect, QThread, QTime, QTimer, Qt, Signal
+from PySide6.QtCore import QDate, QRect, QSize, QThread, QTime, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPdfWriter, QPixmap, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
@@ -146,15 +146,45 @@ def card(big="0", cap="", accent="#9a6a3c", ic=None, c1=None, c2=None, mini=Fals
 
 
 def head(title, hint=""):
-    w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-    t = QLabel(T(title)); t.setObjectName("title"); v.addWidget(t)
+    """رأس الصفحة: عنوان ووصف، مع مكان شارة أيقونة فارغ (مخفي افتراضياً) تملأه set_icon() لاحقاً — هيك
+    كل صفحات البرنامج (~24 صفحة) تاخد شارة أيقونة بالرأس بتغيير واحد هون بدل تعديل كل صنف صفحة لحاله
+    (مطابق لرأس الصفحة بمخطط GenericList.dc.html المعتمد: شارة + عنوان + وصف)."""
+    w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(12)
+    icon_lbl = QLabel(); icon_lbl.setFixedSize(0, 0); icon_lbl.hide(); h.addWidget(icon_lbl)
+    tl = QVBoxLayout(); tl.setContentsMargins(0, 0, 0, 0); tl.setSpacing(0)
+    t = QLabel(T(title)); t.setObjectName("title"); tl.addWidget(t)
     if hint:
-        h = QLabel(T(hint)); h.setObjectName("hint"); h.setWordWrap(True); v.addWidget(h)
+        hn = QLabel(T(hint)); hn.setObjectName("hint"); hn.setWordWrap(True); tl.addWidget(hn)
+    h.addLayout(tl, 1); w._icon_lbl = icon_lbl
     return w
 
 
 def btn(text, fn, tip="", perm=None):
     b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm)
+    if tip:
+        b.setToolTip(tip)
+    return b
+
+
+def dialog_header(title, ic, c1, c2, sub=""):
+    """رأس داكن لنوافذ الإضافة/التعديل (مطابق لمخطط Dialog.dc.html المعتمد): شارة أيقونة + عنوان + وصف
+    فرعي اختياري، فوق خلفية داكنة ثابتة (لا تتبع وضع البرنامج الليلي/النهاري — نفس منطق شاشة الدخول)."""
+    f = QFrame(); f.setObjectName("dialoghead"); h = QHBoxLayout(f); h.setContentsMargins(16, 12, 16, 12); h.setSpacing(10)
+    sz = 36; badge = QLabel(); badge.setPixmap(theme.badge(ic, c1, c2, sz).pixmap(sz, sz)); h.addWidget(badge)
+    tl = QVBoxLayout(); tl.setContentsMargins(0, 0, 0, 0); tl.setSpacing(0)
+    t = QLabel(T(title)); t.setObjectName("dialogheadtitle"); tl.addWidget(t)
+    if sub:
+        s = QLabel(T(sub)); s.setObjectName("dialogheadsub"); tl.addWidget(s)
+    h.addLayout(tl, 1); return f
+
+
+def icon_btn(text, fn, ic, c1, c2, tip="", perm=None, primary=False, size=20):
+    """زر بشارة أيقونة زجاجية بدل الإيموجي النصي بأول العنوان (طلب المستخدم المباشر: نظام أيقونات
+    موحّد لكل الأزرار — طباعة/تصدير/استيراد/تعديل/حذف/تفعيل...)."""
+    b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm)
+    b.setIcon(theme.badge(ic, c1, c2, size)); b.setIconSize(QSize(size, size))
+    if primary:
+        b.setObjectName("primary")
     if tip:
         b.setToolTip(tip)
     return b
@@ -291,7 +321,13 @@ class Page(QWidget):
         super().__init__()
         self.repo, self.lc = repo, lc
         self.can = lambda key: True; self.username = ""
-        self.v = QVBoxLayout(self); self.v.setSpacing(10); self.v.addWidget(head(title, hint))
+        self.v = QVBoxLayout(self); self.v.setSpacing(10); self._head = head(title, hint); self.v.addWidget(self._head)
+
+    def set_icon(self, ic, c1, c2, size=46):
+        """يملأ شارة الأيقونة برأس الصفحة (تُستدعى من MainWindow عند إنشاء كل صفحة، بألوان/أيقونة
+        SECTIONS[key] — انظر head() أعلاه)."""
+        lbl = self._head._icon_lbl
+        lbl.setPixmap(theme.badge(ic, c1, c2, size).pixmap(size, size)); lbl.setFixedSize(size, size); lbl.show()
 
     def need(self, key):
         if self.can(key):
@@ -407,7 +443,11 @@ class EmployeeDialog(QDialog):
         self.repo, self.emp, self.can_salary = repo, emp, can_salary
         self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
         e = emp or {}
-        v = QVBoxLayout(self); tabs = QTabWidget(); v.addWidget(tabs)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        v.addWidget(dialog_header(T("بيانات الموظف") if emp else T("موظف جديد"), "emp", "#3b82f6", "#b9875a",
+                                   T("الملفات والرواتب")))
+        body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
+        tabs = QTabWidget(); bv.addWidget(tabs)
         g = lambda k: str(e.get(k, "") if e.get(k) is not None else "")
         self.code, self.name_ar, self.name_en, self.job, self.hire = QLineEdit(g("code")), QLineEdit(g("name_ar")), QLineEdit(g("name_en")), QLineEdit(g("job_title")), QLineEdit(g("hire_date"))
         self.hire.setPlaceholderText("YYYY-MM-DD")
@@ -569,7 +609,7 @@ class EmployeeDialog(QDialog):
             f7.addRow(QLabel(T("يفتح الموظف صفحة تسجيل الحضور من جواله بإدخال رقمه الوظيفي وهذا الرمز، ثم يفتح القفل ببصمة جهازه (الوجه/الإصبع).")))
             v5.addWidget(gb7); v5.addStretch()
             tabs.addTab(t5, "جوال الحضور")
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); v.addWidget(bb)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
 
     def save(self):
         hd = self.hire.text().strip()
@@ -824,11 +864,19 @@ class EmployeesPage(Page):
         self.inactive = QCheckBox("إظهار غير النشطين"); self.inactive.toggled.connect(self._apply_filter)
         top.addWidget(self.q, 1); top.addWidget(self.dept); top.addWidget(self.inactive); self.v.addLayout(top)
         self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card); self.v.addWidget(self.t, 1)
+        # نظام أيقونات موحّد بدل الإيموجي النصي (طلب المستخدم المباشر) — كل زر شارة زجاجية بلون مميز
+        # بدل نص فقط، مطابق لمخطط GenericList.dc.html المعتمد. "إضافة" زر أساسي (primary) بتدرّج الهوية.
         row = QHBoxLayout()
-        for text, fn, pm in (("📇 بطاقة الموظف", self.on_card, None), ("➕ إضافة", self.on_add, "employees.edit"), ("✏️ تعديل", self.on_edit, "employees.edit"), ("⏸ تعطيل / تفعيل", self.on_toggle, "employees.edit"),
-                             ("🗑 حذف", self.on_del, "employees.edit"), ("📤 تصدير", self.on_export, "export"),
-                             ("📥 تصدير كامل Excel", self.on_export_full, "export"), ("📩 استيراد Excel", self.on_import_xlsx, "employees.edit")):
-            row.addWidget(btn(text, fn, perm=pm))
+        for text, fn, ic, c1, c2, pm, primary in (
+                ("بطاقة الموظف", self.on_card, "print", "#0ea5e9", "#3b82f6", None, False),
+                ("إضافة", self.on_add, "new", "#5B2EE5", "#FF5C8A", "employees.edit", True),
+                ("تعديل", self.on_edit, "edit", "#f59e0b", "#ca8a04", "employees.edit", False),
+                ("تعطيل / تفعيل", self.on_toggle, "power", "#64748b", "#334155", "employees.edit", False),
+                ("حذف", self.on_del, "trash", "#ef4444", "#dc2626", "employees.edit", False),
+                ("تصدير", self.on_export, "download", "#10b981", "#0ea5e9", "export", False),
+                ("تصدير كامل Excel", self.on_export_full, "download", "#10b981", "#22c55e", "export", False),
+                ("استيراد Excel", self.on_import_xlsx, "upload", "#ec4899", "#f97316", "employees.edit", False)):
+            row.addWidget(icon_btn(text, fn, ic, c1, c2, perm=pm, primary=primary))
         self.count = QLabel(""); row.addStretch(); row.addWidget(self.count); self.v.addLayout(row)
         self.rows, self._all, self._dn, self._dc, self._sn = [], [], {}, {}, {}; self.refresh()
 

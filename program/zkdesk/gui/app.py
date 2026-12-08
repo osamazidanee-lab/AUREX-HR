@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.6.0"
+VERSION = "5.7.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -501,6 +501,10 @@ class MainWindow(QMainWindow):
             for key in keys:
                 title, ic, c1, c2, perm, sub = SECTIONS[key]
                 w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
+                # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد) — بتغيير واحد هون
+                # كل الصفحات (~24) تاخد شارتها دفعة وحدة بدل تعديل كل صنف صفحة لحاله.
+                if hasattr(w, "set_icon"):
+                    w.set_icon(ic, c1, c2)
                 self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
                 if self.can(perm):
                     visible.append((key, title, ic, c1, c2))
