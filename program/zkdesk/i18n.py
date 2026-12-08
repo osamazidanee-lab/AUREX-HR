@@ -45,6 +45,7 @@ STRINGS = {
     "👤 %s": "👤 %s",
     "تغيير اللغة / Switch language": "تغيير اللغة / Switch language",
     # مجموعات الشاشة الرئيسية
+    "⚙️ الإعدادات العامة": "⚙️ General Settings",
     "👥 الموارد البشرية": "👥 Human Resources",
     "🕒 الحضور والبصمة": "🕒 Attendance & Devices",
     "💰 الرواتب": "💰 Payroll",

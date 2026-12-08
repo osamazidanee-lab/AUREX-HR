@@ -323,9 +323,11 @@ class DashboardPage(Page):
         self.compact = compact
         if compact:
             self.v.itemAt(0).widget().hide()
-        stats = (("الموظفون النشطون", "#2563eb", "emp", "#3b82f6", "#b9875a"), ("حضروا اليوم", "#16a34a", "finger", "#22c55e", "#16a34a"),
-                 ("متأخرون اليوم", "#ca8a04", "shift", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "finger", "#f87171", "#dc2626"),
-                 ("في إجازة اليوم", "#0d9488", "leave", "#14b8a6", "#0d9488"), ("الأجهزة", "#9a6a3c", "device", "#b9875a", "#9a6a3c"))
+        # أيقونات مميّزة الشكل لكل حالة حضور (مطابقة لمخطط التصميم المعتمد Main.dc.html): نشطون/حضروا/متأخرون/
+        # لم يبصموا بعد/إجازة اليوم/غادروا الدوام — بدل "الأجهزة" اللي صار إلها لوحة مستقلة (_devices_status_panel).
+        stats = (("الموظفون النشطون", "#2563eb", "active", "#5B2EE5", "#9D39B0"), ("حضروا اليوم", "#16a34a", "present", "#10b981", "#16a34a"),
+                 ("متأخرون اليوم", "#ca8a04", "late", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "pending", "#64748b", "#334155"),
+                 ("في إجازة اليوم", "#0d9488", "leaveday", "#14b8a6", "#0d9488"), ("غادروا الدوام", "#be185d", "checkout", "#FF5C8A", "#be185d"))
         self.c = [card(0, t, a, ic=ic, c1=c1, c2=c2, mini=mini) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
         # ملاحظة: هذه اللوحة (compact=True) تُستخدم الآن مباشرة بالصفحة الرئيسية العريضة فقط (مو بدرج جانبي
         # ضيّق)، فصف أفقي واحد مطابق للتصميم المعتمد (Main-Final.dc.html / المرجع الأخير) هو الصحيح هنا.
@@ -347,9 +349,9 @@ class DashboardPage(Page):
     def refresh(self):
         r = self.repo; emps = r.employees(); today = date.today()
         shifts = {s["id"]: s for s in r.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None); pats = {p["id"]: p for p in r.patterns()}
-        first = {}
+        first = {}; last = {}
         for p in r.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00"):
-            first.setdefault(p["code"], p["ts"])
+            first.setdefault(p["code"], p["ts"]); last[p["code"]] = p["ts"]
         lm = r.leave_map(); late = absent = onleave = 0
         # صفوف التفصيل لبطاقات "حضروا/متأخرون/لم يبصموا/إجازة" (تُفتح بالضغط على البطاقة).
         self.rows = {"present": [], "late": [], "absent": [], "onleave": []}
@@ -368,11 +370,14 @@ class DashboardPage(Page):
                 self.rows["onleave"].append((name, r.LEAVE_KINDS.get(kind, (kind, True))[0]))
             elif sh is not None and not A.is_weekend(today, sh):
                 absent += 1; self.rows["absent"].append((name, "—"))
-        present = len(self.rows["present"]); devs = r.devices()
-        for c, v in zip(self.c, (len(emps), present, late, absent, onleave, len(devs))):
+        present = len(self.rows["present"])
+        # "غادروا الدوام": كل موظف حاضر عنده أكثر من بصمة اليوم (بصمة دخول وأخرى خروج بوقت مختلف).
+        left_today = sum(1 for code, t0 in first.items() if last.get(code) != t0)
+        for c, v in zip(self.c, (len(emps), present, late, absent, onleave, left_today)):
             c.big.setText(str(v))
         if self.compact:
             return
+        devs = r.devices()
         names = {e["code"]: e["name"] for e in emps}; dn = {d["id"]: d["name"] for d in devs}
         fill(self.t, [(names.get(p["code"], p["code"]), p["ts"], dn.get(p["device_id"], "يدوي")) for p in r.recent_punches(12)])
         fill(self.d, [(d["name"], "%s:%s" % (d["ip"], d["port"]), d["last_sync"] or "لم يُسحب بعد") for d in devs])

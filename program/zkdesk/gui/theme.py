@@ -1,6 +1,6 @@
 """مظهر زجاجي (Glassmorphism) + أيقونات مرسومة بالكود (بلا ملفات خارجية)."""
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 
 QSS = """
 /* ===== هوية AUREX HR الصحيحة — "Aurora" (بنفسجي-كهربائي ← مرجاني) =====
@@ -367,20 +367,91 @@ ICONS.update({"wallet": _wallet, "gift": _gift, "list": _list, "cycle": _cycle, 
 ICONS.update({"emp": _emp, "dept": _building, "shift": _clock, "finger": _finger, "chart": _chart, "money": _money, "cal": _cal, "device": _device})
 
 
+# ===== أيقونات حالة الحضور اليومي (مطابقة لمخطط التصميم المعتمد: ست حالات مميّزة شكلاً ولوناً) =====
+def _active(p, s):
+    p.drawEllipse(QRectF(.1 * s, .1 * s, .8 * s, .8 * s))
+    path = QPainterPath(); path.moveTo(.3 * s, .51 * s); path.lineTo(.44 * s, .65 * s); path.lineTo(.72 * s, .35 * s); p.drawPath(path)
+
+
+def _present(p, s):
+    p.drawEllipse(QRectF(.3 * s, .08 * s, .3 * s, .3 * s))
+    path = QPainterPath(); path.moveTo(.1 * s, .9 * s); path.cubicTo(.1 * s, .64 * s, .34 * s, .54 * s, .5 * s, .58 * s); p.drawPath(path)
+    p.drawEllipse(QRectF(.54 * s, .54 * s, .38 * s, .38 * s))
+    path2 = QPainterPath(); path2.moveTo(.62 * s, .73 * s); path2.lineTo(.7 * s, .81 * s); path2.lineTo(.85 * s, .64 * s); p.drawPath(path2)
+
+
+def _late(p, s):
+    p.drawEllipse(QRectF(.06 * s, .22 * s, .68 * s, .68 * s))
+    p.drawLine(QPointF(.4 * s, .56 * s), QPointF(.4 * s, .38 * s)); p.drawLine(QPointF(.4 * s, .56 * s), QPointF(.56 * s, .66 * s))
+    p.drawLine(QPointF(.82 * s, .06 * s), QPointF(.76 * s, .28 * s))
+    dot = QPainterPath(); dot.addEllipse(QRectF(.74 * s, .32 * s, .09 * s, .09 * s)); p.fillPath(dot, QBrush(p.pen().color()))
+
+
+def _pending(p, s):
+    p.drawLine(QPointF(.26 * s, .1 * s), QPointF(.74 * s, .1 * s)); p.drawLine(QPointF(.26 * s, .9 * s), QPointF(.74 * s, .9 * s))
+    path = QPainterPath(); path.moveTo(.28 * s, .1 * s); path.cubicTo(.28 * s, .35 * s, .48 * s, .42 * s, .52 * s, .5 * s); path.cubicTo(.48 * s, .58 * s, .28 * s, .65 * s, .28 * s, .9 * s); p.drawPath(path)
+    path2 = QPainterPath(); path2.moveTo(.72 * s, .1 * s); path2.cubicTo(.72 * s, .35 * s, .52 * s, .42 * s, .48 * s, .5 * s); path2.cubicTo(.52 * s, .58 * s, .72 * s, .65 * s, .72 * s, .9 * s); p.drawPath(path2)
+
+
+def _leaveday(p, s):
+    p.drawLine(QPointF(.5 * s, .92 * s), QPointF(.5 * s, .46 * s))
+    path = QPainterPath(); path.moveTo(.5 * s, .48 * s); path.cubicTo(.22 * s, .42 * s, .1 * s, .14 * s, .1 * s, .06 * s); path.cubicTo(.4 * s, .1 * s, .48 * s, .3 * s, .5 * s, .48 * s); p.drawPath(path)
+    path2 = QPainterPath(); path2.moveTo(.5 * s, .48 * s); path2.cubicTo(.78 * s, .42 * s, .9 * s, .14 * s, .9 * s, .06 * s); path2.cubicTo(.6 * s, .1 * s, .52 * s, .3 * s, .5 * s, .48 * s); p.drawPath(path2)
+    p.drawLine(QPointF(.5 * s, .58 * s), QPointF(.26 * s, .74 * s)); p.drawLine(QPointF(.5 * s, .58 * s), QPointF(.74 * s, .74 * s))
+
+
+def _checkout(p, s):
+    p.drawRoundedRect(QRectF(.18 * s, .1 * s, .42 * s, .8 * s), s * .07, s * .07)
+    dot = QPainterPath(); dot.addEllipse(QRectF(.33 * s, .47 * s, .07 * s, .07 * s)); p.fillPath(dot, QBrush(p.pen().color()))
+    p.drawLine(QPointF(.6 * s, .36 * s), QPointF(.92 * s, .5 * s)); p.drawLine(QPointF(.92 * s, .5 * s), QPointF(.6 * s, .64 * s))
+
+
+def _phone(p, s):
+    p.drawRoundedRect(QRectF(.3 * s, .06 * s, .4 * s, .88 * s), s * .08, s * .08)
+    p.drawLine(QPointF(.44 * s, .16 * s), QPointF(.56 * s, .16 * s))
+    dot = QPainterPath(); dot.addEllipse(QRectF(.465 * s, .83 * s, .07 * s, .07 * s)); p.fillPath(dot, QBrush(p.pen().color()))
+
+
+ICONS.update({"active": _active, "present": _present, "late": _late, "pending": _pending, "leaveday": _leaveday, "checkout": _checkout, "phone": _phone})
+
+
 def icon(name, color="#ffffff"):
     return QIcon(_pix(ICONS[name], 64, color))
 
 
 def badge(name, c1, c2, size=44):
-    """أيقونة زجاجية ملوّنة: مربع بتدرّج لوني + لمعة + رمز أبيض."""
-    pm = QPixmap(size, size); pm.fill(Qt.transparent)
+    """شارة زجاجية-وهّاجة (Glassmorphism): هالة وهج ملوّنة مموّهة خلف لوح زجاجي شبه شفاف، برمز أبيض فوقه —
+    تبديل للشكل القديم (مربع تدرّج لوني صلب) بالهوية الزجاجية المعتمدة بالتصميم الجديد (توهّج + تجميد + لمعان حافة)،
+    مطابق لنفس وصفة البادجات بمخطط Aurora (Main.dc.html / Status.dc.html)."""
+    pad = max(5, round(size * .26))
+    full = size + pad * 2
+    pm = QPixmap(full, full); pm.fill(Qt.transparent)
     p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-    r = QRectF(1.5, 1.5, size - 3, size - 3); path = QPainterPath(); path.addRoundedRect(r, size * .3, size * .3)
-    g = QLinearGradient(r.topLeft(), r.bottomRight()); g.setColorAt(0, QColor(c1)); g.setColorAt(1, QColor(c2)); p.fillPath(path, g)
-    sh = QLinearGradient(r.topLeft(), r.bottomLeft()); sh.setColorAt(0, QColor(255, 255, 255, 110)); sh.setColorAt(.55, QColor(255, 255, 255, 0)); p.fillPath(path, sh)
-    p.setPen(QPen(QColor(255, 255, 255, 150), 1.2)); p.drawPath(path)
-    glyph = _pix(ICONS[name], 64, "#ffffff").scaled(int(size * .56), int(size * .56), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-    p.drawPixmap(int((size - glyph.width()) / 2), int((size - glyph.height()) / 2), glyph); p.end()
+    cx = cy = full / 2.0
+    ca, cb = QColor(c1), QColor(c2)
+    mid = QColor((ca.red() + cb.red()) // 2, (ca.green() + cb.green()) // 2, (ca.blue() + cb.blue()) // 2)
+    # هالة الوهج: طبقات متراكبة من تدرّج شعاعي بألفا متناقصة، تحاكي ضبابية (Blur) بلا QGraphicsBlurEffect
+    for rad, alpha in ((full * .52, 40), (full * .40, 60), (full * .30, 85)):
+        rg = QRadialGradient(QPointF(cx, cy), rad)
+        rg.setColorAt(0, QColor(mid.red(), mid.green(), mid.blue(), alpha))
+        rg.setColorAt(1, QColor(mid.red(), mid.green(), mid.blue(), 0))
+        p.setPen(Qt.NoPen); p.setBrush(QBrush(rg)); p.drawEllipse(QPointF(cx, cy), rad, rad)
+    # اللوح الزجاجي: سطح شبه شفاف (لا تدرّج لوني صلب كالسابق) + صبغة بألوان البادج + تلميع علوي + حد لامع رفيع
+    r = QRectF(pad + 1.2, pad + 1.2, size - 2.4, size - 2.4)
+    path = QPainterPath(); path.addRoundedRect(r, size * .32, size * .32)
+    glass = QLinearGradient(r.topLeft(), r.bottomRight())
+    glass.setColorAt(0, QColor(255, 255, 255, 60)); glass.setColorAt(1, QColor(255, 255, 255, 22))
+    p.fillPath(path, glass)
+    tint = QLinearGradient(r.topLeft(), r.bottomRight())
+    tint.setColorAt(0, QColor(ca.red(), ca.green(), ca.blue(), 85)); tint.setColorAt(1, QColor(cb.red(), cb.green(), cb.blue(), 85))
+    p.fillPath(path, tint)
+    sheen = QLinearGradient(r.topLeft(), r.bottomLeft())
+    sheen.setColorAt(0, QColor(255, 255, 255, 130)); sheen.setColorAt(.55, QColor(255, 255, 255, 0))
+    p.fillPath(path, sheen)
+    p.setPen(QPen(QColor(255, 255, 255, 190), 1.2)); p.drawPath(path)
+    glyph = _pix(ICONS[name], 64, "#ffffff").scaled(int(size * .52), int(size * .52), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    p.drawPixmap(int(cx - glyph.width() / 2), int(cy - glyph.height() / 2), glyph)
+    p.end()
     return QIcon(pm)
 
 

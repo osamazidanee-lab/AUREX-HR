@@ -1,9 +1,10 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys, json, urllib.parse
-from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QIcon, QDesktopServices, QFont, QAction
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import (QIcon, QDesktopServices, QFont, QAction, QPainter, QPixmap, QPainterPath, QColor, QPen, QBrush,
+                            QLinearGradient, QRadialGradient, QConicalGradient)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
-                               QGraphicsOpacityEffect, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
+                               QGraphicsOpacityEffect, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
@@ -18,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.4.0"
+VERSION = "5.5.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -38,7 +39,88 @@ def msg(parent, title, text, error=False):
     (QMessageBox.warning if error else QMessageBox.information)(parent, title, text)
 
 
-# ------------------------------------------------------------------ مربعات حوار
+# ------------------------------------------------------------------ شاشة بدء التشغيل
+class SplashScreen(QSplashScreen):
+    """شاشة بدء تشغيل دائرية بهوية Aurora: هالة وهج ثلاثية الألوان (بنفسجي/مرجاني/ذهبي) + شكل مُسدّس
+    زخرفي خلف الدائرة + حلقة تحميل بتدرّج قوسي (Conic) + شارة زجاجية بحرف الشعار A — مطابقة لمخطط
+    Splash.dc.html المعتمد. تُرسم مرّة واحدة على QPixmap لأنها تظهر لثوانٍ قليلة فقط أثناء الإقلاع."""
+
+    def __init__(self):
+        pm = self._paint(560, "جارِ تهيئة البرنامج...")
+        super().__init__(pm)
+        self.setWindowFlag(Qt.FramelessWindowHint, True)
+
+    def show_status(self, text):
+        self.setPixmap(self._paint(560, text))
+        self.repaint()
+        QApplication.processEvents()
+
+    @staticmethod
+    def _paint(size, status_text):
+        pm = QPixmap(size, size); pm.fill(Qt.transparent)
+        p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+        cx = cy = size / 2.0
+
+        # خلفية دائرية داكنة متدرّجة (نفس خلفية Splash.dc.html)
+        bg = QRadialGradient(QPointF(cx, size * .42), size * .75)
+        bg.setColorAt(0, QColor("#241c33")); bg.setColorAt(.55, QColor("#17131f")); bg.setColorAt(1, QColor("#110e18"))
+        path = QPainterPath(); path.addEllipse(QRectF(0, 0, size, size)); p.fillPath(path, QBrush(bg))
+
+        ring_cx, ring_cy, ring_r = cx, size * .34, size * .22
+        # هالة توهّج ثلاثية الألوان
+        for dx, dy, col, rad in ((-.12, -.1, QColor(91, 46, 229, 140), 1.25), (.13, .12, QColor(255, 92, 138, 110), 1.3), (0, 0, QColor(255, 214, 102, 55), 1.5)):
+            g = QRadialGradient(QPointF(ring_cx + dx * ring_r * 2, ring_cy + dy * ring_r * 2), ring_r * rad)
+            g.setColorAt(0, col); c2 = QColor(col); c2.setAlpha(0); g.setColorAt(1, c2)
+            p.setPen(Qt.NoPen); p.setBrush(QBrush(g)); p.drawEllipse(QPointF(ring_cx, ring_cy), ring_r * rad, ring_r * rad)
+
+        # شكل مُسدّس زخرفي خلف الدائرة ("أشكال مميزة" بدل دائرة ملساء فقط)
+        hexpath = QPainterPath()
+        hr_ = ring_r * 1.18
+        for i in range(6):
+            import math
+            ang = math.pi / 2 + i * math.pi / 3
+            x, y = ring_cx + hr_ * math.cos(ang), ring_cy - hr_ * math.sin(ang)
+            hexpath.lineTo(x, y) if i else hexpath.moveTo(x, y)
+        hexpath.closeSubpath()
+        hg = QLinearGradient(ring_cx - hr_, ring_cy - hr_, ring_cx + hr_, ring_cy + hr_)
+        hg.setColorAt(0, QColor(255, 214, 102, 34)); hg.setColorAt(1, QColor(91, 46, 229, 18))
+        p.setBrush(QBrush(hg)); p.setPen(QPen(QColor(255, 255, 255, 36), 1)); p.drawPath(hexpath)
+
+        # حلقة التحميل القوسية (Conic) بتدرّج بنفسجي ← مرجاني ← ذهبي
+        cg = QConicalGradient(QPointF(ring_cx, ring_cy), 90)
+        for stop, col in ((0.0, "#5B2EE5"), (.33, "#FF8F7E"), (.55, "#FFD166"), (.72, "#FF5C8A"), (.78, "#00000000"), (1.0, "#00000000")):
+            cg.setColorAt(stop, QColor(col))
+        p.setPen(QPen(QBrush(cg), size * .018, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(QPointF(ring_cx, ring_cy), ring_r * .96, ring_r * .96)
+
+        # اللوح الزجاجي + شارة الحرف A
+        glass_r = ring_r * .9
+        gpath = QPainterPath(); gpath.addEllipse(QPointF(ring_cx, ring_cy), glass_r, glass_r)
+        gg = QLinearGradient(ring_cx - glass_r, ring_cy - glass_r, ring_cx + glass_r, ring_cy + glass_r)
+        gg.setColorAt(0, QColor(255, 255, 255, 40)); gg.setColorAt(1, QColor(255, 255, 255, 8))
+        p.setBrush(QBrush(gg)); p.setPen(QPen(QColor(255, 255, 255, 90), 1.3)); p.drawPath(gpath)
+
+        badge_r = glass_r * .74
+        bpath = QPainterPath(); bpath.addEllipse(QPointF(ring_cx, ring_cy), badge_r, badge_r)
+        bgrad = QLinearGradient(ring_cx - badge_r, ring_cy - badge_r, ring_cx + badge_r, ring_cy + badge_r)
+        bgrad.setColorAt(0, QColor("#5B2EE5")); bgrad.setColorAt(.55, QColor("#FF8F7E")); bgrad.setColorAt(1, QColor("#FF5C8A"))
+        p.setBrush(QBrush(bgrad)); p.setPen(Qt.NoPen); p.drawPath(bpath)
+        p.setPen(QColor("#ffffff")); f = QFont("Georgia", int(badge_r * .95)); f.setBold(True); p.setFont(f)
+        p.drawText(QRectF(ring_cx - badge_r, ring_cy - badge_r, badge_r * 2, badge_r * 2), Qt.AlignCenter, "A")
+
+        # الاسم + الوصف + نص الحالة
+        ty = ring_cy + ring_r * 1.55
+        p.setPen(QColor("#c9b6ff")); f2 = QFont("Segoe UI", int(size * .034)); f2.setBold(True); p.setFont(f2)
+        p.drawText(QRectF(0, ty, size, size * .05), Qt.AlignCenter, "AUREX HR")
+        p.setPen(QColor("#a79cc2")); f3 = QFont("Segoe UI", int(size * .018)); p.setFont(f3)
+        p.drawText(QRectF(0, ty + size * .05, size, size * .035), Qt.AlignCenter, "نظام إدارة الموارد البشرية والحضور والرواتب")
+        p.setPen(QColor("#c9b6ff")); f4 = QFont("Segoe UI", int(size * .02)); p.setFont(f4)
+        p.drawText(QRectF(0, ty + size * .11, size, size * .04), Qt.AlignCenter, status_text)
+        p.end()
+        return pm
+
+
 class UnlockDialog(QDialog):
     """فتح قاعدة البيانات بكلمة السر. أول مرة: تحديد كلمة السر (وخادم SQL Server)."""
     MAX_FAILS = 5
@@ -276,7 +358,7 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#ec4899", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("📁 الملفات", ("company",)), ("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "auto", "mobile")),
+GROUPS = [("⚙️ الإعدادات العامة", ("company",)), ("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "auto", "mobile")),
           ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help"))]
 
 
@@ -839,15 +921,23 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("AUREX HR"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
     app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
+    # شاشة بدء التشغيل الدائرية: تظهر فوراً وتُحدَّث بنص الحالة أثناء كل خطوة غير تفاعلية، وتُخفى فقط
+    # قبل أي حوار يحتاج إدخال المستخدم مباشرة (كلمة سر القاعدة/التفعيل/الدخول) كي لا تحجبه.
+    splash = SplashScreen(); splash.show(); QApplication.processEvents()
+    splash.show_status("جارِ الاتصال بقاعدة البيانات...")
+    splash.hide()
     got = start_db(app)
     if not got:
         return 1
     db, key = got
+    splash.show(); splash.show_status("جارِ تحضير قاعدة البيانات...")
     schema.create(db)
     r = db.one("SELECT v FROM meta WHERE k=?", ("cfg_dark_mode",))
     theme.apply(app, bool(r and r["v"] == "1"))
+    splash.show_status("جارِ التحقق من الترخيص...")
     lc = Licensing(db)
     ok, m = lc.status()
+    splash.hide()
     while not ok:
         if ActivateDialog(lc, "" if m == "البرنامج غير مفعّل" else m).exec() != QDialog.Accepted:
             return 1
@@ -856,14 +946,18 @@ def main():
     ld = LoginDialog(db, first)
     if ld.exec() != QDialog.Accepted:
         return 1
+    splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
     repo = Repo(db, key)
     if not repo.backup_pw():                         # أول تسجيل دخول: كلمة سر النسخ الاحتياطي
+        splash.hide()
         bd = BackupPwDialog()
         bd.exec()
         repo.set_backup_pw(bd.a.text())
+        splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
     win = MainWindow(repo, lc, ld.user)
     # فتح النافذة مكبّرة دائماً بدل الاعتماد على حجم افتراضي قد يكون صغيراً على بعض الشاشات (طلب المستخدم:
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
+    splash.finish(win)
     win.showMaximized()
     return app.exec()
 

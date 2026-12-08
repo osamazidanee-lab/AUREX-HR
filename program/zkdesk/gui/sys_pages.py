@@ -1,8 +1,8 @@
 """صفحات النظام: النسخ الاحتياطي والإعدادات، دليل الاستخدام، الساعة، وحوارات النسخ/الاسترجاع."""
 import json, os
 from datetime import datetime
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
@@ -590,6 +590,81 @@ CONNECTION_TREE = ("قاعدة البيانات (SQLite محلي أو SQL Server
 ])
 
 
+class CircularConnectionDiagram(QWidget):
+    """شجرة التربيط الحيّة بشكل "نظام دائرة": شارة AUREX HR بالمركز، وحولها كل جزء متصل بالبرنامج
+    الآن (قاعدة البيانات، الترخيص، أجهزة البصمة، ربط الجوال، تيليجرام، نسخة البرنامج) على محيط دائرة،
+    كل واحدة بخط يربطها بالمركز بلون حالتها (أخضر=متصل، أحمر=معطّل، رمادي=غير مفعّل) — مطابقة لمخطط
+    Status.dc.html المعتمد، بدل جدول النقاط النصّي القديم."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.nodes = []  # كل عنصر: (label, icon_name, ok_or_none, detail)
+        self.setMinimumHeight(480); self.setMouseTracking(True)
+
+    def sizeHint(self):
+        return QSize(900, self.minimumHeight())
+
+    def set_nodes(self, nodes):
+        self.nodes = nodes; self.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+        w, h = self.width(), self.height()
+        bg = QPainterPath(); bg.addRoundedRect(QRectF(0, 0, w, h), 18, 18)
+        bgrad = QLinearGradient(0, 0, w, h); bgrad.setColorAt(0, QColor("#1b1726")); bgrad.setColorAt(.55, QColor("#161320")); bgrad.setColorAt(1, QColor("#110f19"))
+        p.fillPath(bg, QBrush(bgrad))
+        n = max(1, len(self.nodes))
+        cx, cy = w / 2.0, h / 2.0
+        r = max(80, min(w, h) / 2 - 92)
+        node_r = 34
+        import math
+        pts = []
+        for i, (label, icon, ok, detail) in enumerate(self.nodes):
+            ang = -math.pi / 2 + i * (2 * math.pi / n)
+            x, y = cx + r * math.cos(ang), cy + r * math.sin(ang)
+            pts.append((x, y))
+        color = lambda ok: QColor("#22c55e") if ok is True else (QColor("#ef4444") if ok is False else QColor("#64748b"))
+        # خطوط الربط (من المركز لكل عقدة)، بلون حالتها، متقطّعة بلطف
+        for (x, y), (label, icon, ok, detail) in zip(pts, self.nodes):
+            pen = QPen(color(ok)); pen.setWidthF(2); pen.setStyle(Qt.DashLine); pen.setDashPattern([3, 4]); p.setPen(pen)
+            p.drawLine(QPointF(cx, cy), QPointF(x, y))
+        # الشارة المركزية: AUREX HR
+        cr = 46
+        glow = QRadialGradient(QPointF(cx, cy), cr * 1.8)
+        glow.setColorAt(0, QColor(91, 46, 229, 130)); glow.setColorAt(1, QColor(91, 46, 229, 0))
+        p.setPen(Qt.NoPen); p.setBrush(QBrush(glow)); p.drawEllipse(QPointF(cx, cy), cr * 1.8, cr * 1.8)
+        cg = QLinearGradient(cx - cr, cy - cr, cx + cr, cy + cr)
+        cg.setColorAt(0, QColor("#5B2EE5")); cg.setColorAt(.6, QColor("#FF8F7E")); cg.setColorAt(1, QColor("#FF5C8A"))
+        p.setBrush(QBrush(cg)); p.setPen(QPen(QColor(255, 255, 255, 90), 2)); p.drawEllipse(QPointF(cx, cy), cr, cr)
+        p.setPen(QColor("#ffffff")); f = QFont("Georgia", 20); f.setBold(True); p.setFont(f)
+        p.drawText(QRectF(cx - cr, cy - cr, cr * 2, cr * 2), Qt.AlignCenter, "A")
+        p.setPen(QColor("#f6f1ff")); f2 = QFont("Segoe UI", 9); f2.setBold(True); p.setFont(f2)
+        p.drawText(QRectF(cx - 70, cy + cr + 6, 140, 18), Qt.AlignCenter, "AUREX HR")
+        # العقد المحيطة: شارة زجاجية + تسمية + حالة
+        self._hit = []
+        for (x, y), (label, icon, ok, detail) in zip(pts, self.nodes):
+            badge_pm = theme.badge(icon, "#8a5cff", "#FF5C8A", int(node_r * 2)).pixmap(int(node_r * 2), int(node_r * 2))
+            p.drawPixmap(int(x - node_r), int(y - node_r), badge_pm)
+            dot_c = color(ok)
+            p.setBrush(QBrush(dot_c)); p.setPen(QPen(QColor("#17141f"), 2))
+            p.drawEllipse(QPointF(x - node_r * .78, y + node_r * .78), 7, 7)
+            p.setPen(QColor("#f6f1ff")); f3 = QFont("Segoe UI", 8); f3.setBold(True); p.setFont(f3)
+            p.drawText(QRectF(x - 70, y + node_r + 6, 140, 16), Qt.AlignCenter, T(label))
+            p.setPen(dot_c); f4 = QFont("Segoe UI", 7.5); p.setFont(f4)
+            p.drawText(QRectF(x - 90, y + node_r + 22, 180, 28), Qt.AlignCenter | Qt.TextWordWrap, detail[:46])
+            self._hit.append((QRectF(x - node_r, y - node_r, node_r * 2, node_r * 2), label, detail))
+        p.end()
+
+    def mouseMoveEvent(self, e):
+        pos = e.position() if hasattr(e, "position") else e.localPos()
+        for rect, label, detail in getattr(self, "_hit", []):
+            if rect.contains(pos):
+                self.setToolTip("%s — %s" % (T(label), detail)); return
+        self.setToolTip("")
+
+
 class ConnectionDiagram(QWidget):
     """رسم «شجرة الترابط» كنظام أيقونات متصلة بخطوط — بدل جدول نصي بعمودين كان صعب القراءة بنظرة واحدة.
     كل وحدة = شارة أيقونة ملوّنة باسمها، وخط يصلها بالوحدة الأم (الجذر = القاعدة، وتحت «المستودع Repo»
@@ -774,9 +849,9 @@ class ConnectionStatusPage(Page):
     def __init__(self, repo, lc, win, version):
         super().__init__(repo, lc, "شجرة التربيط", "حالة اتصال كل جزء من البرنامج ببعضه، وكيف يعمل من الداخل بالتفصيل")
         self.win, self.version = win, version
-        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f)
-        self.box = QLabel(""); self.box.setTextFormat(Qt.RichText); self.box.setWordWrap(True); self.box.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        fv.addWidget(self.box); self.v.addWidget(f)
+        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f); fv.setContentsMargins(4, 4, 4, 4)
+        self.circle = CircularConnectionDiagram()
+        fv.addWidget(self.circle); self.v.addWidget(f)
         row = QHBoxLayout()
         b = QPushButton(T("🔄 فحص الاتصال الآن")); b.clicked.connect(self.check_now); row.addWidget(b)
         b2 = QPushButton(T("🛠 إصلاح ملفات النظام")); b2.clicked.connect(self.repair); row.addWidget(b2)
@@ -843,28 +918,27 @@ class ConnectionStatusPage(Page):
                 say(self, "تعذّر إتمام الفحص: %s" % err, True)
         run_bg(self, lambda: work()[0], done)
 
-    def _row(self, rows, label, ok, detail):
-        dot = "🟢" if ok is True else ("🔴" if ok is False else "⚪")
-        rows.append("<tr><td>%s</td><td><b>%s</b></td><td>%s</td></tr>" % (dot, T(label), detail))
+    def _row(self, rows, label, icon, ok, detail):
+        rows.append((label, icon, ok, detail))
 
     def _render(self, live=None):
         r, rows = self.repo, []
         kind = "SQL Server" if r.db.kind == "mssql" else "SQLite (%s)" % T("محلي")
         if live and "db_ok" in live:
-            self._row(rows, "قاعدة البيانات", live["db_ok"], kind + (" — " + T("متصلة") if live["db_ok"] else " — %s" % live["db_err"]))
+            self._row(rows, "قاعدة البيانات", "db", live["db_ok"], kind + (" — " + T("متصلة") if live["db_ok"] else " — %s" % live["db_err"]))
         else:
-            self._row(rows, "قاعدة البيانات", True, kind + " — " + T("متصلة (البرنامج مفتوح ويعمل عليها الآن)"))
+            self._row(rows, "قاعدة البيانات", "db", True, kind + " — " + T("متصلة (البرنامج مفتوح ويعمل عليها الآن)"))
         i = self.lc.info or {}
-        self._row(rows, "الترخيص", bool(i), (T("نشط — حتى %s") % (i.get("exp") or T("دائم"))) if i else T("غير مفعّل"))
+        self._row(rows, "الترخيص", "key", bool(i), (T("نشط — حتى %s") % (i.get("exp") or T("دائم"))) if i else T("غير مفعّل"))
         devs = r.devices()
         if not devs:
-            self._row(rows, "أجهزة البصمة", None, T("لا يوجد جهاز مضاف بعد"))
+            self._row(rows, "أجهزة البصمة", "device", None, T("لا يوجد جهاز مضاف بعد"))
         elif live and "devices" in live:
             for name, ok, m in live["devices"]:
-                self._row(rows, T("جهاز: %s") % name, ok, m)
+                self._row(rows, T("جهاز: %s") % name, "device", ok, m)
         else:
             for d in devs:
-                self._row(rows, T("جهاز: %s") % d["name"], None, "%s:%s — %s: %s" % (d["ip"], d["port"], T("آخر سحب"), d["last_sync"] or T("لم يُسحب بعد")))
+                self._row(rows, T("جهاز: %s") % d["name"], "device", None, "%s:%s — %s: %s" % (d["ip"], d["port"], T("آخر سحب"), d["last_sync"] or T("لم يُسحب بعد")))
         on = r.setting("mobile_enabled", "0") == "1"
         if on:
             from .. import mobile
@@ -874,18 +948,18 @@ class ConnectionStatusPage(Page):
             except ValueError:
                 ndev = 0
             addr = mobile.lan_ip() if running else ""
-            self._row(rows, "ربط الجوال", running, (T("يعمل على %s — %d جهاز مرتبط") % (addr, ndev)) if running else T("مفعّل في الإعدادات لكن الخادم متوقف"))
+            self._row(rows, "ربط الجوال", "phone", running, (T("يعمل على %s — %d جهاز مرتبط") % (addr, ndev)) if running else T("مفعّل في الإعدادات لكن الخادم متوقف"))
         else:
-            self._row(rows, "ربط الجوال", None, T("غير مفعّل"))
+            self._row(rows, "ربط الجوال", "phone", None, T("غير مفعّل"))
         from .. import tgreport
         c = tgreport.conf(r)
         if c["token"]:
             e = r.setting("tg_last_error", "")
-            self._row(rows, "تقارير تيليجرام", not e, e or T("مضبوط، لا يوجد خطأ مسجّل"))
+            self._row(rows, "تقارير تيليجرام", "telegram", not e, e or T("مضبوط، لا يوجد خطأ مسجّل"))
         else:
-            self._row(rows, "تقارير تيليجرام", None, T("غير مضبوط"))
-        self._row(rows, "نسخة البرنامج", True, self.version)
-        self.box.setText("<table cellpadding='7' style='font-size:11pt'>" + "".join(rows) + "</table>")
+            self._row(rows, "تقارير تيليجرام", "telegram", None, T("غير مضبوط"))
+        self._row(rows, "نسخة البرنامج", "settings", True, self.version)
+        self.circle.set_nodes(rows)
 
 
 class UpdatePage(Page):

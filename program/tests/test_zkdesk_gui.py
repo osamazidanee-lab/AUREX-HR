@@ -138,9 +138,12 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     w.open("guide"); assert w.page("guide").tb.toPlainText().strip()
     # شجرة التربيط: تعرض حالة كل جزء دون حاجة لفحص شبكة فعلي
     sp = w.page("status"); w.open("status")
-    assert "قاعدة البيانات" in sp.box.text() and "المدخل" in sp.box.text() and "🟢" in sp.box.text()
+    # شجرة التربيط الدائرية الجديدة: self.circle.nodes بدل جدول نصي (self.box) — كل عنصر (تسمية، أيقونة، حالة، تفصيل)
+    labels = [n[0] for n in sp.circle.nodes]
+    assert any("قاعدة البيانات" in l for l in labels) and any("المدخل" in l for l in labels)
+    db_node = next(n for n in sp.circle.nodes if "قاعدة البيانات" in n[0]); assert db_node[2] is True
     sp._render({"devices": [("المدخل", True, "متصل")], "db_ok": True, "db_err": ""})
-    assert "متصل" in sp.box.text()
+    dev_node = next(n for n in sp.circle.nodes if "المدخل" in n[0]); assert "متصل" in dev_node[3]
     assert len(sp.diagram.children) >= 7  # شجرة التربيط المفصّلة (رسم أيقونات متصلة بخطوط بدل جدول نصي)
     # زر إصلاح ملفات النظام: يصلح الجداول بلا حذف بيانات، ويبلّغ النتيجة
     from zkdesk.gui import sys_pages as _sp
