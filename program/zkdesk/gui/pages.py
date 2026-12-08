@@ -1517,21 +1517,43 @@ class ReportsPage(Page):
             self.refresh()
 
     def refresh(self):
+        """A.month_all على "كل الموظفين (ملخص)" يحسب حضور الشهر لكل موظف — عملية ثقيلة مع عدد موظفين
+        كبير كانت تُنفَّذ مباشرة على خيط الواجهة فتُجمِّدها لثوانٍ (نفس مشكلة فهرس الحضور وكشف الرواتب
+        المُصلَحة سابقاً). الحل: خيط خلفية + مؤشر تحميل، بدل تجميد النافذة — طلب المستخدم: فحص الأداء
+        بكل البرنامج وإضافة شاشة انتظار أينما وُجد بطء."""
         if not self.m.count():
             return
+        if getattr(self, "_loading", False):
+            self._pending_refresh = True; return
+        self._loading, self._pending_refresh = True, False
         self._fill_emps(); month, eid = self.m.currentText(), self.e.currentData()
-        res = A.month_all(self.repo, month, eid)
-        tot = {k: sum(r["s"][k] for r in res) for k in ("present", "absent", "late_days", "hours", "ot")}
-        for c, k in zip(self.c, ("present", "absent", "late_days", "hours", "ot")):
-            c.big.setText(("%g" % round(tot[k], 1)))
-        if eid and res:
-            rows = res[0]["rows"]; self.t.setColumnCount(len(self.DET_H)); self.t.setHorizontalHeaderLabels(self.DET_H)
-            data = [(r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rows]
-            fill(self.t, data, [STATUS_COL.get(r["kind"]) for r in rows]); self.cur_rows = (self.DET_H, data)
-        else:
-            self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels(self.SUM_H)
-            data = [(x["emp"]["code"], x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"], x["s"]["hours"], x["s"]["ot"], x["s"]["leave_days"] + x["s"]["unpaid_days"], x["s"]["incomplete"]) for x in res]
-            fill(self.t, data); self.cur_rows = (self.SUM_H, data)
+        for w in (self.m, self.e):
+            w.setEnabled(False)
+        for c in self.c:
+            c.big.setText("⏳")
+
+        def done(res, err):
+            self._loading = False
+            for w in (self.m, self.e):
+                w.setEnabled(True)
+            if err:
+                for c in self.c:
+                    c.big.setText("0")
+                return say(self, "تعذّر تحميل التقرير: %s" % err, True)
+            tot = {k: sum(r["s"][k] for r in res) for k in ("present", "absent", "late_days", "hours", "ot")}
+            for c, k in zip(self.c, ("present", "absent", "late_days", "hours", "ot")):
+                c.big.setText("%g" % round(tot[k], 1))
+            if eid and res:
+                rows = res[0]["rows"]; self.t.setColumnCount(len(self.DET_H)); self.t.setHorizontalHeaderLabels(self.DET_H)
+                data = [(r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rows]
+                fill(self.t, data, [STATUS_COL.get(r["kind"]) for r in rows]); self.cur_rows = (self.DET_H, data)
+            else:
+                self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels(self.SUM_H)
+                data = [(x["emp"]["code"], x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"], x["s"]["hours"], x["s"]["ot"], x["s"]["leave_days"] + x["s"]["unpaid_days"], x["s"]["incomplete"]) for x in res]
+                fill(self.t, data); self.cur_rows = (self.SUM_H, data)
+            if getattr(self, "_pending_refresh", False):
+                self._pending_refresh = False; self.refresh()
+        run_bg(self, lambda: A.month_all(self.repo, month, eid), done)
 
     def _report_title(self):
         return "تقرير الحضور %s" % self.m.currentText()
