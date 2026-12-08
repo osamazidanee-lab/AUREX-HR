@@ -85,6 +85,52 @@ def test_emp_device_revoked_cannot_checkin():
     assert e.value.status == 401
 
 
+def emp_qr_pair_call(st, token, dev="هاتفي", cert=None, ip="192.168.1.9"):
+    body = json.dumps({"token": token, "dev": dev, "cert": cert if cert is not None else mobile.CERT_APP_SHA256}).encode()
+    status, _, raw = mobile.handle(st, "POST", "/api/v1/pair/emp/qr", body, {}, ip)
+    return status, json.loads(raw)
+
+
+def test_emp_qr_pair_and_checkin():
+    repo = mk(); eid = repo.add_employee(code="4", name_ar="مريم", hourly_rate=10, salary_type="hourly")
+    st = mobile.State(repo)
+    srv = mobile.Server(repo, 8787); srv.fingerprint = "f" * 64
+    payload = json.loads(srv.qr_payload_emp(st.emp_qr_token(eid)))
+    assert payload["ec"] and payload["f"] == "f" * 64 and payload["p"] == 8787
+    status, out = emp_qr_pair_call(st, payload["ec"])
+    assert status == 200 and out["name"] == "مريم"
+    did, secret = out["emp_device_id"], out["secret"]
+    st2, _, b2 = emp_call(st, did, secret, "POST", "/api/v1/checkin")
+    assert st2 == 200 and json.loads(b2)["ok"] is True
+
+
+def test_emp_qr_token_is_one_time_and_expires():
+    repo = mk(); eid = repo.add_employee(code="5", name_ar="خالد", hourly_rate=10, salary_type="hourly")
+    st = mobile.State(repo)
+    token = st.emp_qr_token(eid)
+    status, _ = emp_qr_pair_call(st, token)
+    assert status == 200
+    with pytest.raises(mobile.ApiError) as e:
+        emp_qr_pair_call(st, token)                      # إعادة استعمال نفس الرمز مرفوضة
+    assert e.value.status == 403
+    clock = [1000.0]
+    st2 = mobile.State(repo, now=lambda: clock[0])
+    token2 = st2.emp_qr_token(eid)
+    clock[0] += 700                                       # بعد أكثر من 10 دقائق (600 ثانية) من التوليد
+    with pytest.raises(mobile.ApiError) as e:
+        st2.emp_pair_qr(token2, "هاتفي", mobile.CERT_APP_SHA256, "192.168.1.9")
+    assert e.value.status == 403
+
+
+def test_emp_qr_pair_rejects_bad_cert():
+    repo = mk(); eid = repo.add_employee(code="6", name_ar="نور", hourly_rate=10, salary_type="hourly")
+    st = mobile.State(repo)
+    token = st.emp_qr_token(eid)
+    with pytest.raises(mobile.ApiError) as e:
+        emp_qr_pair_call(st, token, cert="deadbeef")
+    assert e.value.status == 403
+
+
 def test_pair_and_signed_requests():
     repo = mk(); e = repo.add_employee(code="1", name_ar="أحمد", hourly_rate=10, salary_type="hourly")
     st = mobile.State(repo); did, sec = pair(st)

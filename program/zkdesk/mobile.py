@@ -123,6 +123,7 @@ class State:
         self.pending = {}                # pair_id -> {name, dev, ip, exp, secret_poll, status, device_id, secret}
         self.nonces = {}                 # nonce -> expiry
         self.hits, self.fails, self.blocked = {}, {}, {}
+        self.emp_qr = {}                 # token -> {eid, exp} لتفعيل تطبيق حضور الموظف بمسح QR من البرنامج
 
     # ---------- الأجهزة (تُحفظ في الإعدادات؛ أسرارها مشفّرة بمفتاح القاعدة)
     def devices(self):
@@ -162,6 +163,39 @@ class State:
         devs[did] = {"emp_id": eid, "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
         self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
         self.repo.audit("mobile", "ربط جوال حضور للموظف: %s" % e["name"])
+        return {"emp_device_id": did, "secret": secret, "name": e["name"]}
+
+    def emp_qr_token(self, eid):
+        """رمز تفعيل جوال حضور لمرة واحدة (صالح 10 دقائق) يولّده المدير من تطبيق سطح المكتب لموظف محدَّد
+        ويظهره كرمز QR؛ مسح الموظف للرمز بتطبيق الحضور هو نفسه التفويض (بلا حاجة لإدخال رمز شخصي)."""
+        t = self.now()
+        with self.lock:
+            for k in [k for k, v in self.emp_qr.items() if v["exp"] < t]:
+                self.emp_qr.pop(k)
+            token = secrets.token_urlsafe(24)
+            self.emp_qr[token] = {"eid": eid, "exp": t + 600}
+            return token
+
+    def emp_pair_qr(self, token, dev, app_cert, ip):
+        """ربط تطبيق حضور الموظف (APK) عبر رمز QR يولَّده المدير — بديل مسار الرمز الشخصي emp_pair()،
+        بنفس التحقق من بصمة توقيع التطبيق الرسمي المستعمل بالاقتران العادي (مفتاح التوقيع نفسه لكلا التطبيقين)."""
+        t = self.now()
+        with self.lock:
+            for k in [k for k, v in self.emp_qr.items() if v["exp"] < t]:
+                self.emp_qr.pop(k)
+            info = self.emp_qr.pop(token, None)
+        if not info:
+            self.fail(ip); raise ApiError(403, "رمز QR غير صالح أو منتهي — ولّد رمزاً جديداً من البرنامج")
+        if CERT_APP_SHA256 and not hmac.compare_digest((app_cert or "").lower(), CERT_APP_SHA256.lower()):
+            self.fail(ip); raise ApiError(403, "نسخة التطبيق غير معتمدة")
+        e = self.repo.employee(info["eid"])
+        if not e or not e["active"]:
+            raise ApiError(404, "الموظف غير موجود أو معطَّل")
+        did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
+        devs = self.emp_devices()
+        devs[did] = {"emp_id": e["id"], "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
+        self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
+        self.repo.audit("mobile", "ربط جوال حضور عبر QR للموظف: %s" % e["name"])
         return {"emp_device_id": did, "secret": secret, "name": e["name"]}
 
     def revoke_emp(self, did):
@@ -363,6 +397,10 @@ def apk_path():
     return os.path.join(data_dir(), "OZ_HR_Mobile.apk")
 
 
+def checkin_apk_path():
+    return os.path.join(data_dir(), "AUREX_HR_Checkin.apk")
+
+
 def checkin_status(repo, code):
     """آخر دخول/خروج اليوم لهذا الموظف — تُعرض بصفحة /checkin بعد كل تسجيل."""
     today = date.today()
@@ -538,6 +576,11 @@ def handle(st, method, raw_path, body, headers, ip):
             return J(st.emp_pair(str(data.get("code", "")), str(data.get("pin", "")), str(data.get("dev", "")), ip))
         except ApiError:
             st.fail(ip); raise
+    if method == "POST" and path == API + "/pair/emp/qr":
+        try:
+            return J(st.emp_pair_qr(str(data.get("token", "")), str(data.get("dev", "")), str(data.get("cert", "")), ip))
+        except ApiError:
+            st.fail(ip); raise
     if method == "POST" and path == API + "/checkin":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_checkin(st.repo, info["emp_id"]))
@@ -545,6 +588,17 @@ def handle(st, method, raw_path, body, headers, ip):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         e = st.repo.employee(info["emp_id"])
         return J(checkin_status(st.repo, e["code"]) if e else {"count": 0, "first": "", "last": ""})
+    if method == "GET" and path == API + "/checkin/app/version":
+        st.verify_emp(method, raw_path, headers, body, ip)
+        p = checkin_apk_path()
+        return J({"version": st.repo.setting("mobile_checkin_apk_version", ""), "size": os.path.getsize(p) if os.path.exists(p) else 0,
+                  "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.exists(p) else ""})
+    if method == "GET" and path == API + "/checkin/app/apk":
+        st.verify_emp(method, raw_path, headers, body, ip)
+        p = checkin_apk_path()
+        if not os.path.exists(p):
+            raise ApiError(404, "لا يوجد تحديث منشور")
+        return 200, "application/vnd.android.package-archive", open(p, "rb").read()
     did, dev = st.verify(method, raw_path, headers, body, ip)
     repo = st.repo
     if method == "GET" and path == API + "/now":
@@ -646,4 +700,12 @@ class Server:
         x = self.repo.setting("mobile_external", "")
         if x:
             d["x"] = x                       # عنوان خارجي احتياطي: يجرّبه التطبيق إن لم يجد الكمبيوتر على الشبكة المحلية
+        return json.dumps(d, separators=(",", ":"))
+
+    def qr_payload_emp(self, token):
+        """نفس شكل qr_payload() لكن لتطبيق حضور الموظف (مفتاح ec بدل c — رمز تفعيل وليس كود اقتران)."""
+        d = {"v": 1, "h": lan_ip(), "p": self.port, "ec": token, "f": self.fingerprint}
+        x = self.repo.setting("mobile_external", "")
+        if x:
+            d["x"] = x
         return json.dumps(d, separators=(",", ":"))

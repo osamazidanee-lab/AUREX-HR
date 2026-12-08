@@ -3,7 +3,7 @@ import json, os
 from datetime import datetime
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMenu, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
@@ -351,13 +351,30 @@ class MobilePage(Page):
         r3.addStretch(); self.v.addLayout(r3)
         self.apkv = QLabel(""); self.apkv.setObjectName("hint"); self.v.addWidget(self.apkv)
 
-        # تسجيل الحضور عبر صفحة ويب من جوال الموظف نفسه (بلا تطبيق) — منفصل عن تطبيق المدير أعلاه.
+        # تسجيل الحضور من جوال الموظف نفسه — بطريقتين: صفحة ويب (بلا تطبيق) أو تطبيق AUREX HR Checkin
+        # (APK مستقل بأيقونة خاصة، تفعيله بمسح QR من هون مباشرة). كلاهما يشترك بنفس جدول الأجهزة
+        # emp_devices وبنفس بصمة الحضور (source="mobile").
         ckf = QFrame(); ckf.setObjectName("card"); ckv = QVBoxLayout(ckf)
-        ckv.addWidget(QLabel(T("تسجيل حضور الموظفين عبر الجوال (بلا تطبيق)")))
+        ckv.addWidget(QLabel(T("تسجيل حضور الموظفين عبر الجوال")))
+        ckv.addWidget(QLabel(T("1) صفحة ويب (بلا تطبيق):")))
         self.checkin_url = QLabel(""); self.checkin_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.checkin_url.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.checkin_url)
         ck_hint = QLabel("اطلب من كل موظف فتح هذا الرابط من متصفح جواله مرة واحدة، ثم إدخال رقمه الوظيفي ورمزه الشخصي (عيّنه له من بطاقة الموظف ← تبويب «جوال الحضور»)، ثم فتح القفل ببصمة/وجه جواله. أول زيارة قد يُظهر المتصفح تحذير «الاتصال غير خاص» لأن شهادة الخادم ذاتية التوقيع — هذا متوقّع، والموظف يضغط «متابعة» أو «زيارة الموقع على أي حال».")
         ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); ckv.addWidget(ck_hint)
-        self.emp_devs = QListWidget(); self.emp_devs.setMaximumHeight(90); ckv.addWidget(QLabel("جوالات الحضور المرتبطة:")); ckv.addWidget(self.emp_devs)
+
+        ckv.addWidget(QLabel(T("2) تطبيق AUREX HR Checkin (APK مستقل):")))
+        qr_row = QHBoxLayout()
+        self.emp_pick = QComboBox(); qr_row.addWidget(self.emp_pick, 1)
+        b = QPushButton("📱 توليد QR تفعيل"); b.setProperty("perm", "automation"); b.clicked.connect(self.make_emp_qr); qr_row.addWidget(b)
+        ckv.addLayout(qr_row)
+        self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); ckv.addWidget(self.emp_qr_img)
+        self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); self.emp_qr_txt.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.emp_qr_txt)
+        ckv.addWidget(QLabel("ثبّت تطبيق AUREX HR Checkin بجوال الموظف، افتحه، واختر «مسح رمز QR» ليمسح الرمز الظاهر فوق (صالح 10 دقائق ولمرة واحدة) — فيُربط الجوال بسجل هذا الموظف تلقائياً بلا حاجة لإدخال أي رمز. بعدها يفتح الموظف التطبيق ويضغط تسجيل دخول/خروج، ويفتح القفل ببصمة/وجه جهازه."))
+        apkr = QHBoxLayout()
+        b = QPushButton("📦 نشر تحديث تطبيق الحضور (APK)"); b.setProperty("perm", "automation"); b.clicked.connect(self.publish_checkin_apk); apkr.addWidget(b)
+        apkr.addStretch(); ckv.addLayout(apkr)
+        self.checkin_apkv = QLabel(""); self.checkin_apkv.setObjectName("hint"); ckv.addWidget(self.checkin_apkv)
+
+        self.emp_devs = QListWidget(); self.emp_devs.setMaximumHeight(90); ckv.addWidget(QLabel("جوالات الحضور المرتبطة (الصفحة أو التطبيق معاً):")); ckv.addWidget(self.emp_devs)
         b = QPushButton("🗑 إلغاء ربط جوال الحضور المحدد"); b.setProperty("perm", "automation"); b.clicked.connect(self.revoke_emp_device); ckv.addWidget(b)
         self.v.addWidget(ckf)
 
@@ -373,6 +390,12 @@ class MobilePage(Page):
         self.addr.setText("%s:%d" % (mobile.lan_ip(), self.port.value()))
         v = r.setting("mobile_apk_version", ""); self.apkv.setText("نسخة التطبيق المنشورة للتحديث: %s" % (v or "لا يوجد"))
         self.checkin_url.setText("https://%s:%d/checkin" % (mobile.lan_ip(), self.port.value()))
+        v2 = r.setting("mobile_checkin_apk_version", ""); self.checkin_apkv.setText("نسخة تطبيق الحضور المنشورة للتحديث: %s" % (v2 or "لا يوجد"))
+        cur = self.emp_pick.currentData(); self.emp_pick.clear()
+        for e in r.employees():
+            self.emp_pick.addItem("%s — %s" % (e["code"], e["name_ar"]), e["id"])
+        if cur is not None and self.emp_pick.findData(cur) >= 0:
+            self.emp_pick.setCurrentIndex(self.emp_pick.findData(cur))
         self.tick()
 
     def tick(self):
@@ -481,6 +504,52 @@ class MobilePage(Page):
         did = self._id(self.emp_devs.currentItem()); s = self.srv()
         if did and s:
             s.state.revoke_emp(did); self.tick()
+
+    def make_emp_qr(self):
+        if not self.need("automation"):
+            return
+        if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
+            say(self, "فعّل الربط واحفظ أولاً.", True, "ربط الجوال"); return
+        eid = self.emp_pick.currentData()
+        if eid is None:
+            say(self, "اختر موظفاً أولاً.", True, "ربط الجوال"); return
+        name = self.emp_pick.currentText()
+        s = self.srv(); token = s.state.emp_qr_token(eid); payload = s.qr_payload_emp(token)
+        pm = None
+        try:
+            import qrcode
+            from PySide6.QtGui import QPixmap, QImage, QPainter, QColor
+            qr = qrcode.QRCode(border=2); qr.add_data(payload); qr.make(fit=True)
+            mat = qr.get_matrix(); n = len(mat); scale = max(1, 240 // n); size = n * scale
+            img = QImage(size, size, QImage.Format_RGB32); img.fill(QColor("white"))
+            p = QPainter(img); p.setPen(Qt.NoPen); p.setBrush(QColor("black"))
+            for y, row in enumerate(mat):
+                for x, dark in enumerate(row):
+                    if dark:
+                        p.drawRect(x * scale, y * scale, scale, scale)
+            p.end(); pm = QPixmap.fromImage(img)
+        except Exception:
+            pm = None
+        if pm and not pm.isNull():
+            self.emp_qr_img.setPixmap(pm.scaled(240, 240, Qt.KeepAspectRatio)); self.emp_qr_img.setToolTip(payload)
+        else:
+            self.emp_qr_img.setText(payload)
+        self.emp_qr_txt.setText("رمز تفعيل لموظف: %s — صالح 10 دقائق ولمرة واحدة." % name)
+        self.log("إنشاء QR تفعيل تطبيق حضور لموظف: %s" % name)
+
+    def publish_checkin_apk(self):
+        if not self.need("automation"):
+            return
+        import shutil
+        from .. import mobile
+        path, _ = QFileDialog.getOpenFileName(self, "اختر ملف تطبيق الحضور", "", "تطبيق أندرويد (*.apk)") if not pages.SYNC else ("", "")
+        if not path:
+            return
+        ver, ok = QInputDialog.getText(self, "نسخة تطبيق الحضور", "رقم النسخة (مثل 1.0.0):")
+        if not ok or not ver.strip():
+            return
+        shutil.copyfile(path, mobile.checkin_apk_path()); self.repo.set_setting("mobile_checkin_apk_version", ver.strip()); self.log("نشر تحديث تطبيق الحضور %s" % ver.strip())
+        self.refresh(); say(self, "نُشر التحديث. سيظهر لجوالات الحضور المرتبطة عند اتصالها.", False, "ربط الجوال")
 
     def publish_apk(self):
         if not self.need("automation"):
