@@ -1,8 +1,20 @@
-"""طبقة الاتصال: SQL Server عبر pyodbc في الإنتاج، وSQLite في الاختبارات المحلية فقط (نفس واجهة Db)."""
-import json, os, secrets, sqlite3, threading
+"""طبقة الاتصال: SQL Server عبر pyodbc في الإنتاج، وSQLite في الاختبارات المحلية فقط (نفس واجهة Db).
+
+إعادة كتابة طبقة الاتصال (كانون أول 2026): قبل هيك كل اتصال SQL Server كان اتصالاً واحداً فقط مشتركاً بين
+كل شاشات البرنامج وكل الاستعلامات (قراءة وكتابة)، محمي بقفل واحد (threading.RLock) — يعني أي استعلام بطيء
+(تقرير كبير، أو بطء مؤقت بالشبكة لسيرفر SQL) كان يوقف كل استعلام تاني بكل شاشة مفتوحة خلفه لحد ما يخلص،
+وهاد كان السبب الأساسي للبطء و"التعليق" (freeze) اللي كان يشتكي منه المستخدمون. الحل: مجمع اتصالات حقيقي
+(_ConnPool) بعدة اتصالات فعلية متوازية مع SQL Server، فالاستعلامات تتوزع وما تنتظر بعضها، مع مهلة زمنية لكل
+استعلام (query timeout) ومحاولة إعادة اتصال تلقائية لو انقطع اتصال معين بدل ما يعلّق البرنامج للأبد. واجهة
+Db (q/one/x/many/insert/tx/raw/lock) ما تغيّرت أبداً — كل الشاشات والاختبارات تشتغل بدون أي تعديل."""
+import json, os, queue, secrets, sqlite3, threading
 from contextlib import contextmanager
 
 DRIVERS = ("ODBC Driver 18 for SQL Server", "ODBC Driver 17 for SQL Server", "SQL Server Native Client 11.0", "SQL Server")
+
+POOL_SIZE = int(os.environ.get("ZK_DB_POOL_SIZE", "6") or 6)           # عدد الاتصالات الفعلية المتوازية مع SQL Server
+QUERY_TIMEOUT = int(os.environ.get("ZK_DB_QUERY_TIMEOUT", "20") or 20)  # ثانية: مهلة أي استعلام مفرد قبل ما يرمي خطأ بدل ما يعلّق للأبد
+POOL_WAIT = int(os.environ.get("ZK_DB_POOL_WAIT", "30") or 30)          # ثانية: أقصى انتظار لدور اتصال لو كل المجمع مشغول فعلياً
 
 
 def pick_driver():
@@ -23,19 +35,104 @@ def conn_string(server, database, login=None, password=None, trusted=False):
     return s + "APP=ZKAttendancePro;"
 
 
+class _ConnPool:
+    """مجمع اتصالات SQL Server الفعلي: يفتح حتى `size` اتصالات حقيقية ويوزّعها على الاستعلامات بدل تسلسلها
+    كلها خلف اتصال وحيد. اتصال ينقطع (خطأ شبكة/إعادة تشغيل سيرفر) يُستبدل تلقائياً باتصال جديد بدل ما يبقى
+    معطوباً بالمجمع ويفشل كل استعلام بعده. كل اتصال يحمل مهلة استعلام (query timeout) فعلية."""
+
+    def __init__(self, connstr, size=POOL_SIZE, query_timeout=QUERY_TIMEOUT):
+        self.connstr, self.size, self.query_timeout = connstr, size, query_timeout
+        self._q = queue.Queue()
+        self._made = 0
+        self._guard = threading.Lock()
+
+    def _new_conn(self):
+        import pyodbc
+        c = pyodbc.connect(self.connstr, autocommit=False, timeout=15)
+        try:
+            c.timeout = self.query_timeout
+        except Exception:
+            pass
+        return c
+
+    def _get(self):
+        try:
+            return self._q.get_nowait()
+        except queue.Empty:
+            with self._guard:
+                if self._made < self.size:
+                    self._made += 1
+                    try:
+                        return self._new_conn()
+                    except Exception:
+                        self._made -= 1
+                        raise
+        try:
+            return self._q.get(timeout=POOL_WAIT)
+        except queue.Empty:
+            raise RuntimeError("كل اتصالات قاعدة البيانات مشغولة حالياً — حاول بعد قليل")
+
+    def _release(self, c, broken):
+        if broken:
+            try:
+                c.close()
+            except Exception:
+                pass
+            with self._guard:
+                self._made -= 1
+            return
+        self._q.put(c)
+
+    @contextmanager
+    def borrow(self):
+        c, broken = self._get(), False
+        try:
+            yield c
+        except Exception:
+            try:
+                c.rollback()
+            except Exception:
+                broken = True
+            raise
+        finally:
+            self._release(c, broken)
+
+    def closeall(self):
+        with self._guard:
+            while True:
+                try:
+                    self._q.get_nowait().close()
+                except queue.Empty:
+                    break
+                except Exception:
+                    pass
+            self._made = 0
+
+
 class Db:
     """واجهة موحّدة: q(sql, params) -> list[dict]، x(sql, params) -> عدد الصفوف، insert(table, data) -> id.
-    استعلامات المشروع تستعمل علامات ? وSQL قياسي فقط (بلا LIMIT/TOP) ليعمل على المحرّكين."""
+    استعلامات المشروع تستعمل علامات ? وSQL قياسي فقط (بلا LIMIT/TOP) ليعمل على المحرّكين.
+    SQLite: اتصال واحد محلي (ملف) محمي بقفل، تماماً كالسابق — هذا مش مصدر البطء ولا داعي لتعقيده.
+    SQL Server: مجمع اتصالات حقيقي (self._pool)؛ self.raw يبقى اتصالاً مخصّصاً صالحاً للعمليات الإدارية
+    القديمة اللي تحتاج وصولاً مباشراً (مثل backup.restore)، لكن كل استعلام عادي (q/x/insert/many) يمرّ عبر
+    المجمع فيتوازى بدل ما ينتظر خلف اتصال واحد."""
 
-    def __init__(self, raw, kind):
+    def __init__(self, raw, kind, pool=None):
         self.raw, self.kind = raw, kind
         self.lock = threading.RLock()
+        self._pool = pool
+        self._local = threading.local()
 
     # -------- إنشاء
     @classmethod
     def mssql(cls, connstr):
         import pyodbc
-        return cls(pyodbc.connect(connstr, autocommit=False, timeout=15), "mssql")
+        raw = pyodbc.connect(connstr, autocommit=False, timeout=15)
+        try:
+            raw.timeout = QUERY_TIMEOUT
+        except Exception:
+            pass
+        return cls(raw, "mssql", _ConnPool(connstr))
 
     @classmethod
     def sqlite(cls, path=":memory:"):
@@ -43,10 +140,25 @@ class Db:
         c.execute("PRAGMA foreign_keys=ON")
         return cls(c, "sqlite")
 
+    # -------- اتصال العملية الحالية: مجمّع لـ SQL Server (أو الاتصال المثبّت على المعاملة الجارية)، والاتصال
+    # الوحيد لـ SQLite تماماً كالسابق.
+    @contextmanager
+    def _conn(self):
+        if self._pool is None:                      # SQLite: سلوك مطابق تماماً للسابق
+            with self.lock:
+                yield self.raw
+            return
+        pinned = getattr(self._local, "tx_conn", None)
+        if pinned is not None:                       # داخل with db.tx(): نفس الاتصال طوال المعاملة
+            yield pinned
+            return
+        with self._pool.borrow() as c:
+            yield c
+
     # -------- تنفيذ
     def q(self, sql, params=()):
-        with self.lock:
-            cur = self.raw.cursor()
+        with self._conn() as conn:
+            cur = conn.cursor()
             cur.execute(sql, tuple(params))
             if cur.description is None:
                 return []
@@ -58,11 +170,11 @@ class Db:
         return r[0] if r else None
 
     def x(self, sql, params=()):
-        with self.lock:
-            cur = self.raw.cursor()
+        with self._conn() as conn:
+            cur = conn.cursor()
             cur.execute(sql, tuple(params))
             n = cur.rowcount
-            self.raw.commit()
+            conn.commit()
             return n
 
     def many(self, sql, rows):
@@ -70,15 +182,15 @@ class Db:
         rows = [tuple(r) for r in rows]
         if not rows:
             return 0
-        with self.lock:
-            cur = self.raw.cursor()
+        with self._conn() as conn:
+            cur = conn.cursor()
             try:
                 if self.kind == "mssql":
                     cur.fast_executemany = True
                 cur.executemany(sql, rows)
-                self.raw.commit()
+                conn.commit()
             except Exception:
-                self.raw.rollback()
+                conn.rollback()
                 raise
             return len(rows)
 
@@ -86,8 +198,8 @@ class Db:
         cols = list(data)
         marks = ",".join("?" * len(cols))
         sql = "INSERT INTO %s(%s) VALUES(%s)" % (table, ",".join(cols), marks)
-        with self.lock:
-            cur = self.raw.cursor()
+        with self._conn() as conn:
+            cur = conn.cursor()
             if self.kind == "mssql":
                 cur.execute("SET NOCOUNT ON; " + sql + "; SELECT CAST(SCOPE_IDENTITY() AS INT);", tuple(data[c] for c in cols))
                 row = cur.fetchone()
@@ -95,25 +207,40 @@ class Db:
             else:
                 cur.execute(sql, tuple(data[c] for c in cols))
                 new_id = cur.lastrowid
-            self.raw.commit()
+            conn.commit()
             return new_id
 
     @contextmanager
     def tx(self):
-        """مجموعة عمليات ذرّية: كلها أو لا شيء."""
-        with self.lock:
+        """مجموعة عمليات ذرّية: كلها أو لا شيء. لـ SQL Server: تُثبَّت اتصال واحد من المجمع طوال المعاملة
+        (بنفس الخيط) فكل نداء q/x/insert داخل الكتلة يستعمل نفس الاتصال والمعاملة الحقيقية."""
+        if self._pool is None:                       # SQLite: مطابق تماماً للسابق
+            with self.lock:
+                try:
+                    yield self
+                    self.raw.commit()
+                except Exception:
+                    self.raw.rollback()
+                    raise
+            return
+        with self._pool.borrow() as conn:
+            self._local.tx_conn = conn
             try:
                 yield self
-                self.raw.commit()
+                conn.commit()
             except Exception:
-                self.raw.rollback()
+                conn.rollback()
                 raise
+            finally:
+                self._local.tx_conn = None
 
     def close(self):
         try:
             self.raw.close()
         except Exception:
             pass
+        if self._pool is not None:
+            self._pool.closeall()
 
 
 # ------------------------------------------------------------------ تجهيز قاعدة جديدة (يعمل بصلاحية مدير مرة واحدة)

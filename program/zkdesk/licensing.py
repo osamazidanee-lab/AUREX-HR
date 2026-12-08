@@ -1,9 +1,15 @@
 """الترخيص في نسخة سطح المكتب: كود تفعيل واحد يُستعمل مرة واحدة.
 الترخيص يُحفظ في ملف license.dat داخل مجلد بيانات البرنامج ويحذفه المزيل؛ والرقم التسلسلي المستهلك يبقى مسجلاً خارجه (consumed)
-فلا يمكن إعادة استعمال الكود نفسه بعد حذف البرنامج وتنزيله من جديد."""
+فلا يمكن إعادة استعمال الكود نفسه بعد حذف البرنامج وتنزيله من جديد.
+
+REACTIVATION_EPOCH: رقم إصدار "موجة إعادة التفعيل". أي زيادة فيه (مثل التحديث الحالي) تجبر كل الأجهزة — حتى
+المرخّصة فعلياً من قبل — على إعادة إدخال كود تفعيل جديد مرة واحدة فقط عند أول تشغيل لهذا الإصدار، ثم ما يعاود
+يطلب منهم شيء لحد ما يترفع الرقم مرة ثانية بالمستقبل."""
 import os, time
 from zkapp import license as lic, licformat as lf
 from . import consumed
+
+REACTIVATION_EPOCH = 1  # رفعه بأي تحديث مستقبلي = إجبار كل الأجهزة على إعادة تفعيل جديدة مرة واحدة
 
 
 class Licensing:
@@ -34,6 +40,10 @@ class Licensing:
         if not key:
             self.info = None
             return False, "البرنامج غير مفعّل"
+        done_epoch = int(self._get("react_epoch", "0") or 0)
+        if done_epoch < REACTIVATION_EPOCH:
+            self.info = None
+            return False, "صدر تحديث مهم على نظام التفعيل — رجاءً أدخل كود تفعيل جديد (مرة واحدة فقط) لمتابعة استعمال البرنامج."
         ok, msg, info = lic.parse(key)
         self.info = info if ok else None
         if not ok and ("يطابق مفتاح" in msg or "مفتاح مدير تراخيص مختلف" in msg):
@@ -66,6 +76,7 @@ class Licensing:
         consumed.mark(mid, info["serial"])
         now = int(time.time())
         self._put("last_seen", now)
+        self._put("react_epoch", REACTIVATION_EPOCH)
         lic._touch_seen(now)
         return self.status()
 
