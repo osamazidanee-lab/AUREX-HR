@@ -612,6 +612,9 @@ class EmployeeCardDialog(QDialog):
         # للذهاب لصفحة الأجهزة. تظهر فقط لمن يملك صلاحية "devices.ops" وعند وجود جهاز واحد على الأقل مسجَّل.
         if can_devices and repo.devices():
             top.addWidget(btn("🔄 سحب من جهاز البصمة", self.pull_device))
+        # اختصار إضافة سلفة لهذا الموظف مباشرة من بطاقته (بدل الذهاب لصفحة السلف والقروض) — طلب المستخدم
+        if can_salary:
+            top.addWidget(btn("➕ سلفة جديدة", self.add_loan))
         v.addLayout(top)
         self.grid = QGridLayout(); self.grid.setSpacing(12); v.addLayout(self.grid, 1)
         self.net = QLabel(); self.net.setObjectName("title"); self.net.setAlignment(Qt.AlignCenter); v.addWidget(self.net)
@@ -638,6 +641,11 @@ class EmployeeCardDialog(QDialog):
             return
         self.idx = new_idx; self.emp = self.rows[self.idx]
         self._update_header(); self.load()
+
+    def add_loan(self):
+        from .hr_pages import LoanDialog
+        if LoanDialog(self.repo, emp_id=self.emp["id"]).exec() == QDialog.Accepted:
+            self.load()
 
     def pull_device(self):
         """سحب بصمات هذا الموظف تحديداً من جهاز البصمة مباشرة (نفس عملية "سحب الحضور" بصفحة الأجهزة،
@@ -1464,8 +1472,9 @@ class AttendanceSearchPage(Page):
         q = self.search.text().strip()
         cur = self.emp.currentData(); self.emp.blockSignals(True); self.emp.clear()
         self.emp.addItem(T("كل الموظفين (سجل عام)"), None)
+        ql = q.lower()
         for e in self.repo.employees():
-            if not q or q in (e.get("name") or "") or q in str(e.get("code") or ""):
+            if not q or ql in (e.get("name") or "").lower() or q in str(e.get("code") or "") or q in (e.get("phone") or ""):
                 self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
         self.emp.setCurrentIndex(max(self.emp.findData(cur), 0)); self.emp.blockSignals(False)
         self.refresh()

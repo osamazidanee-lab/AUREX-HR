@@ -1,7 +1,7 @@
 """الموارد البشرية والإدارة: الإجازات، السلف، المكافآت/الخصومات/الإضافي، المستخدمون والصلاحيات، سجل التدقيق، قواعد الرواتب."""
 from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from .. import attendance as A, perms
 from .pages import Page, ar, ask, btn, card, export_table, fill, fit_window, make_table, month_choices, run_bg, rtl_form, say
@@ -12,12 +12,21 @@ STATUS_AR = {"pending": "بانتظار الاعتماد", "approved": "معتم
 STATUS_COL = {"pending": "#ca8a04", "approved": "#16a34a", "rejected": "#dc2626"}
 
 
+SEARCH_ROLE = Qt.UserRole + 100  # نص بحث مركَّب (الاسم + الرقم + الهاتف) مخفي عن العرض، يُستخدم فقط لمطابقة الإكمال التلقائي
+
+
 def emp_combo(repo, allow_all=False, active_only=True):
-    c = QComboBox()
+    """قائمة اختيار موظف قابلة للبحث بالاسم أو الرقم أو رقم الهاتف أثناء الكتابة — طلب المستخدم: نفس
+    البحث الموجود بفهرس الموظفين يكون متاحاً بكل الأقسام (الإجازات، السلف، المكافآت والخصومات، ...)."""
+    c = QComboBox(); c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
     if allow_all:
         c.addItem("كل الموظفين", None)
     for e in repo.employees(active_only=active_only):
         c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+        c.setItemData(c.count() - 1, " ".join((e["code"], e["name"], e.get("name_en", ""), e.get("phone", ""))), SEARCH_ROLE)
+    cpl = QCompleter(c.model(), c)
+    cpl.setCompletionRole(SEARCH_ROLE); cpl.setFilterMode(Qt.MatchContains); cpl.setCaseSensitivity(Qt.CaseInsensitive)
+    c.setCompleter(cpl)
     return c
 
 
@@ -110,9 +119,16 @@ class LeavesPage(Page):
 
 # ------------------------------------------------------------------ السلف
 class LoanDialog(QDialog):
-    def __init__(self, repo):
+    def __init__(self, repo, emp_id=None):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("سلفة / قرض")); fit_window(self, 400, 280, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self))
-        self.emp = emp_combo(repo); self.amount, self.inst = QDoubleSpinBox(), QDoubleSpinBox()
+        self.emp = emp_combo(repo)
+        if emp_id is not None:
+            # فتح من بطاقة الموظف مباشرة (زر "➕ سلفة جديدة") — الموظف محدَّد مسبقاً وثابت
+            i = self.emp.findData(emp_id)
+            if i >= 0:
+                self.emp.setCurrentIndex(i)
+            self.emp.setEnabled(False)
+        self.amount, self.inst = QDoubleSpinBox(), QDoubleSpinBox()
         for w in (self.amount, self.inst):
             w.setMaximum(10 ** 7); w.setDecimals(2)
         self.m = QComboBox(); t0 = date.today().replace(day=1); ms = []
