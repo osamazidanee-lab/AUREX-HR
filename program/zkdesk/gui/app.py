@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.57"
+VERSION = "5.3.58"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -470,7 +470,9 @@ class MainWindow(QMainWindow):
                     self.open("departments"); dp = self.pages["departments"]
                     for row_i, r in enumerate(dp.rows):
                         if r[0] == d["id"]:
-                            dp.t.selectRow(row_i)
+                            # selectRow() وحدها تُلوّن الصف لكن لا تُحرّك currentIndex() بالضرورة؛
+                            # setCurrentCell() تضمن current row فعلياً (يفيد أي كود/اختبار يعتمد عليه لاحقاً)
+                            dp.t.setCurrentCell(row_i, 0); dp.t.selectRow(row_i)
                             break
                     return
         if "employees" not in self.pages:
