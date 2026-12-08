@@ -7,6 +7,22 @@ def to_csv(path, headers, rows):
         w = csv.writer(f); w.writerow(headers); w.writerows(rows)
 
 
+def from_xlsx(path):
+    """يقرأ أول ورقة من ملف Excel ويعيد (headers, rows) — rows قائمة صفوف (تسلسل قيم) بترتيب الأعمدة،
+    تُستعمل لاستيراد بيانات الموظفين. القيم الفارغة تُعاد كسلسلة نصية فارغة لتبسيط المعالجة لاحقاً."""
+    from openpyxl import load_workbook
+    wb = load_workbook(path, read_only=True, data_only=True)
+    ws = wb.active
+    it = ws.iter_rows(values_only=True)
+    headers = ["" if h is None else str(h).strip() for h in next(it, [])]
+    rows = []
+    for r in it:
+        if r is None or all(v is None or str(v).strip() == "" for v in r):
+            continue  # تجاهل الصفوف الفارغة تماماً
+        rows.append(["" if v is None else v for v in r])
+    return headers, rows
+
+
 def to_xlsx(path, headers, rows, title="تقرير"):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill

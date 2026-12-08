@@ -737,6 +737,19 @@ class EmployeeCardDialog(QDialog):
         self.net.setText("صافي الراتب لهذا الشهر:  %s" % hide(c["net"]))
 
 
+# تصدير/استيراد شامل لكل الموظفين (وليس فقط أعمدة الجدول المعروضة) — طلب المستخدم: "تصدير إكسل يكون
+# زر لكامل الموظفين أو استيراد إكسل". القسم والوردية يُصدَّران/يُستوردان بالاسم (وليس المعرّف الداخلي)
+# ليبقى الملف قابلاً للقراءة والتعديل يدوياً من قِبَل المستخدم.
+EMP_XLSX_FIELDS = [
+    ("code", "رقم الموظف"), ("name_ar", "الاسم"), ("name_en", "الاسم EN"), ("dept", "القسم"), ("job_title", "المسمى الوظيفي"),
+    ("shift", "الوردية"), ("hire_date", "تاريخ التعيين (yyyy-mm-dd)"), ("salary_type", "نوع الراتب (monthly/hourly)"),
+    ("phone", "الهاتف"), ("national_id", "رقم الهوية"), ("email", "البريد الإلكتروني"),
+    ("base_salary", "الراتب الأساسي الشهري"), ("hourly_rate", "أجر الساعة"),
+    ("bank_name", "اسم البنك"), ("bank_account", "رقم الحساب"), ("bank_iban", "آيبان"), ("bank_address", "عنوان البنك"),
+    ("address", "العنوان"), ("notes", "ملاحظات"), ("active", "نشط (1/0)"),
+]
+
+
 class EmployeesPage(Page):
     # رقم البصمة (device_uid) صار عمود ظاهر هون — طلب المستخدم المباشر: "بدي رقم الموظف واسمه ورقم
     # البصمة... يكون موجود بأي مكان" — كان مخزَّناً فقط (يُعدَّل من نافذة تعديل الموظف) بلا أي مكان يعرضه.
@@ -752,7 +765,8 @@ class EmployeesPage(Page):
         self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card); self.v.addWidget(self.t, 1)
         row = QHBoxLayout()
         for text, fn, pm in (("📇 بطاقة الموظف", self.on_card, None), ("➕ إضافة", self.on_add, "employees.edit"), ("✏️ تعديل", self.on_edit, "employees.edit"), ("⏸ تعطيل / تفعيل", self.on_toggle, "employees.edit"),
-                             ("🗑 حذف", self.on_del, "employees.edit"), ("📤 تصدير", self.on_export, "export")):
+                             ("🗑 حذف", self.on_del, "employees.edit"), ("📤 تصدير", self.on_export, "export"),
+                             ("📥 تصدير كامل Excel", self.on_export_full, "export"), ("📩 استيراد Excel", self.on_import_xlsx, "employees.edit")):
             row.addWidget(btn(text, fn, perm=pm))
         self.count = QLabel(""); row.addStretch(); row.addWidget(self.count); self.v.addLayout(row)
         self.rows = []; self._fill_depts(); self.refresh()
@@ -809,6 +823,72 @@ class EmployeesPage(Page):
 
     def on_export(self):
         export_table(self, "قائمة الموظفين", self.HEAD, [[self.t.item(i, j).text() for j in range(self.t.columnCount())] for i in range(self.t.rowCount())], "employees")
+
+    def on_export_full(self):
+        """تصدير Excel لكامل بيانات كل الموظفين (نشطين ومعطَّلين) — أعمدة كاملة (بنك، هوية، ...) تصلح
+        للاستيراد لاحقاً بنفس الصيغة، وليس فقط الأعمدة الظاهرة بالجدول — طلب المستخدم المباشر."""
+        if not self.need("export"):
+            return
+        dn = {d["id"]: d["name_ar"] for d in self.repo.departments()}; sn = {s["id"]: s["name"] for s in self.repo.shifts()}
+        heads = [h for _, h in EMP_XLSX_FIELDS]
+        rows = []
+        for e in self.repo.employees(active_only=False):
+            vals = dict(e, dept=dn.get(e.get("dept_id"), ""), shift=sn.get(e.get("shift_id"), ""), active=1 if e.get("active") else 0)
+            rows.append([vals.get(k, "") for k, _ in EMP_XLSX_FIELDS])
+        export_xlsx(self, "كل الموظفين", heads, rows, "employees_full")
+
+    def on_import_xlsx(self):
+        """استيراد Excel لكامل الموظفين (نفس صيغة التصدير الكامل أعلاه): يُحدِّث الموظف إن كان رقمه
+        (code) موجوداً مسبقاً، أو يضيفه جديداً إن لم يكن — طلب المستخدم المباشر "استيراد إكسل"."""
+        if not self.need("employees.edit"):
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "استيراد Excel", "", "Excel (*.xlsx)")
+        if not path:
+            return
+        try:
+            headers, rows = export.from_xlsx(path)
+        except Exception as e:
+            return say(self, "تعذّر فتح الملف: %s" % e, True)
+        hmap = {h.strip(): k for k, h in EMP_XLSX_FIELDS}
+        cols = [hmap.get(h) for h in headers]          # فهرس عمود → اسم الحقل (أو None لعمود غير معروف)
+        if "code" not in cols:
+            return say(self, "لم يُعثر على عمود «رقم الموظف» بالملف — تأكد أن الملف بنفس صيغة «تصدير كامل Excel».", True)
+        dept_ids = {d["name_ar"]: d["id"] for d in self.repo.departments()}
+        shift_ids = {s["name"]: s["id"] for s in self.repo.shifts()}
+        added, updated, failed = 0, 0, []
+        for r in rows:
+            d = {cols[i]: r[i] for i in range(min(len(cols), len(r))) if cols[i]}
+            code = str(d.pop("code", "")).strip()
+            if not code:
+                continue
+            dept_name = d.pop("dept", ""); shift_name = d.pop("shift", "")
+            if dept_name:
+                d["dept_id"] = dept_ids.get(str(dept_name).strip())
+            if shift_name:
+                d["shift_id"] = shift_ids.get(str(shift_name).strip())
+            for num_k in ("base_salary", "hourly_rate"):
+                if d.get(num_k) not in (None, ""):
+                    try:
+                        d[num_k] = float(d[num_k])
+                    except (TypeError, ValueError):
+                        d.pop(num_k, None)
+            if "active" in d:
+                d["active"] = 1 if str(d["active"]).strip() in ("1", "1.0", "نشط", "true", "True") else 0
+            d = {k: v for k, v in d.items() if v is not None}
+            existing = next((e for e in self.repo.employees(active_only=False) if e["code"] == code), None)
+            try:
+                if existing:
+                    self.repo.update_employee(existing["id"], **d); updated += 1
+                else:
+                    self.repo.add_employee(code=code, **d); added += 1
+            except Exception as e:
+                failed.append("%s: %s" % (code, e))
+        self.log("استيراد Excel للموظفين (إضافة %d، تحديث %d، فشل %d)" % (added, updated, len(failed)))
+        self.refresh()
+        msg = "تم: إضافة %d موظف، تحديث %d موظف." % (added, updated)
+        if failed:
+            msg += "\n\nتعذّر استيراد %d صف:\n%s" % (len(failed), "\n".join(failed[:10]))
+        say(self, msg, bool(failed))
 
 
 # ------------------------------------------------------------------ الأقسام والورديات
