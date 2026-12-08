@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.60"
+VERSION = "5.3.61"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -656,7 +656,7 @@ class MainWindow(QMainWindow):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
             if not allowed:
                 return None
-            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:700;color:#475569"); gl.addWidget(lab)
+            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:700;color:#6b4536"); gl.addWidget(lab)
             # FlowLayout لا QHBoxLayout: صف ثابت بلا التفاف كان يقصّ (يخفي) آخر بلاطة أو أكثر من المجموعة.
             row = FlowLayout(margin=0, hspacing=12, vspacing=12)
             for k in allowed:
@@ -681,7 +681,7 @@ class MainWindow(QMainWindow):
         """عمود أرصدة الإجازات لأوّل 5 موظفين نشطين (السنة الحالية) — جزء من صف العمليات السريع بالرئيسية."""
         from datetime import date
         f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(10, 6, 10, 8); gl.setSpacing(3)
-        lab = QLabel(T("📅 أرصدة الإجازات")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#475569"); gl.addWidget(lab)
+        lab = QLabel(T("📅 أرصدة الإجازات")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#6b4536"); gl.addWidget(lab)
         try:
             emps = [e for e in self.repo.employees() if e.get("active", 1)][:5]
         except Exception:
@@ -706,7 +706,7 @@ class MainWindow(QMainWindow):
         """عمود حالة الأجهزة (متصل تقريباً = سُحب منه خلال 24 ساعة) — جزء من صف العمليات السريع بالرئيسية."""
         import datetime as _dt
         f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(10, 6, 10, 8); gl.setSpacing(3)
-        lab = QLabel(T("🔌 حالة الأجهزة")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#475569"); gl.addWidget(lab)
+        lab = QLabel(T("🔌 حالة الأجهزة")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#6b4536"); gl.addWidget(lab)
         try:
             devs = self.repo.devices()
         except Exception:

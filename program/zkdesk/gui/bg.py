@@ -7,9 +7,9 @@ from . import theme
 
 # لوحات ألوان لكل قسم: [الأساس، 4 كرات لونية]
 PALETTES = {
-    # الرئيسية: ألوان باستيل ناعمة (بنفسجي/وردي/سماوي) بدل التدرّج الداكن الصاخب القديم — حسب تصميم
-    # "زجاجي باستيل" اللي اختاره المستخدم من 3 مقترحات أُرسلت له كصور.
-    "home": ["#f3e7d4", "#c9a06e", "#f472b6", "#67e8f9", "#d9b98a"],
+    # الرئيسية: كرات ضوئية بلون "الفينيق البرونزي" (نفس تدرّج شعار AUREX HR) بدل الكرات البنفسجية/
+    # الوردية/السماوية القديمة اللي ما كان لها أي علاقة بألوان الشعار.
+    "home": ["#f3ece1", "#c9a08c", "#a4725b", "#d9b08f", "#8f5f4b"],
     "employees": ["#0a1233", "#3b82f6", "#b9875a", "#06b6d4", "#22d3ee"],
     "departments": ["#101436", "#ac7d45", "#b9875a", "#0ea5e9", "#f472b6"],
     "shifts": ["#0c1432", "#0ea5e9", "#ac7d45", "#22d3ee", "#c9a06e"],
@@ -112,12 +112,15 @@ class GlassTile(QAbstractButton):
         hv = self.hover; down = self.isDown()
         r = QRectF(self.rect()).adjusted(3, 3 - hv * 2, -3, -3 - hv * 2 + (2 if down else 0))
         path = QPainterPath(); path.addRoundedRect(r, 16, 16)
-        bg = QLinearGradient(r.topLeft(), r.bottomRight()); bg.setColorAt(0, QColor(255, 255, 255, int(215 + 30 * hv))); bg.setColorAt(1, QColor(238, 242, 255, int(170 + 60 * hv)))
+        # تدرّج البلاطة نفسه صار عاجي دافئ بدل الأبيض المائل للبنفسجي (indigo-50) القديم، وحدّ المرور
+        # صار برونزياً (يطابق لون شعار الفينيق) بدل الحدّ البنفسجي (indigo-500) اللي ما كان له علاقة
+        # بهوية البرنامج.
+        bg = QLinearGradient(r.topLeft(), r.bottomRight()); bg.setColorAt(0, QColor(255, 255, 255, int(215 + 30 * hv))); bg.setColorAt(1, QColor(246, 239, 230, int(180 + 55 * hv)))
         p.fillPath(path, bg)
         # توهّج لوني خفيف عند المرور
         if hv > 0:
             glow = QRadialGradient(r.center().x(), r.top() + 28, r.width() * .8); gc = QColor(self.c1); gc.setAlpha(int(70 * hv)); glow.setColorAt(0, gc); glow.setColorAt(1, QColor(0, 0, 0, 0)); p.fillPath(path, glow)
-        pen = QPen(QColor(99, 102, 241, int(60 + 120 * hv))); pen.setWidthF(1.1); p.setPen(pen); p.drawPath(path)
+        pen = QPen(QColor(164, 114, 91, int(70 + 120 * hv))); pen.setWidthF(1.1); p.setPen(pen); p.drawPath(path)
         # شارة الأيقونة: حجم مصغّر وثابت (لا يتبع مقاس النافذة بعد اليوم).
         sz = max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 10 * self.scale, sz, sz)
         bp = QPainterPath(); bp.addRoundedRect(badge, 13, 13)
