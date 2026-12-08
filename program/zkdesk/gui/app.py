@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.54"
+VERSION = "5.3.55"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -353,6 +353,7 @@ class MainWindow(QMainWindow):
     def __init__(self, repo, lc, user):
         super().__init__()
         self.repo, self.lc, self.user = repo, lc, user
+        pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
         self.granted = perms.parse(user)
         self.setWindowTitle("AUREX HR %s - %s" % (VERSION, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)

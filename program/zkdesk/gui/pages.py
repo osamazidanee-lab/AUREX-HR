@@ -16,6 +16,31 @@ STATUS_COL = {"leave": "#0d9488", "unpaid": "#d97706", "present": "#16a34a", "la
 
 LAST_MSG = []
 
+_ACTIVE_REPO = None  # يُضبط مرّة من MainWindow عند تسجيل الدخول؛ يسمح لدوال التصدير المستقلة (_table_html/save_slip)
+                      # بقراءة بيانات الشركة (اسم/شعار) من صفحة "بيانات الشركة" بلا تمرير repo بكل استدعاء تصدير بالبرنامج
+
+
+def set_active_repo(repo):
+    global _ACTIVE_REPO
+    _ACTIVE_REPO = repo
+
+
+def _company_brand_html():
+    """شعار الشركة + اسمها (من صفحة "بيانات الشركة") كسطر HTML جاهز لرأس أي تقرير/قسيمة PDF. فارغ لو ما
+    حُفظ شيء بعد — كانت هذه البيانات تُحفظ بصفحتها فقط بلا أي استعمال فعلي بالتقارير أو القسائم، رغم أن
+    نص الصفحة نفسه يقول صراحة إنها "تظهر لاحقاً في رأس التقارير وقسائم الرواتب"."""
+    if _ACTIVE_REPO is None:
+        return "", ""
+    name = _ACTIVE_REPO.setting("company_name", "") or ""
+    try:
+        from .sys_pages import company_logo_path
+        from PySide6.QtCore import QUrl
+        p = company_logo_path()
+        img = "<img src='%s' height='48'>" % QUrl.fromLocalFile(p).toString() if p else ""
+    except Exception:
+        img = ""
+    return img, name
+
 
 def fit_window(widget, want_w, want_h, margin=48, min_w=1000, min_h=620, cap_max=True):
     """يحسب مقاس النافذة ومكانها حسب شاشة المستخدم الفعلية (بدقتها الحقيقية) بدل مقاس ثابت قد يكبر الشاشة
@@ -174,7 +199,9 @@ def QApplication_restore():
 # ------------------------------------------------------------------ تصدير
 def _table_html(title, headers, rows):
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
-    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:9pt'><h2 style='color:#2b3a8c'>%s</h2><p>%s &mdash; Osama Zidan IT &amp; Communication Technology</p>" % (esc(title), datetime.now().strftime("%Y-%m-%d %H:%M"))
+    img, cname = _company_brand_html()
+    head = "<table width='100%%' style='margin-bottom:4px'><tr><td>%s</td><td align='right'><h2 style='color:#2b3a8c;margin:0'>%s</h2></td></tr></table>" % (img, esc(cname)) if (img or cname) else ""
+    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:9pt'>%s<h2 style='color:#2b3a8c'>%s</h2><p>%s &mdash; Osama Zidan IT &amp; Communication Technology</p>" % (head, esc(title), datetime.now().strftime("%Y-%m-%d %H:%M"))
     html += "<table border='1' cellspacing='0' cellpadding='4' width='100%'><tr style='background:#2b3a8c;color:white'>" + "".join("<th>%s</th>" % esc(h) for h in headers) + "</tr>"
     for r in rows:
         html += "<tr>" + "".join("<td align='center'>%s</td>" % esc(c) for c in r) + "</tr>"
@@ -1997,7 +2024,10 @@ def _slip_rows(x):
 def save_slip(path, month, x, company=""):
     e, s, p = x["emp"], x["s"], x["pay"]
     rows = _slip_rows(x)
-    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt'><h2 style='color:#2b3a8c'>قسيمة راتب — %s</h2><p>%s</p>" % (month, company)
+    img, cname = _company_brand_html()
+    company = cname or company  # اسم الشركة من "بيانات الشركة" أولى من اسم الترخيص لو انحفظ
+    head = "<table width='100%%'><tr><td>%s</td></tr></table>" % img if img else ""
+    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt'>%s<h2 style='color:#2b3a8c'>قسيمة راتب — %s</h2><p>%s</p>" % (head, month, company)
     html += "<p><b>الموظف:</b> %s (%s) &nbsp; <b>المسمى:</b> %s</p><p>أيام الحضور %d | الغياب %d | إجازات %d | التأخير %d دقيقة | الساعات %g | الإضافي %g</p>" % (
         e["name"], e["code"], e["job_title"], s["present"], s["absent"], s["leave_days"] + s["unpaid_days"], s["late_min"], s["hours"], s["ot"])
     html += "<table border='1' cellspacing='0' cellpadding='6' width='100%'><tr style='background:#2b3a8c;color:white'><th>البند</th><th>المبلغ</th></tr>"

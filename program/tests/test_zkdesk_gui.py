@@ -94,6 +94,14 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     pp = w.page("payroll"); pp.refresh(); assert pp.t.rowCount() == 2 and pp.t.columnCount() == 17
     out = str(tmp_path / "r.pdf"); pages.save_pdf(out, "تقرير", pp.HEAD, pp.data); import os; assert os.path.getsize(out) > 500
     sl = str(tmp_path / "slip.pdf"); pages.save_slip(sl, date.today().strftime("%Y-%m"), pp.res[0], "شركة"); assert os.path.getsize(sl) > 500
+    # بيانات الشركة (اسم/شعار) المحفوظة بصفحة "بيانات الشركة" لازم تنعكس فعلياً برأس أي تقرير/قسيمة PDF
+    # (كانت تُحفظ بصفحتها بلا أي استعمال حقيقي بالتصدير رغم أن الصفحة نفسها تَعِد بذلك).
+    repo.set_setting("company_name", "شركة الاختبار المحدودة")
+    img_html, cname_html = pages._company_brand_html()
+    assert cname_html == "شركة الاختبار المحدودة"
+    assert "شركة الاختبار المحدودة" in pages._table_html("تقرير", pp.HEAD, pp.data)
+    out2 = str(tmp_path / "r2.pdf"); pages.save_pdf(out2, "تقرير", pp.HEAD, pp.data); assert os.path.getsize(out2) > 500
+    sl2 = str(tmp_path / "slip2.pdf"); pages.save_slip(sl2, date.today().strftime("%Y-%m"), pp.res[0]); assert os.path.getsize(sl2) > 500
     up = w.page("users"); up.refresh(); assert up.t.rowCount() == 1
     w.page("audit").refresh(); w.page("rules").refresh()
     for dlg in (pages.ShiftDialog(), pages.DeviceDialog(repo), pages.HolidaysDialog(repo), pages.ManualPunchDialog(repo), pages.PatternsDialog(repo), pages.PatternEditor(repo),
