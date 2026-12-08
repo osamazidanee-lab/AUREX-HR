@@ -533,16 +533,22 @@ class EmployeeDialog(QDialog):
 
 
 class EmployeeCardDialog(QDialog):
-    """بطاقة موظف: أيام الدوام، الراتب الأساسي، ساعات بعد الدوام، السلف — لأي شهر."""
-    def __init__(self, repo, emp, can_salary=True, can_devices=False):
+    """بطاقة موظف: أيام الدوام، الراتب الأساسي، ساعات بعد الدوام، السلف — لأي شهر.
+    سهما التنقل (◀ ▶) بالأعلى يتحركان على نفس قائمة الموظفين المعروضة بفهرس الموظفين (rows) بلا حاجة
+    لإغلاق البطاقة والعودة للفهرس ثم فتح موظف آخر — طلب المستخدم المباشر."""
+    def __init__(self, repo, emp, can_salary=True, can_devices=False, rows=None, idx=0):
         super().__init__()
         from datetime import date as _d
         from .. import summary
-        self.repo, self.emp, self.can_salary, self.summary = repo, emp, can_salary, summary
-        self.setWindowTitle(T("بطاقة الموظف — %s") % emp["name"]); fit_window(self, 760, 560, margin=24, min_w=0, min_h=0)
+        self.repo, self.emp, self.can_salary, self.can_devices, self.summary = repo, emp, can_salary, can_devices, summary
+        self.rows = rows if rows else [emp]; self.idx = idx if 0 <= idx < len(self.rows) else 0
+        fit_window(self, 760, 600, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self)
-        fp = emp.get("device_uid") or 0
-        top = QHBoxLayout(); t = QLabel("📇 %s  <span style='color:#64748b'>#%s%s</span>" % (emp["name"], emp["code"], ("  •  بصمة #%d" % fp) if fp else "")); t.setObjectName("title"); top.addWidget(t, 1)
+        top = QHBoxLayout()
+        self.prev_btn = btn("◀", lambda: self._nav(-1)); self.next_btn = btn("▶", lambda: self._nav(1))
+        top.addWidget(self.prev_btn)
+        self.title_lbl = QLabel(); self.title_lbl.setObjectName("title"); top.addWidget(self.title_lbl, 1)
+        top.addWidget(self.next_btn)
         self.m = QComboBox(); n = _d.today(); y, mo = n.year, n.month
         for i in range(18):
             self.m.addItem("%04d-%02d" % (y, mo)); mo -= 1
@@ -558,7 +564,22 @@ class EmployeeCardDialog(QDialog):
         self.grid = QGridLayout(); self.grid.setSpacing(12); v.addLayout(self.grid, 1)
         self.net = QLabel(); self.net.setObjectName("title"); self.net.setAlignment(Qt.AlignCenter); v.addWidget(self.net)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(self.reject); bb.button(QDialogButtonBox.Close).clicked.connect(self.accept); v.addWidget(bb)
-        self.load()
+        self._update_header(); self.load()
+
+    def _update_header(self):
+        e = self.emp; fp = e.get("device_uid") or 0
+        self.setWindowTitle(T("بطاقة الموظف — %s") % e["name"])
+        self.title_lbl.setText("📇 %s  <span style='color:#64748b'>#%s%s</span>" % (e["name"], e["code"], ("  •  بصمة #%d" % fp) if fp else ""))
+        self.prev_btn.setEnabled(self.idx > 0); self.next_btn.setEnabled(self.idx < len(self.rows) - 1)
+        self.prev_btn.setToolTip(T("الموظف السابق") if self.idx > 0 else T("هذا أول موظف بالقائمة"))
+        self.next_btn.setToolTip(T("الموظف التالي") if self.idx < len(self.rows) - 1 else T("هذا آخر موظف بالقائمة"))
+
+    def _nav(self, step):
+        new_idx = self.idx + step
+        if not (0 <= new_idx < len(self.rows)):
+            return
+        self.idx = new_idx; self.emp = self.rows[self.idx]
+        self._update_header(); self.load()
 
     def pull_device(self):
         """سحب بصمات هذا الموظف تحديداً من جهاز البصمة مباشرة (نفس عملية "سحب الحضور" بصفحة الأجهزة،
@@ -693,7 +714,8 @@ class EmployeesPage(Page):
     def on_card(self, *_):
         e = self.cur()
         if e:
-            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops"))).exec()
+            i = self.t.currentRow()
+            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops")), rows=self.rows, idx=i).exec()
 
     def on_add(self):
         if not self.need("employees.edit"):
@@ -1355,7 +1377,13 @@ class AttendanceSearchPage(Page):
         super().__init__(repo, lc, "فهرس الحضور والبحث", "ابحث باسم الموظف أو رقمه لمعرفة وقت حضوره وانصرافه بأي مدى تاريخ، وتحته سجل بصمات كل الموظفين")
         top = QHBoxLayout()
         self.search = QLineEdit(); self.search.setPlaceholderText(T("🔍 اكتب اسم الموظف أو رقمه ..."))
-        self.search.textChanged.connect(self._fill_matches)
+        # خلل كان يمنع الكتابة في حقل البحث: refresh() كانت تُعطِّل self.search نفسه أثناء التحميل بالخلفية،
+        # فإذا كتب المستخدم بسرعة (كل حرف يُشغّل تحميلاً) يصطدم بحقل معطَّل لحظياً وتُفقد بعض الأحرف المكتوبة.
+        # الحل: مؤقّت تأخير قصير (debounce) يجمع الكتابة السريعة بدل تشغيل تحميل عند كل حرف، وحقل البحث نفسه
+        # لم يعد ضمن الحقول التي تُعطَّل أثناء التحميل (انظر refresh أدناه).
+        self._search_timer = QTimer(self); self._search_timer.setSingleShot(True); self._search_timer.setInterval(220)
+        self._search_timer.timeout.connect(self._fill_matches)
+        self.search.textChanged.connect(lambda: self._search_timer.start())
         self.emp = QComboBox(); self.emp.setMinimumWidth(220); self.emp.currentIndexChanged.connect(self.refresh)
         today = date.today()
         self.d1 = QDateEdit(QDate(today.year, today.month, 1)); self.d2 = QDateEdit(QDate(today.year, today.month, today.day))
@@ -1390,9 +1418,12 @@ class AttendanceSearchPage(Page):
         فتُجمِّد النافذة لثوانٍ ("فهرس الحضور ثقيل، بطول لما يفتح" — شكوى المستخدم المباشرة). نفس حل
         PayrollPage.refresh: تنفيذها بخيط خلفية + منع تكرار الطلب أثناء التحميل."""
         if getattr(self, "_loading", False):
+            self._pending_refresh = True  # طلب تحميل جديد وصل أثناء تحميل سابق لا يزال جارياً — يُنفَّذ فور انتهائه بدل تجاهله
             return
-        self._loading = True
-        for w in (self.search, self.emp, self.d1, self.d2):
+        self._loading, self._pending_refresh = True, False
+        # ملاحظة: self.search لا يُعطَّل هنا عمداً (كان هذا سبب خلل "ما بيقبل الكتابة" — حقل البحث يبقى
+        # قابلاً للكتابة دائماً حتى أثناء تحميل النتائج بالخلفية).
+        for w in (self.emp, self.d1, self.d2):
             w.setEnabled(False)
         for c in self.c:
             c.big.setText("⏳")
@@ -1417,7 +1448,7 @@ class AttendanceSearchPage(Page):
 
         def done(res, err):
             self._loading = False
-            for w in (self.search, self.emp, self.d1, self.d2):
+            for w in (self.emp, self.d1, self.d2):
                 w.setEnabled(True)
             if err:
                 for c in self.c:
@@ -1437,6 +1468,8 @@ class AttendanceSearchPage(Page):
             log = res["log"]
             data = [(r["ts"], r["name"], r["dept"], r["device"], T(self.KIND_AR.get(r["kind"], ""))) for r in log]
             fill(self.log, data, [self.KIND_COL.get(r["kind"]) for r in log])
+            if getattr(self, "_pending_refresh", False):
+                self._pending_refresh = False; self.refresh()  # وصل تغيير (كتابة/تاريخ) أثناء التحميل — نعيد التحميل فوراً بالقيم الحالية
         run_bg(self, work, done)
 
     def print_(self):
