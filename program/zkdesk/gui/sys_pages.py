@@ -9,7 +9,7 @@ from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
 from . import theme
-from .pages import Page, rtl_form, run_bg, say
+from .pages import Page, btn, rtl_form, run_bg, say
 from ..i18n import T
 
 AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
