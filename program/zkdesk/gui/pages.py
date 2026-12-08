@@ -4,8 +4,8 @@ from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QRect, QThread, QTime, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPdfWriter, QPixmap, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
-                               QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
+                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, zkdevice
 from ..i18n import T
 from . import theme
@@ -1510,6 +1510,51 @@ class ReportsPage(Page):
         h, d = self.cur_rows; export_xlsx(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
 
 
+class EmployeePickerDialog(QDialog):
+    """اختيار "كل الموظفين" أو عدد محدَّد منهم (خانات اختيار) لتقرير حضور واحد يجمعهم معاً — طلب
+    المستخدم المباشر: "خيار موجود خانة موظفين كلهم أو عدد محدد من الموظفين"، مع بحث بالاسم/الرقم/الهاتف."""
+    def __init__(self, repo, selected_ids=None):
+        super().__init__(); self.setWindowTitle(T("اختيار الموظفين للتقرير")); fit_window(self, 420, 540, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(self)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم أو الهاتف ...")); v.addWidget(self.q)
+        top = QHBoxLayout(); self.all_cb = QCheckBox(T("تحديد الكل")); top.addWidget(self.all_cb); top.addStretch(); v.addLayout(top)
+        self.list = QListWidget(); v.addWidget(self.list, 1)
+        self._emps = repo.employees()
+        self._checked = set(selected_ids) if selected_ids is not None else {e["id"] for e in self._emps}
+        self.list.itemChanged.connect(self._item_changed)
+        self.all_cb.blockSignals(True); self.all_cb.setChecked(len(self._checked) >= len(self._emps)); self.all_cb.blockSignals(False)
+        self.all_cb.stateChanged.connect(self._toggle_all)
+        self._fill()
+        self.q.textChanged.connect(self._fill)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+
+    def _fill(self):
+        q = self.q.text().strip().lower()
+        self.list.blockSignals(True); self.list.clear()
+        for e in self._emps:
+            if q and q not in (e.get("name") or "").lower() and q not in str(e.get("code") or "") and q not in (e.get("phone") or ""):
+                continue
+            it = QListWidgetItem("%s — %s" % (e["code"], e["name"])); it.setData(Qt.UserRole, e["id"])
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if e["id"] in self._checked else Qt.Unchecked)
+            self.list.addItem(it)
+        self.list.blockSignals(False)
+
+    def _item_changed(self, it):
+        eid = it.data(Qt.UserRole)
+        (self._checked.add if it.checkState() == Qt.Checked else self._checked.discard)(eid)
+        self.all_cb.blockSignals(True); self.all_cb.setChecked(len(self._checked) >= len(self._emps)); self.all_cb.blockSignals(False)
+
+    def _toggle_all(self, state):
+        checked = state == Qt.Checked
+        self._checked = {e["id"] for e in self._emps} if checked else set()
+        self._fill()
+
+    def result_ids(self):
+        """None تعني كل الموظفين (مطابقة للسلوك الافتراضي السابق)."""
+        return None if len(self._checked) >= len(self._emps) else sorted(self._checked)
+
+
 class AttendanceSearchPage(Page):
     """فهرس بحثي للموظفين + سجل بصمات: بحث حيّ بالاسم أو الرقم يطلع تفاصيل الحضور/الانصراف يوم بيوم لأي
     مدى تاريخ تحدده (مش بس شهر)، وتحته سجل بصمات خام (كل الموظفين أو المختار فقط) بترتيب الأحدث أولاً مع
@@ -1540,6 +1585,16 @@ class AttendanceSearchPage(Page):
         top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
         g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563eb"), ("ساعات إضافية", "#9a6a3c"))]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
+        # تقرير مُجمَّع لعدة موظفين معاً (الكل أو عدد محدَّد بخانات اختيار) بنفس مدى التاريخ أعلاه — طلب
+        # المستخدم المباشر: "خيار موجود خانة موظفين كلهم أو عدد محدد من الموظفين من تاريخ كذا لتاريخ كذا".
+        rep = QHBoxLayout(); self.report_ids = None
+        rep.addWidget(QLabel("<b>تقرير مُجمَّع لعدة موظفين:</b>"))
+        self.pick_btn = btn("👥 اختيار الموظفين", self.pick_employees); rep.addWidget(self.pick_btn)
+        self.pick_lbl = QLabel(""); self.pick_lbl.setObjectName("hint"); rep.addWidget(self.pick_lbl); rep.addStretch()
+        rep.addWidget(btn("🖨 طباعة", self.combined_print, perm="export"))
+        rep.addWidget(btn("📄 PDF", self.combined_pdf, perm="export"))
+        rep.addWidget(btn("📊 Excel", self.combined_xlsx, perm="export"))
+        self.v.addLayout(rep); self._update_pick_label()
         self.v.addWidget(QLabel("<b>تفاصيل الحضور يوماً بيوم</b> (اختر موظفاً أعلاه)"))
         self.t = make_table(self.DET_H); self.v.addWidget(self.t, 1)
         self.v.addWidget(QLabel("<b>سجل البصمات</b> (الأحدث أولاً — كل الموظفين، أو الموظف المختار فقط)"))
@@ -1636,6 +1691,65 @@ class AttendanceSearchPage(Page):
         if not d:
             return say(self, "اختر موظفاً أولاً لتصدير تفاصيله.", True)
         export_xlsx(self, "فهرس الحضور %s" % self.emp.currentText(), h, d, "attendance_search")
+
+    # -------- تقرير مُجمَّع لعدة موظفين (الكل أو تحديد) --------
+    COMBINED_H = ["الموظف"] + DET_H
+
+    def pick_employees(self):
+        dlg = EmployeePickerDialog(self.repo, self.report_ids)
+        if dlg.exec() == QDialog.Accepted:
+            self.report_ids = dlg.result_ids(); self._update_pick_label()
+
+    def _update_pick_label(self):
+        self.pick_lbl.setText(T("كل الموظفين") if self.report_ids is None else (T("%d موظف محدَّد") % len(self.report_ids)))
+
+    def _report_range(self):
+        a, b = self.d1.date().toPython(), self.d2.date().toPython()
+        return (b, a) if b < a else (a, b)
+
+    def _combined_rows(self, a, b):
+        start, end_excl = a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00"
+        emps = [self.repo.employee(i) for i in self.report_ids] if self.report_ids else self.repo.employees()
+        emps = [e for e in emps if e]
+        shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
+        pats = {p["id"]: p for p in self.repo.patterns()}
+        hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lmap = self.repo.leave_map()
+        by_code = {}
+        for p in self.repo.punches(start, end_excl):
+            by_code.setdefault(p["code"], []).append(p["ts"])
+        rows = []
+        for e in emps:
+            fn = A.resolver(e, shifts, pats, dflt)
+            rrows, _ = A.range_rows(fn, by_code.get(e["code"], []), a, b, hol, None, lmap.get(e["id"]))
+            rows.extend((e["name"], r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rrows)
+        return rows
+
+    def _run_combined(self, cb):
+        """تُنفَّذ بخيط خلفية (نفس حل تجميد فهرس الحضور بـ refresh) مع تنبيه "جارٍ التجهيز... انتظر
+        قليلاً" بدل تجميد الواجهة لثوانٍ عند اختيار كل الموظفين أو عدد كبير منهم — طلب المستخدم المباشر."""
+        a, b = self._report_range(); title = "تقرير الحضور %s ← %s" % (a.isoformat(), b.isoformat())
+        self.pick_btn.setEnabled(False); self.pick_lbl.setText(T("⏳ جارٍ تجهيز التقرير... انتظر قليلاً"))
+
+        def work():
+            return self._combined_rows(a, b)
+
+        def done(rows, err):
+            self.pick_btn.setEnabled(True); self._update_pick_label()
+            if err:
+                return say(self, "تعذّر تجهيز التقرير: %s" % err, True)
+            if not rows:
+                return say(self, "لا توجد بيانات بهذا المدى للموظفين المختارين.", True)
+            cb(self.COMBINED_H, rows, title)
+        run_bg(self, work, done)
+
+    def combined_print(self):
+        self._run_combined(lambda h, d, title: print_table(self, title, h, d))
+
+    def combined_pdf(self):
+        self._run_combined(lambda h, d, title: export_pdf(self, title, h, d, "attendance_combined"))
+
+    def combined_xlsx(self):
+        self._run_combined(lambda h, d, title: export_xlsx(self, title, h, d, "attendance_combined"))
 
 
 class PayrollPage(Page):

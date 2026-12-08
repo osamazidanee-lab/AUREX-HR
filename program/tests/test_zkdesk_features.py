@@ -125,6 +125,20 @@ def test_leaves_loans_adjustments_otrate():
     ent, used, left = repo.annual_balance(e, 2026); assert (ent, used, left) == (21, 2, 19)
 
 
+def test_punch_log_multi_employee_filter():
+    """punch_log تقبل الآن قائمة معرّفات موظفين وليس موظفاً واحداً فقط — يخدم تقرير الحضور المُجمَّع
+    لعدة موظفين محدَّدين معاً (طلب المستخدم: "خانة موظفين كلهم أو عدد محدد من الموظفين")."""
+    repo = mk()
+    e1 = repo.add_employee(code="1", name_ar="أحمد"); e2 = repo.add_employee(code="2", name_ar="سارة"); e3 = repo.add_employee(code="3", name_ar="ليلى")
+    repo.add_punches(1, [("1", "2026-11-02 08:00:00", 0, 0), ("2", "2026-11-02 08:05:00", 0, 0), ("3", "2026-11-02 08:10:00", 0, 0)])
+    log_all = repo.punch_log("2026-11-01 00:00:00", "2026-11-03 00:00:00")
+    assert len(log_all) == 3
+    log_one = repo.punch_log("2026-11-01 00:00:00", "2026-11-03 00:00:00", e1)
+    assert len(log_one) == 1 and log_one[0]["emp_id"] == e1
+    log_two = repo.punch_log("2026-11-01 00:00:00", "2026-11-03 00:00:00", [e1, e3])
+    assert {r["emp_id"] for r in log_two} == {e1, e3}
+
+
 def test_users_permissions_audit():
     from zkdesk import perms
     repo = mk()

@@ -209,13 +209,16 @@ class Repo:
         وتصنيف تلقائي حسب ترتيبها ضمن بصمات نفس الموظف بنفس اليوم — أول بصمة باليوم = دخول، آخر وحدة =
         خروج، وأي بصمة بينهما = "خروج بإذن ورجوع" (بصمتان متتاليتان بالنص = خروج ثم عودة، حسب طلب
         المستخدم: تتبّع الخروج بإذن والرجوع عن طريق البصمة نفسها بلا أي إدخال يدوي إضافي). يرجع الأحدث
-        أولاً، بحد أقصى limit."""
+        أولاً، بحد أقصى limit. emp_id قد تكون رقماً مفرداً أو قائمة/مجموعة معرّفات (لتقرير عدة موظفين
+        محدَّدين معاً — طلب المستخدم: اختيار موظفين محدَّدين بدل موظف واحد أو الكل)."""
         sql = ("SELECT p.id,p.ts,p.code,p.device_id,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
                "FROM punches p LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
                "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?")
         params = [start, end_excl]
-        if emp_id:
-            sql += " AND e.id=?"; params.append(emp_id)
+        if emp_id is not None:
+            ids = list(emp_id) if isinstance(emp_id, (list, tuple, set)) else [emp_id]
+            if ids:
+                sql += " AND e.id IN (%s)" % ",".join("?" * len(ids)); params.extend(ids)
         sql += " ORDER BY p.ts"
         rows = self.db.q(sql, params)
         by_day = {}
