@@ -632,7 +632,11 @@ class EmployeeCardDialog(QDialog):
         from .. import summary
         self.repo, self.emp, self.can_salary, self.can_devices, self.summary = repo, emp, can_salary, can_devices, summary
         self.rows = rows if rows else [emp]; self.idx = idx if 0 <= idx < len(self.rows) else 0
-        fit_window(self, 760, 600, margin=24, min_w=0, min_h=0)
+        # عرض 760 كان أصغر من الحد الأدنى الفعلي لصف الأزرار العلوي (سهما التنقل + الشهر + التفاصيل اليومية
+        # + سحب من الجهاز + سلفة جديدة مجتمعين) — فكانت Qt تُكبّر النافذة تلقائياً بعد هذا الاستدعاء بلا
+        # إعادة توسيط، فيخرج جزء من الصف (غالباً سهم "◀" نفسه الذي أُضيف لهذه الميزة بالذات) خارج حدود
+        # الشاشة فعلياً ولا يظهر للمستخدم إطلاقاً. 1040 يكفي الصف كاملاً فلا تُكبّر Qt النافذة بعدها.
+        fit_window(self, 1040, 620, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self)
         top = QHBoxLayout()
         self.prev_btn = btn("◀", lambda: self._nav(-1)); self.next_btn = btn("▶", lambda: self._nav(1))
