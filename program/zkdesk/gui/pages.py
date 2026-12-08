@@ -758,9 +758,18 @@ class EmployeesPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الموظفون", "إضافة وتعديل وتعطيل الموظفين — الهاتف والهوية والأجور مشفّرة")
         top = QHBoxLayout()
-        self.q = QLineEdit(); self.q.setPlaceholderText("🔎  بحث بالاسم / الرقم / الهاتف ..."); self.q.textChanged.connect(self.refresh)
-        self.dept = QComboBox(); self.dept.currentIndexChanged.connect(self.refresh)
-        self.inactive = QCheckBox("إظهار غير النشطين"); self.inactive.toggled.connect(self.refresh)
+        self.q = QLineEdit(); self.q.setPlaceholderText("🔎  بحث بالاسم / الرقم / الهاتف ...")
+        # فهرس الموظفين كان يُعيد تحميل كل الموظفين من القاعدة (مع فك تشفير كل حقل حسّاس لكل موظف) من
+        # القاعدة عند كل حرف يُكتب بالبحث أو كل تغيير بفلتر القسم/إظهار المعطَّلين — مع مئات الموظفين هذا
+        # يُجمِّد البرنامج لثوانٍ طويلة بكل كتابة (شكوى المستخدم المباشرة: "فهرس الموظفين بده دقيقة لما
+        # يشتغل أو بعلق البرنامج"). الحل: تحميل كامل القائمة من القاعدة مرة واحدة فقط (بخيط خلفية) عند
+        # فتح الصفحة أو بعد أي تعديل فعلي (إضافة/تعديل/حذف/استيراد)، وفلترة البحث/القسم/الحالة بعدها تتم
+        # بالكامل بالذاكرة (بلا أي استعلام قاعدة بيانات جديد) + تأخير قصير (debounce) لحقل البحث.
+        self._search_timer = QTimer(self); self._search_timer.setSingleShot(True); self._search_timer.setInterval(220)
+        self._search_timer.timeout.connect(self._apply_filter)
+        self.q.textChanged.connect(lambda: self._search_timer.start())
+        self.dept = QComboBox(); self.dept.currentIndexChanged.connect(self._apply_filter)
+        self.inactive = QCheckBox("إظهار غير النشطين"); self.inactive.toggled.connect(self._apply_filter)
         top.addWidget(self.q, 1); top.addWidget(self.dept); top.addWidget(self.inactive); self.v.addLayout(top)
         self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card); self.v.addWidget(self.t, 1)
         row = QHBoxLayout()
@@ -769,23 +778,50 @@ class EmployeesPage(Page):
                              ("📥 تصدير كامل Excel", self.on_export_full, "export"), ("📩 استيراد Excel", self.on_import_xlsx, "employees.edit")):
             row.addWidget(btn(text, fn, perm=pm))
         self.count = QLabel(""); row.addStretch(); row.addWidget(self.count); self.v.addLayout(row)
-        self.rows = []; self._fill_depts(); self.refresh()
+        self.rows, self._all, self._dn, self._dc, self._sn = [], [], {}, {}, {}; self.refresh()
 
     def _fill_depts(self):
         cur = self.dept.currentData(); self.dept.blockSignals(True); self.dept.clear(); self.dept.addItem("كل الأقسام", None)
         [self.dept.addItem(d["name_ar"], d["id"]) for d in self.repo.departments()]; self.dept.setCurrentIndex(max(self.dept.findData(cur), 0)); self.dept.blockSignals(False)
 
     def refresh(self):
-        r = self.repo; self._fill_depts()
-        depts = r.departments(); dn = {d["id"]: d["name_ar"] for d in depts}; dc = {d["id"]: d["color"] for d in depts}; sn = {s["id"]: s["name"] for s in r.shifts()}
-        q = self.q.text().strip().lower(); did = self.dept.currentData()
-        self.rows = [e for e in r.employees(active_only=not self.inactive.isChecked())
-                     if (not did or e["dept_id"] == did) and (not q or q in (e["code"] + e["name_ar"] + e["name_en"] + e["phone"] + e["job_title"]).lower())]
-        data = [(e["code"], e["name_ar"], e["name_en"], str(e.get("device_uid") or "") or "—", dn.get(e["dept_id"], ""), e["job_title"], sn.get(e["shift_id"], ""), e["phone"],
+        """تحميل كامل (ثقيل) من القاعدة — يُستدعى فقط عند فتح الصفحة أو بعد تعديل فعلي بالبيانات، وليس
+        عند كل كتابة بالبحث أو تغيير فلتر (انظر self._apply_filter)."""
+        if getattr(self, "_loading", False):
+            self._pending_refresh = True; return
+        self._loading, self._pending_refresh = True, False
+        for w in (self.q, self.dept, self.inactive):
+            w.setEnabled(False)
+        self.count.setText("⏳ جارٍ تحميل قائمة الموظفين... انتظر قليلاً")
+
+        def work():
+            return self.repo.employees(active_only=False), self.repo.departments(), self.repo.shifts()
+
+        def done(res, err):
+            self._loading = False
+            for w in (self.q, self.dept, self.inactive):
+                w.setEnabled(True)
+            if err:
+                self.count.setText("تعذّر تحميل الموظفين: %s" % err); return
+            self._all, depts, shifts = res
+            self._dn = {d["id"]: d["name_ar"] for d in depts}; self._dc = {d["id"]: d["color"] for d in depts}; self._sn = {s["id"]: s["name"] for s in shifts}
+            self._fill_depts(); self._apply_filter()
+            if getattr(self, "_pending_refresh", False):
+                self._pending_refresh = False; self.refresh()
+        run_bg(self, work, done)
+
+    def _apply_filter(self):
+        """فلترة البحث/القسم/إظهار المعطَّلين بالكامل من الذاكرة (self._all المحمَّلة مسبقاً) — سريعة
+        وبلا أي استعلام قاعدة بيانات، حتى مع آلاف الموظفين وكتابة سريعة بالبحث."""
+        q = self.q.text().strip().lower(); did = self.dept.currentData(); show_inactive = self.inactive.isChecked()
+        self.rows = [e for e in self._all
+                     if (show_inactive or e["active"]) and (not did or e["dept_id"] == did)
+                     and (not q or q in (e["code"] + e["name_ar"] + e["name_en"] + e["phone"] + e["job_title"]).lower())]
+        data = [(e["code"], e["name_ar"], e["name_en"], str(e.get("device_uid") or "") or "—", self._dn.get(e["dept_id"], ""), e["job_title"], self._sn.get(e["shift_id"], ""), e["phone"],
                  ("—" if not self.can("employees.salary") else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))), "نشط" if e["active"] else "معطّل") for e in self.rows]
         # تلوين كل صف بلون قسم الموظف (طلب المستخدم: "نظام الأقسام ملونين") — غير النشط يبقى رمادياً بصرف
         # النظر عن لون قسمه حتى يبقى التعطيل واضحاً بصرياً.
-        fill(self.t, data, ["#94a3b8" if not e["active"] else dc.get(e["dept_id"]) for e in self.rows])
+        fill(self.t, data, ["#94a3b8" if not e["active"] else self._dc.get(e["dept_id"]) for e in self.rows])
         self.count.setText("%d موظف" % len(self.rows))
 
     def cur(self):
@@ -1594,7 +1630,14 @@ class AttendanceSearchPage(Page):
         rep.addWidget(btn("🖨 طباعة", self.combined_print, perm="export"))
         rep.addWidget(btn("📄 PDF", self.combined_pdf, perm="export"))
         rep.addWidget(btn("📊 Excel", self.combined_xlsx, perm="export"))
-        self.v.addLayout(rep); self._update_pick_label()
+        self.v.addLayout(rep)
+        # تقرير مصفوفة: التاريخ أعلى وتحته عدد ساعات دوام كل موظف بذلك اليوم — نفس شكل الصورة المرجعية
+        # التي أرسلها المستخدم بالضبط (تاريخ/اسم موظف/ساعات الدوام بكل عمود تاريخ).
+        mx = QHBoxLayout(); mx.addWidget(QLabel(T("<b>تقرير مصفوفة (التاريخ أعلى × ساعات كل يوم):</b>"))); mx.addStretch()
+        mx.addWidget(btn("🖨 طباعة", self.matrix_print, perm="export"))
+        mx.addWidget(btn("📄 PDF", self.matrix_pdf, perm="export"))
+        mx.addWidget(btn("📊 Excel", self.matrix_xlsx, perm="export"))
+        self.v.addLayout(mx); self._update_pick_label()
         self.v.addWidget(QLabel("<b>تفاصيل الحضور يوماً بيوم</b> (اختر موظفاً أعلاه)"))
         self.t = make_table(self.DET_H); self.v.addWidget(self.t, 1)
         self.v.addWidget(QLabel("<b>سجل البصمات</b> (الأحدث أولاً — كل الموظفين، أو الموظف المختار فقط)"))
@@ -1750,6 +1793,57 @@ class AttendanceSearchPage(Page):
 
     def combined_xlsx(self):
         self._run_combined(lambda h, d, title: export_xlsx(self, title, h, d, "attendance_combined"))
+
+    # -------- تقرير مصفوفة: التاريخ أعلى (عمود لكل يوم)، الموظف بجانب الاسم، وعدد ساعات الدوام بكل يوم
+    # بنفس خلية التاريخ — طلب المستخدم المباشر مع صورة مرجعية بنفس الشكل بالضبط (تاريخ اليوم بالأعلى،
+    # اسم الموظف، وعدد ساعات الدوام تحت كل تاريخ).
+    def _matrix_report(self, a, b):
+        start, end_excl = a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00"
+        emps = [self.repo.employee(i) for i in self.report_ids] if self.report_ids else self.repo.employees()
+        emps = [e for e in emps if e]
+        shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
+        pats = {p["id"]: p for p in self.repo.patterns()}
+        hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lmap = self.repo.leave_map()
+        by_code = {}
+        for p in self.repo.punches(start, end_excl):
+            by_code.setdefault(p["code"], []).append(p["ts"])
+        days = []; d = a
+        while d <= b:
+            days.append(d); d += timedelta(days=1)
+        headers = ["اسم الموظف"] + [dd.strftime("%d/%m/%Y") for dd in days]
+        rows = []
+        for e in emps:
+            fn = A.resolver(e, shifts, pats, dflt)
+            rrows, _ = A.range_rows(fn, by_code.get(e["code"], []), a, b, hol, None, lmap.get(e["id"]))
+            hmap = {r["date"]: (r["hours"] or 0) for r in rrows}
+            rows.append([e["name"]] + [("%g" % hmap[dd.isoformat()]) if hmap.get(dd.isoformat()) else "0" for dd in days])
+        return headers, rows
+
+    def _run_matrix(self, cb):
+        a, b = self._report_range(); title = "ساعات الدوام اليومية %s ← %s" % (a.isoformat(), b.isoformat())
+        self.pick_btn.setEnabled(False); self.pick_lbl.setText(T("⏳ جارٍ تجهيز تقرير المصفوفة... انتظر قليلاً"))
+
+        def work():
+            return self._matrix_report(a, b)
+
+        def done(res, err):
+            self.pick_btn.setEnabled(True); self._update_pick_label()
+            if err:
+                return say(self, "تعذّر تجهيز التقرير: %s" % err, True)
+            headers, rows = res
+            if not rows:
+                return say(self, "لا توجد بيانات بهذا المدى للموظفين المختارين.", True)
+            cb(headers, rows, title)
+        run_bg(self, work, done)
+
+    def matrix_print(self):
+        self._run_matrix(lambda h, d, title: print_table(self, title, h, d))
+
+    def matrix_pdf(self):
+        self._run_matrix(lambda h, d, title: export_pdf(self, title, h, d, "attendance_matrix"))
+
+    def matrix_xlsx(self):
+        self._run_matrix(lambda h, d, title: export_xlsx(self, title, h, d, "attendance_matrix"))
 
 
 class PayrollPage(Page):
