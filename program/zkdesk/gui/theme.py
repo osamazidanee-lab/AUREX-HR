@@ -6,8 +6,8 @@ QSS = """
 /* ===== هوية AUREX HR الصحيحة — "Aurora" (بنفسجي-كهربائي ← مرجاني) =====
    هاد النسخة بتلغي كل تجربة سابقة (الباستيل القديم، وتجربة "الفينيق البرونزي" اللي بُنيت بالغلط على
    شعار قديم باقي بالكود). الألوان هون مُستخرجة حرفياً (بمعالجة صور) من الشعار الحقيقي اللي بعته
-   المستخدم نفسه: حرف A بتدرّج من بنفسجي كهربائي (#5B2EE5) عالطرف الأول لمرجاني-وردي (#FF5C8A) عالطرف
-   التاني، ودائرة "HR" فوشيا-بنفسجية (#9D39B0)، فوق خلفية سوداء-كحلية داكنة جداً (#17141F) أو نسخة
+   المستخدم نفسه: حرف A بتدرّج من بنفسجي كهربائي (#6133E7) عالطرف الأول لمرجاني-وردي (#FF5D8A) عالطرف
+   التاني، ودائرة "HR" فوشيا-بنفسجية (#8C36BD)، فوق خلفية سوداء-كحلية داكنة جداً (#17141F) أو نسخة
    بخلفية بيضاء-لافندر فاتحة جداً (#F6F1FF). هاي عيّنة مطبّقة الآن على كل شاشات البرنامج، مش الرئيسية
    بس، حسب طلب المستخدم "نبني البرنامج 100% على هاي الهوية". */
 QMainWindow, QDialog { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #f9f6ff, stop:0.55 #f3eeff, stop:1 #efe8fb); }
@@ -15,18 +15,18 @@ QWidget { color: #17141f; font-size: 13px; }
 QStackedWidget, QStackedWidget > QWidget { background: transparent; }
 QLabel { background: transparent; }
 QGroupBox { background: rgba(255,255,255,0.80); border: 1px solid rgba(91,46,229,0.25); border-radius: 14px; margin-top: 16px; padding: 14px 10px 10px 10px; font-weight: 600; }
-QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top right; right: 16px; padding: 0 8px; color: #5B2EE5; }
+QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top right; right: 16px; padding: 0 8px; color: #6133E7; }
 QListWidget, QTableWidget, QPlainTextEdit, QTextEdit, QTextBrowser { background: rgba(255,255,255,0.92); border: 1px solid rgba(91,46,229,0.22); border-radius: 12px; gridline-color: rgba(91,46,229,0.13); selection-background-color: rgba(91,46,229,0.22); selection-color: #17141f; alternate-background-color: rgba(91,46,229,0.05); }
-QHeaderView::section { background: rgba(91,46,229,0.14); color: #5B2EE5; border: none; padding: 6px; font-weight: 700; }
+QHeaderView::section { background: rgba(91,46,229,0.14); color: #6133E7; border: none; padding: 6px; font-weight: 700; }
 QTableCornerButton::section { background: rgba(91,46,229,0.14); border: none; }
-QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: rgba(255,255,255,0.97); border: 1px solid rgba(91,46,229,0.35); border-radius: 10px; padding: 6px 10px; selection-background-color: #5B2EE5; selection-color: white; }
-QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus, QTimeEdit:focus, QDoubleSpinBox:focus { border: 1px solid #5B2EE5; background: #ffffff; }
-QComboBox QAbstractItemView { background: #ffffff; color: #17141f; selection-background-color: #efe8fb; selection-color: #5B2EE5; border: 1px solid #c9b6ff; border-radius: 8px; }
+QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: rgba(255,255,255,0.97); border: 1px solid rgba(91,46,229,0.35); border-radius: 10px; padding: 6px 10px; selection-background-color: #6133E7; selection-color: white; }
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus, QTimeEdit:focus, QDoubleSpinBox:focus { border: 1px solid #6133E7; background: #ffffff; }
+QComboBox QAbstractItemView { background: #ffffff; color: #17141f; selection-background-color: #efe8fb; selection-color: #6133E7; border: 1px solid #c9b6ff; border-radius: 8px; }
 QPushButton { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.98), stop:1 rgba(239,232,251,0.9)); border: 1px solid rgba(91,46,229,0.38); border-radius: 11px; padding: 7px 16px; font-weight: 600; color: #17141f; }
-QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #efe8fb, stop:1 #ded0ff); border-color: #5B2EE5; }
+QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #efe8fb, stop:1 #ded0ff); border-color: #6133E7; }
 QPushButton:pressed { background: #c9b6ff; }
 QPushButton:disabled { color: rgba(23,20,31,0.35); border-color: rgba(91,46,229,0.18); background: rgba(243,238,255,0.8); }
-QPushButton:default { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #5B2EE5, stop:1 #FF5C8A); color: #ffffff; border: 1px solid #4a22c2; }
+QPushButton:default { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6133E7, stop:1 #FF5D8A); color: #ffffff; border: 1px solid #4a22c2; }
 /* أزرار أيقونة صغيرة بحجم ثابت (🔌✏️🗑 ببطاقة الجهاز، 🔄 سحب اسم الجهاز، EN/AR): padding الافتراضي أعلاه
    (7px 16px) يعني 32px حشو أفقي وحده — أكبر من عرض هذه الأزرار (30-40px) بالكامل، فما يضل أي مساحة لرسم
    الرمز/النص، ويظهر الزر فارغاً تماماً بلا أي أيقونة ظاهرة. حشو أصغر بكثير يحل المشكلة. */
@@ -35,13 +35,13 @@ QCheckBox, QRadioButton { spacing: 8px; background: transparent; }
 QListWidget#side { background: rgba(255,255,255,0.85); border: 1px solid rgba(91,46,229,0.25); border-radius: 18px; padding: 8px; outline: none; }
 QListWidget#side::item { padding: 11px 10px; margin: 3px 2px; border-radius: 12px; }
 QListWidget#side::item:hover { background: rgba(91,46,229,0.1); }
-QListWidget#side::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5B2EE5, stop:1 #FF5C8A); border: 1px solid #4a22c2; color: #ffffff; }
+QListWidget#side::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #6133E7, stop:1 #FF5D8A); border: 1px solid #4a22c2; color: #ffffff; }
 QScrollBar:vertical { background: transparent; width: 10px; } QScrollBar::handle:vertical { background: rgba(91,46,229,0.32); border-radius: 5px; min-height: 24px; }
 QScrollBar:horizontal { background: transparent; height: 10px; } QScrollBar::handle:horizontal { background: rgba(91,46,229,0.32); border-radius: 5px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QMessageBox, QMessageBox QLabel { background: #ffffff; color: #17141f; }
 QFrame#card { background: rgba(255,255,255,0.82); border: 1px solid rgba(91,46,229,0.16); border-radius: 18px; }
-QFrame#card QLabel#big { font-size: 34px; font-weight: 700; color: #5B2EE5; }
+QFrame#card QLabel#big { font-size: 34px; font-weight: 700; color: #6133E7; }
 QFrame#card QLabel#cap { font-size: 13px; color: #6b6478; }
 /* بطاقات إحصائية بشارة أيقونة فوق الرقم: سطح أبيض نظيف بحدّ بنفسجي رفيع مأخوذ من ألوان الشعار. */
 QFrame#statcard { background: rgba(255,255,255,0.9); border: 1px solid rgba(91,46,229,0.18); border-radius: 20px; }
@@ -60,7 +60,7 @@ QFrame#navheader QLabel#hint { color: #c9b6ff; }
 QFrame#navheader QLabel#clock { color: #ffb199; }
 QFrame#navheader QLabel#date { color: #c9b6ff; }
 /* شريط رفيع زخرفي بتدرّج الشعار بالضبط: بنفسجي كهربائي ← مرجاني ← وردي. */
-QFrame#brandstrip { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5B2EE5, stop:0.5 #FF8F7E, stop:1 #FF5C8A); border: none; border-radius: 3px; }
+QFrame#brandstrip { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #6133E7, stop:0.5 #FF8F7E, stop:1 #FF5D8A); border: none; border-radius: 3px; }
 /* فاصل رفيع + تسمية صغيرة بين كل مجموعة أقسام وأخرى. */
 QFrame#navdivider { background: rgba(91,46,229,0.18); border: none; }
 QLabel#navgrouptag { color: rgba(91,46,229,0.65); font-size: 10px; font-weight: 700; background: transparent; }
@@ -77,13 +77,13 @@ QToolButton#navmenubtn:hover { background: rgba(91,46,229,0.12); }
 QToolButton#navmenubtn::menu-indicator { image: none; }
 QMenu { background: rgba(255,255,255,0.98); border: 1px solid rgba(91,46,229,0.25); border-radius: 12px; padding: 6px; }
 QMenu::item { padding: 7px 14px; border-radius: 8px; color: #2d2340; font-size: 13px; }
-QMenu::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #efe8fb, stop:1 #ded0ff); color: #5B2EE5; }
+QMenu::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #efe8fb, stop:1 #ded0ff); color: #6133E7; }
 QMenu::separator { height: 1px; background: rgba(91,46,229,0.2); margin: 4px 8px; }
 /* مربع البحث العام بالشريط العلوي. */
 QLineEdit#gsearch { background: rgba(255,255,255,0.9); border: 1px solid rgba(91,46,229,0.28); border-radius: 9px; padding: 5px 10px; font-size: 12px; color: #2d2340; }
-QLineEdit#gsearch:focus { border: 1px solid #5B2EE5; background: #ffffff; }
+QLineEdit#gsearch:focus { border: 1px solid #6133E7; background: #ffffff; }
 QPushButton#menubtn { font-size: 18px; font-weight: 700; padding: 4px; border-radius: 10px; }
-QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #5B2EE5, stop:1 #FF5C8A); color: #ffffff; border: 1px solid #4a22c2; padding: 9px 22px; font-size: 14px; }
+QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6133E7, stop:1 #FF5D8A); color: #ffffff; border: 1px solid #4a22c2; padding: 9px 22px; font-size: 14px; }
 QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #713bfa, stop:1 #ff7fa0); }
 /* بانر ترحيبي أعلى الصفحة الرئيسية: زجاجي شفاف بتدرّج الشعار بالضبط فوق الخلفية الفاتحة. */
 QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(91,46,229,0.16), stop:1 rgba(255,92,138,0.12)); border-radius: 16px; border: 1px solid rgba(255,255,255,0.75); }
@@ -108,24 +108,24 @@ QLabel#clock { font-size: 20px; font-weight: 700; color: #8a3fd1; }
 QLabel#date { font-size: 11px; color: #6b6478; }
 QTabWidget::pane { border: 1px solid rgba(91,46,229,0.25); border-radius: 12px; background: rgba(255,255,255,0.78); top: -1px; }
 QTabBar::tab { background: rgba(255,255,255,0.85); border: 1px solid rgba(91,46,229,0.22); padding: 7px 16px; margin: 2px; border-radius: 10px; }
-QTabBar::tab:selected { background: #efe8fb; color: #5B2EE5; font-weight: 700; }
+QTabBar::tab:selected { background: #efe8fb; color: #6133E7; font-weight: 700; }
 QScrollArea { background: transparent; border: 1px solid rgba(91,46,229,0.2); border-radius: 12px; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 /* حبّة زجاجية بنفسجية بدل أي لون سابق. */
 QPushButton#dock { padding: 0; border-radius: 14px;
   background: rgba(91,46,229,0.07); border: 1px solid rgba(91,46,229,0.18); }
 QPushButton#dock:hover { background: rgba(91,46,229,0.14); border-color: rgba(91,46,229,0.32); }
-QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #5B2EE5, stop:1 #FF5C8A); border-color: #4a22c2; }
+QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6133E7, stop:1 #FF5D8A); border-color: #4a22c2; }
 QLabel#dockcap { color: #2d2340; font-size: 11px; font-weight: 700; background: transparent; }
 /* زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية — حبّة صغيرة خفيفة بدل زر عادي بحجم كامل. */
-QPushButton#statstoggle { background: rgba(91,46,229,0.09); border: 1px solid rgba(91,46,229,0.22); border-radius: 12px; padding: 4px 12px; font-size: 11px; font-weight: 700; color: #5B2EE5; }
+QPushButton#statstoggle { background: rgba(91,46,229,0.09); border: 1px solid rgba(91,46,229,0.22); border-radius: 12px; padding: 4px 12px; font-size: 11px; font-weight: 700; color: #6133E7; }
 QPushButton#statstoggle:hover { background: rgba(91,46,229,0.18); }
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QPushButton#bk { padding: 6px 12px; }
-QToolTip { background: #1b1726; color: #f6f1ff; border: 1px solid #5B2EE5; padding: 5px; }
+QToolTip { background: #1b1726; color: #f6f1ff; border: 1px solid #6133E7; padding: 5px; }
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0; border: none; }
 QProgressBar { border: 1px solid rgba(91,46,229,0.35); border-radius: 8px; text-align: center; background: white; }
-QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5B2EE5, stop:1 #FF5C8A); border-radius: 7px; }
+QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #6133E7, stop:1 #FF5D8A); border-radius: 7px; }
 """
 
 QSS_DARK = """
@@ -141,14 +141,14 @@ QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top right; ri
 QListWidget, QTableWidget, QPlainTextEdit, QTextEdit, QTextBrowser { background: rgba(37,32,54,0.9); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; gridline-color: rgba(255,255,255,0.08); selection-background-color: rgba(91,46,229,0.45); selection-color: #f6f1ff; alternate-background-color: rgba(255,255,255,0.03); }
 QHeaderView::section { background: rgba(91,46,229,0.28); color: #e4d9ff; border: none; padding: 6px; font-weight: 700; }
 QTableCornerButton::section { background: rgba(91,46,229,0.28); border: none; }
-QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: rgba(37,32,54,0.94); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px 10px; selection-background-color: #5B2EE5; selection-color: white; }
+QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: rgba(37,32,54,0.94); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px 10px; selection-background-color: #6133E7; selection-color: white; }
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus, QTimeEdit:focus, QDoubleSpinBox:focus { border: 1px solid #8a5cff; background: #2d2740; }
-QComboBox QAbstractItemView { background: #2d2740; color: #f6f1ff; selection-background-color: #4a22c2; selection-color: #f6f1ff; border: 1px solid #5B2EE5; border-radius: 8px; }
+QComboBox QAbstractItemView { background: #2d2740; color: #f6f1ff; selection-background-color: #4a22c2; selection-color: #f6f1ff; border: 1px solid #6133E7; border-radius: 8px; }
 QPushButton { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(55,48,74,0.92), stop:1 rgba(37,32,54,0.82)); border: 1px solid rgba(255,255,255,0.14); border-radius: 11px; padding: 7px 16px; font-weight: 600; color: #f6f1ff; }
 QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #4a22c2, stop:1 #3a1b96); border-color: #8a5cff; color: #ffffff; }
-QPushButton:pressed { background: #5B2EE5; }
+QPushButton:pressed { background: #6133E7; }
 QPushButton:disabled { color: rgba(246,241,255,0.32); border-color: rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); }
-QPushButton:default { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #5B2EE5, stop:1 #FF5C8A); color: #ffffff; border: 1px solid #8a5cff; }
+QPushButton:default { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6133E7, stop:1 #FF5D8A); color: #ffffff; border: 1px solid #8a5cff; }
 /* أزرار أيقونة صغيرة بحجم ثابت (🔌✏️🗑 ببطاقة الجهاز، 🔄 سحب اسم الجهاز، EN/AR): padding الافتراضي أعلاه
    (7px 16px) يعني 32px حشو أفقي وحده — أكبر من عرض هذه الأزرار (30-40px) بالكامل، فما يضل أي مساحة لرسم
    الرمز/النص، ويظهر الزر فارغاً تماماً بلا أي أيقونة ظاهرة. حشو أصغر بكثير يحل المشكلة. */
@@ -157,7 +157,7 @@ QCheckBox, QRadioButton { spacing: 8px; background: transparent; }
 QListWidget#side { background: rgba(31,27,46,0.85); border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 8px; outline: none; }
 QListWidget#side::item { padding: 11px 10px; margin: 3px 2px; border-radius: 12px; }
 QListWidget#side::item:hover { background: rgba(255,255,255,0.07); }
-QListWidget#side::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5B2EE5, stop:1 #FF5C8A); border: 1px solid #8a5cff; color: #ffffff; }
+QListWidget#side::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #6133E7, stop:1 #FF5D8A); border: 1px solid #8a5cff; color: #ffffff; }
 QScrollBar:vertical { background: transparent; width: 10px; } QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 5px; min-height: 24px; }
 QScrollBar:horizontal { background: transparent; height: 10px; } QScrollBar::handle:horizontal { background: rgba(255,255,255,0.18); border-radius: 5px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
@@ -177,7 +177,7 @@ QFrame#navheader QLabel#title { color: #f6f1ff; }
 QFrame#navheader QLabel#hint { color: #c9b6ff; }
 QFrame#navheader QLabel#clock { color: #ffb199; }
 QFrame#navheader QLabel#date { color: #c9b6ff; }
-QFrame#brandstrip { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5B2EE5, stop:0.5 #FF8F7E, stop:1 #FF5C8A); border: none; border-radius: 3px; }
+QFrame#brandstrip { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #6133E7, stop:0.5 #FF8F7E, stop:1 #FF5D8A); border: none; border-radius: 3px; }
 QFrame#navdivider { background: rgba(255,255,255,0.12); border: none; }
 QLabel#navgrouptag { color: rgba(201,182,255,0.6); font-size: 10px; font-weight: 700; background: transparent; }
 QFrame#navfooter { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4a22c2, stop:1 #17141f); border-radius: 16px; }
@@ -195,7 +195,7 @@ QMenu::separator { height: 1px; background: rgba(255,255,255,0.12); margin: 4px 
 QLineEdit#gsearch { background: rgba(31,27,46,0.88); border: 1px solid rgba(255,255,255,0.14); border-radius: 9px; padding: 5px 10px; font-size: 12px; color: #f6f1ff; }
 QLineEdit#gsearch:focus { border: 1px solid #8a5cff; background: #2d2740; }
 QPushButton#menubtn { font-size: 18px; font-weight: 700; padding: 4px; border-radius: 10px; }
-QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #5B2EE5, stop:1 #FF5C8A); color: #ffffff; border: 1px solid #8a5cff; padding: 9px 22px; font-size: 14px; }
+QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6133E7, stop:1 #FF5D8A); color: #ffffff; border: 1px solid #8a5cff; padding: 9px 22px; font-size: 14px; }
 QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #713bfa, stop:1 #ff7fa0); }
 /* بانر ترحيبي أعلى الصفحة الرئيسية — بتدرّج الشعار فوق خلفية الوضع الداكن. */
 QFrame#hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(91,46,229,0.35), stop:1 rgba(255,92,138,0.2)); border-radius: 16px; border: 1px solid rgba(255,255,255,0.12); }
@@ -222,7 +222,7 @@ QScrollArea > QWidget > QWidget { background: transparent; }
 QPushButton#dock { padding: 0; border-radius: 14px;
   background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); }
 QPushButton#dock:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.22); }
-QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #5B2EE5, stop:1 #FF5C8A); border-color: #8a5cff; }
+QPushButton#dock:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6133E7, stop:1 #FF5D8A); border-color: #8a5cff; }
 QLabel#dockcap { color: #f6f1ff; font-size: 11px; font-weight: 700; background: transparent; }
 QPushButton#statstoggle { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; padding: 4px 12px; font-size: 11px; font-weight: 700; color: #c9b6ff; }
 QPushButton#statstoggle:hover { background: rgba(255,255,255,0.14); }
@@ -231,7 +231,7 @@ QPushButton#bk { padding: 6px 12px; }
 QToolTip { background: #17141f; color: #f6f1ff; border: 1px solid #8a5cff; padding: 5px; }
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0; border: none; }
 QProgressBar { border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; text-align: center; background: #17141f; }
-QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5B2EE5, stop:1 #FF5C8A); border-radius: 7px; }
+QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #6133E7, stop:1 #FF5D8A); border-radius: 7px; }
 """
 
 
@@ -458,6 +458,29 @@ def _download(p, s):
 
 
 ICONS.update({"edit": _edit, "trash": _trash, "print": _print, "power": _power, "upload": _upload, "download": _download})
+
+
+# ---- أيقونات إضافية: اعتماد/رفض الإجازات، تحديث القوائم، حفظ الإعدادات (نفس نظام الأيقونات أعلاه،
+# توسيع للصفحات خارج الموظفين: الإجازات والسلف والمستخدمون وسجل التدقيق وقواعد الرواتب)
+def _check(p, s):
+    p.drawLine(QPointF(.18 * s, .52 * s), QPointF(.4 * s, .76 * s)); p.drawLine(QPointF(.4 * s, .76 * s), QPointF(.84 * s, .26 * s))
+
+
+def _ban(p, s):
+    p.drawEllipse(QRectF(.16 * s, .16 * s, .68 * s, .68 * s)); p.drawLine(QPointF(.28 * s, .72 * s), QPointF(.72 * s, .28 * s))
+
+
+def _refresh(p, s):
+    arc1 = QPainterPath(); arc1.moveTo(.8 * s, .5 * s); arc1.arcTo(QRectF(.18 * s, .18 * s, .64 * s, .64 * s), 10, 260); p.drawPath(arc1)
+    p.drawLine(QPointF(.8 * s, .5 * s), QPointF(.64 * s, .42 * s)); p.drawLine(QPointF(.8 * s, .5 * s), QPointF(.74 * s, .68 * s))
+
+
+def _save(p, s):
+    p.drawRoundedRect(QRectF(.16 * s, .16 * s, .68 * s, .68 * s), s * .08, s * .08)
+    p.drawRect(QRectF(.32 * s, .16 * s, .36 * s, .24 * s)); p.drawRoundedRect(QRectF(.28 * s, .54 * s, .44 * s, .3 * s), s * .03, s * .03)
+
+
+ICONS.update({"check": _check, "ban": _ban, "refresh": _refresh, "save": _save})
 
 
 def icon(name, color="#ffffff"):

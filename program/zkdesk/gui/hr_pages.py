@@ -4,7 +4,7 @@ from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from .. import attendance as A, perms
-from .pages import Page, ar, ask, btn, card, export_table, fill, fit_window, make_table, month_choices, run_bg, rtl_form, say
+from .pages import Page, ar, ask, card, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
 from ..i18n import T
 
 KIND_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
@@ -37,7 +37,11 @@ def date_edit(d=None):
 # ------------------------------------------------------------------ الإجازات
 class LeaveDialog(QDialog):
     def __init__(self, repo, can_approve):
-        super().__init__(); self.repo = repo; self.setWindowTitle(T("إجازة جديدة")); fit_window(self, 420, 320, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self))
+        super().__init__(); self.repo = repo; self.setWindowTitle(T("إجازة جديدة")); fit_window(self, 420, 360, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        v.addWidget(dialog_header(T("إجازة جديدة"), "leave", "#14b8a6", "#22c55e"))
+        body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
+        f = rtl_form(QFormLayout()); bv.addLayout(f)
         self.emp = emp_combo(repo); self.kind = QComboBox(); [self.kind.addItem(v, k) for k, v in KIND_AR.items()]
         self.a, self.b = date_edit(), date_edit(); self.note = QLineEdit(); self.ok = QCheckBox("اعتماد مباشر"); self.ok.setChecked(can_approve); self.ok.setEnabled(can_approve)
         self.info = QLabel(""); self.info.setObjectName("hint")
@@ -46,7 +50,7 @@ class LeaveDialog(QDialog):
         for w in (self.emp, self.kind):
             w.currentIndexChanged.connect(self.upd)
         self.upd()
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
 
     def upd(self):
         if self.emp.currentData() and self.kind.currentData() == "annual":
@@ -74,9 +78,13 @@ class LeavesPage(Page):
         self.bal = QLabel(""); self.bal.setObjectName("hint"); top.addWidget(self.bal); self.v.addLayout(top)
         self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1)
         r = QHBoxLayout()
-        for text, fn, pm in (("➕ إجازة جديدة", self.add, "leaves"), ("✅ اعتماد", self.approve, "leaves.approve"), ("⛔ رفض", self.reject, "leaves.approve"), ("🗑 حذف", self.rm, "leaves.approve")):
-            r.addWidget(btn(text, fn, perm=pm))
-        r.addWidget(btn("📤 تصدير Excel", self.export, perm="leaves")); r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
+        for text, fn, ic, c1, c2, pm in (
+                ("إجازة جديدة", self.add, "new", "#6133E7", "#FF5D8A", "leaves"),
+                ("اعتماد", self.approve, "check", "#16a34a", "#22c55e", "leaves.approve"),
+                ("رفض", self.reject, "ban", "#dc2626", "#ef4444", "leaves.approve"),
+                ("حذف", self.rm, "trash", "#ef4444", "#dc2626", "leaves.approve")):
+            r.addWidget(icon_btn(text, fn, ic, c1, c2, perm=pm))
+        r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="leaves")); r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
 
     def export(self):
         names = {e["id"]: e["name"] for e in self.repo.employees(False)}
@@ -120,7 +128,11 @@ class LeavesPage(Page):
 # ------------------------------------------------------------------ السلف
 class LoanDialog(QDialog):
     def __init__(self, repo, emp_id=None):
-        super().__init__(); self.repo = repo; self.setWindowTitle(T("سلفة / قرض")); fit_window(self, 400, 280, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self))
+        super().__init__(); self.repo = repo; self.setWindowTitle(T("سلفة / قرض")); fit_window(self, 400, 320, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        v.addWidget(dialog_header(T("سلفة / قرض"), "wallet", "#f59e0b", "#ef4444"))
+        body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
+        f = rtl_form(QFormLayout()); bv.addLayout(f)
         self.emp = emp_combo(repo)
         if emp_id is not None:
             # فتح من بطاقة الموظف مباشرة (زر "➕ سلفة جديدة") — الموظف محدَّد مسبقاً وثابت
@@ -140,7 +152,7 @@ class LoanDialog(QDialog):
             f.addRow(l, w)
         for w in (self.amount, self.inst):
             w.valueChanged.connect(self.upd)
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
 
     def upd(self):
         if self.inst.value() > 0:
@@ -162,9 +174,12 @@ class LoansPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "السلف والقروض", "تُخصم الأقساط تلقائياً من كشف الرواتب كل شهر حتى السداد")
         self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
-        for text, fn in (("➕ سلفة جديدة", self.add), ("⏯ إيقاف / استئناف", self.toggle), ("🗑 حذف", self.rm)):
-            r.addWidget(btn(text, fn, perm="loans"))
-        r.addWidget(btn("📤 تصدير Excel", self.export, perm="loans")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+        for text, fn, ic, c1, c2 in (
+                ("سلفة جديدة", self.add, "new", "#6133E7", "#FF5D8A"),
+                ("إيقاف / استئناف", self.toggle, "power", "#64748b", "#334155"),
+                ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
+            r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="loans"))
+        r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="loans")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
 
     def export(self):
         export_table(self, "السلف والقروض", self.HEAD, self._disp, "loans")
@@ -203,7 +218,11 @@ KIND_ADJ = {"bonus": "مكافأة", "deduction": "خصم", "overtime": "ساع�
 
 class AdjustDialog(QDialog):
     def __init__(self, repo, month):
-        super().__init__(); self.repo = repo; self.setWindowTitle(T("مكافأة / خصم / ساعات إضافية")); fit_window(self, 440, 340, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self))
+        super().__init__(); self.repo = repo; self.setWindowTitle(T("مكافأة / خصم / ساعات إضافية")); fit_window(self, 440, 380, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        v.addWidget(dialog_header(T("مكافأة / خصم / ساعات إضافية"), "gift", "#ec4899", "#f97316"))
+        body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
+        f = rtl_form(QFormLayout()); bv.addLayout(f)
         self.emp = emp_combo(repo); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.setCurrentIndex(max(0, self.m.findText(month)))
         self.kind = QComboBox(); [self.kind.addItem(v, k) for k, v in KIND_ADJ.items()]
         self.amount, self.hours, self.rate = QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
@@ -214,7 +233,7 @@ class AdjustDialog(QDialog):
             f.addRow(l, w)
         self.kind.currentIndexChanged.connect(self.upd); self.emp.currentIndexChanged.connect(self.default_rate)
         self.hours.valueChanged.connect(self.upd); self.rate.valueChanged.connect(self.upd); self.default_rate(); self.upd()
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
 
     def default_rate(self):
         e = self.repo.employee(self.emp.currentData()) if self.emp.currentData() else None
@@ -247,9 +266,9 @@ class AdjustPage(Page):
         super().__init__(repo, lc, "المكافآت والخصومات والإضافي", "ساعات إضافية يدوية بسعر مستقل عن الراتب، ومكافآت وخصومات تدخل كشف الشهر تلقائياً")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh); top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.v.addLayout(top)
         self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
-        for text, fn in (("➕ إضافة", self.add), ("🗑 حذف", self.rm)):
-            r.addWidget(btn(text, fn, perm="adjust"))
-        r.addWidget(btn("📤 تصدير Excel", self.export, perm="adjust")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+        for text, fn, ic, c1, c2 in (("إضافة", self.add, "new", "#6133E7", "#FF5D8A"), ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
+            r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="adjust"))
+        r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="adjust")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
 
     def export(self):
         export_table(self, "المكافآت والخصومات والإضافي %s" % self.m.currentText(), self.HEAD, self._disp, "adjust_%s" % self.m.currentText())
@@ -272,7 +291,10 @@ class AdjustPage(Page):
 # ------------------------------------------------------------------ المستخدمون والصلاحيات
 class UserDialog(QDialog):
     def __init__(self, repo, user=None):
-        super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 620, 640, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
+        super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 620, 680, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        v.addWidget(dialog_header(T("مستخدم") if user else T("مستخدم جديد"), "shield", "#C33F91", "#8C36BD", T("الصلاحيات")))
+        body = QWidget(); v0 = QVBoxLayout(body); v0.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1); v = v0
         f = rtl_form(QFormLayout()); self.u, self.fn, self.pw = QLineEdit(user["username"] if user else ""), QLineEdit(user["full_name"] if user else ""), QLineEdit()
         self.u.setEnabled(user is None); self.pw.setEchoMode(QLineEdit.Password); self.pw.setPlaceholderText("12 حرفاً فأكثر مع أحرف وأرقام" if not user else "اتركها فارغة للإبقاء")
         self.role = QComboBox(); [self.role.addItem(t, k) for k, (t, _) in perms.ROLES.items()]
@@ -332,9 +354,12 @@ class UsersPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "المستخدمون والصلاحيات", "حدّد لكل مستخدم ما يستطيع فعله وما لا يستطيع — الأزرار والصفحات تُقفل تلقائياً")
         self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.edit); self.v.addWidget(self.t, 1); r = QHBoxLayout()
-        for text, fn in (("➕ مستخدم جديد", self.add), ("✏️ تعديل / صلاحيات", self.edit), ("🗑 حذف", self.rm)):
-            r.addWidget(btn(text, fn, perm="users"))
-        r.addWidget(btn("📤 تصدير Excel", self.export, perm="users")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+        for text, fn, ic, c1, c2 in (
+                ("مستخدم جديد", self.add, "new", "#6133E7", "#FF5D8A"),
+                ("تعديل / صلاحيات", self.edit, "edit", "#f59e0b", "#ca8a04"),
+                ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
+            r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="users"))
+        r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="users")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
 
     def export(self):
         export_table(self, "المستخدمون والصلاحيات", self.HEAD, self._disp, "users")
@@ -376,7 +401,8 @@ class AuditPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "سجل التدقيق", "من فعل ماذا ومتى — آخر 300 عملية")
         self.t = make_table(["الوقت", "المستخدم", "العملية"]); self.v.addWidget(self.t, 1); r = QHBoxLayout()
-        r.addWidget(btn("🔄 تحديث", self.refresh)); r.addWidget(btn("📤 تصدير", self.export, perm="export")); r.addStretch(); self.v.addLayout(r); self.refresh()
+        r.addWidget(icon_btn("تحديث", self.refresh, "refresh", "#0ea5e9", "#3b82f6"))
+        r.addWidget(icon_btn("تصدير", self.export, "download", "#10b981", "#0ea5e9", perm="export")); r.addStretch(); self.v.addLayout(r); self.refresh()
 
     def refresh(self):
         self.rows = self.repo.audit_list(); fill(self.t, [(a["ts"], a["usr"], a["what"]) for a in self.rows])
@@ -398,13 +424,13 @@ class FollowUpPage(Page):
         self.absth.setValue(int(self.repo.num_setting("follow_absent_th", 2)))
         top.addWidget(self.absth); top.addWidget(QLabel("عتبة أيام التأخير")); self.lateth = QSpinBox(); self.lateth.setRange(1, 31)
         self.lateth.setValue(int(self.repo.num_setting("follow_late_th", 3)))
-        top.addWidget(self.lateth); top.addWidget(btn("🔄 تحديث", self.refresh)); top.addStretch(); self.v.addLayout(top)
+        top.addWidget(self.lateth); top.addWidget(icon_btn("تحديث", self.refresh, "refresh", "#0ea5e9", "#3b82f6")); top.addStretch(); self.v.addLayout(top)
         self.v.addWidget(QLabel("<b>⚠️ غياب أو تأخير متكرر هذا الشهر</b>"))
         self.t1 = make_table(self.LATE_H); self.v.addWidget(self.t1, 1)
-        r1 = QHBoxLayout(); r1.addWidget(btn("📤 تصدير", lambda: export_table(self, "متابعة — غياب وتأخير", self.LATE_H, self._late_rows, "follow_late"), perm="export")); r1.addStretch(); self.v.addLayout(r1)
+        r1 = QHBoxLayout(); r1.addWidget(icon_btn("تصدير", lambda: export_table(self, "متابعة — غياب وتأخير", self.LATE_H, self._late_rows, "follow_late"), "download", "#10b981", "#0ea5e9", perm="export")); r1.addStretch(); self.v.addLayout(r1)
         self.v.addWidget(QLabel("<b>⏳ وثائق قريبة من الانتهاء (خلال 60 يوم)</b>"))
         self.t2 = make_table(self.EXP_H); self.v.addWidget(self.t2, 1)
-        r2 = QHBoxLayout(); r2.addWidget(btn("📤 تصدير", lambda: export_table(self, "متابعة — وثائق قريبة الانتهاء", self.EXP_H, self._exp_rows, "follow_exp"), perm="export")); r2.addStretch(); self.v.addLayout(r2)
+        r2 = QHBoxLayout(); r2.addWidget(icon_btn("تصدير", lambda: export_table(self, "متابعة — وثائق قريبة الانتهاء", self.EXP_H, self._exp_rows, "follow_exp"), "download", "#10b981", "#0ea5e9", perm="export")); r2.addStretch(); self.v.addLayout(r2)
         self._late_rows, self._exp_rows = [], []
         self.refresh()
 
@@ -450,7 +476,7 @@ class RulesPage(Page):
         f = rtl_form(QFormLayout()); self.days, self.ins, self.tax = QSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
         self.days.setRange(0, 90); self.ins.setRange(0, 50); self.tax.setRange(0, 60); self.ins.setDecimals(2); self.tax.setDecimals(2)
         f.addRow("رصيد الإجازة السنوية (يوم/سنة)", self.days); f.addRow("التأمين الاجتماعي على الموظف (%)", self.ins); f.addRow("ضريبة الدخل (%) — نسبة مبسّطة ثابتة", self.tax)
-        self.v.addLayout(f); self.v.addWidget(btn("💾 حفظ", self.save, perm="payroll.rules"))
+        self.v.addLayout(f); self.v.addWidget(icon_btn("حفظ", self.save, "save", "#6133E7", "#FF5D8A", perm="payroll.rules", primary=True))
         self.v.addWidget(QLabel("التأمين = النسبة × (الأساسي بعد خصم الغياب + البدلات). الضريبة = النسبة × (الدخل بعد التأمين شاملاً الإضافي والمكافآت). للشرائح الضريبية المعقّدة راجع محاسبك."))
         self.v.addStretch(); self.refresh()
 

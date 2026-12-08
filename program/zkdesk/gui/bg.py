@@ -9,20 +9,20 @@ from . import theme
 PALETTES = {
     # الرئيسية: كرات ضوئية بألوان شعار AUREX HR الحقيقية (بنفسجي كهربائي ← مرجاني-وردي)، مستخرجة
     # حرفياً من صورة الشعار اللي بعتها المستخدم، بدل أي تجربة لونية سابقة.
-    "home": ["#efe8fb", "#5B2EE5", "#FF5C8A", "#FF8F7E", "#9D39B0"],
-    "employees": ["#0a1233", "#3b82f6", "#b9875a", "#06b6d4", "#22d3ee"],
-    "departments": ["#101436", "#ac7d45", "#b9875a", "#0ea5e9", "#f472b6"],
-    "shifts": ["#0c1432", "#0ea5e9", "#ac7d45", "#22d3ee", "#c9a06e"],
+    "home": ["#efe8fb", "#6133E7", "#FF5D8A", "#FF8F7E", "#8C36BD"],
+    "employees": ["#0a1233", "#6133E7", "#AF7BFF", "#06b6d4", "#22d3ee"],
+    "departments": ["#101436", "#FF9E7A", "#FF5D8A", "#0ea5e9", "#f472b6"],
+    "shifts": ["#0c1432", "#0ea5e9", "#3b82f6", "#22d3ee", "#38bdf8"],
     "leaves": ["#08202b", "#14b8a6", "#22c55e", "#38bdf8", "#facc15"],
-    "loans": ["#1a1230", "#f59e0b", "#ef4444", "#b9875a", "#fb7185"],
-    "adjust": ["#1b1130", "#ec4899", "#f97316", "#b9875a", "#fde047"],
+    "loans": ["#1a1230", "#f59e0b", "#ef4444", "#f97316", "#fb7185"],
+    "adjust": ["#1b1130", "#ec4899", "#f97316", "#f59e0b", "#fde047"],
     "devices": ["#071a2e", "#06b6d4", "#3b82f6", "#10b981", "#818cf8"],
-    "reports": ["#0e1136", "#b9875a", "#3b82f6", "#22d3ee", "#f472b6"],
+    "reports": ["#0e1136", "#0ea5e9", "#3b82f6", "#22d3ee", "#f472b6"],
     "payroll": ["#08241f", "#10b981", "#22d3ee", "#facc15", "#34d399"],
-    "settings": ["#14162e", "#64748b", "#ac7d45", "#38bdf8", "#c9a06e"],
-    "users": ["#1c1030", "#d946ef", "#ac7d45", "#f43f5e", "#38bdf8"],
-    "audit": ["#14182b", "#64748b", "#0ea5e9", "#c9a06e", "#f59e0b"],
-    "license": ["#1c1426", "#f59e0b", "#ec4899", "#b9875a", "#22d3ee"],
+    "settings": ["#14162e", "#64748b", "#8C36BD", "#38bdf8", "#AF7BFF"],
+    "users": ["#1c1030", "#C33F91", "#8C36BD", "#f43f5e", "#38bdf8"],
+    "audit": ["#14182b", "#64748b", "#0ea5e9", "#3b82f6", "#f59e0b"],
+    "license": ["#1c1426", "#f59e0b", "#ec4899", "#f97316", "#22d3ee"],
 }
 
 
@@ -112,7 +112,7 @@ class GlassTile(QAbstractButton):
         hv = self.hover; down = self.isDown()
         r = QRectF(self.rect()).adjusted(3, 3 - hv * 2, -3, -3 - hv * 2 + (2 if down else 0))
         path = QPainterPath(); path.addRoundedRect(r, 16, 16)
-        # تدرّج البلاطة نفسه أبيض-لافندر فاتح، وحدّ المرور بنفسجي-كهربائي (#5B2EE5) مطابق لشعار
+        # تدرّج البلاطة نفسه أبيض-لافندر فاتح، وحدّ المرور بنفسجي-كهربائي (#6133E7) مطابق لشعار
         # AUREX HR الحقيقي بدل أي لون سابق ما كان له علاقة بالهوية.
         bg = QLinearGradient(r.topLeft(), r.bottomRight()); bg.setColorAt(0, QColor(255, 255, 255, int(215 + 30 * hv))); bg.setColorAt(1, QColor(239, 232, 251, int(180 + 55 * hv)))
         p.fillPath(path, bg)

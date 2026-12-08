@@ -88,7 +88,7 @@ class SplashScreen(QSplashScreen):
 
         # حلقة التحميل القوسية (Conic) بتدرّج بنفسجي ← مرجاني ← ذهبي
         cg = QConicalGradient(QPointF(ring_cx, ring_cy), 90)
-        for stop, col in ((0.0, "#5B2EE5"), (.33, "#FF8F7E"), (.55, "#FFD166"), (.72, "#FF5C8A"), (.78, "#00000000"), (1.0, "#00000000")):
+        for stop, col in ((0.0, "#6133E7"), (.33, "#FF8F7E"), (.55, "#FFD166"), (.72, "#FF5D8A"), (.78, "#00000000"), (1.0, "#00000000")):
             cg.setColorAt(stop, QColor(col))
         p.setPen(QPen(QBrush(cg), size * .018, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
@@ -104,7 +104,7 @@ class SplashScreen(QSplashScreen):
         badge_r = glass_r * .74
         bpath = QPainterPath(); bpath.addEllipse(QPointF(ring_cx, ring_cy), badge_r, badge_r)
         bgrad = QLinearGradient(ring_cx - badge_r, ring_cy - badge_r, ring_cx + badge_r, ring_cy + badge_r)
-        bgrad.setColorAt(0, QColor("#5B2EE5")); bgrad.setColorAt(.55, QColor("#FF8F7E")); bgrad.setColorAt(1, QColor("#FF5C8A"))
+        bgrad.setColorAt(0, QColor("#6133E7")); bgrad.setColorAt(.55, QColor("#FF8F7E")); bgrad.setColorAt(1, QColor("#FF5D8A"))
         p.setBrush(QBrush(bgrad)); p.setPen(Qt.NoPen); p.drawPath(bpath)
         p.setPen(QColor("#ffffff")); f = QFont("Georgia", int(badge_r * .95)); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(ring_cx - badge_r, ring_cy - badge_r, badge_r * 2, badge_r * 2), Qt.AlignCenter, "A")
@@ -333,27 +333,27 @@ class LicensePage(pages.Page):
 
 # مفتاح القسم: (العنوان، الأيقونة، لونا الشارة، الصلاحية، الوصف)
 SECTIONS = {
-    "company": ("بيانات الشركة", "settings", "#5B2EE5", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
-    "employees": ("الموظفون", "emp", "#3b82f6", "#b9875a", "employees", "الملفات والرواتب"),
-    "departments": ("الأقسام", "dept", "#ac7d45", "#d946ef", "departments", "هيكل الشركة"),
-    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#ac7d45", "shifts", "ثابت أو تناوب"),
+    "company": ("بيانات الشركة", "settings", "#6133E7", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
+    "employees": ("الموظفون", "emp", "#6133E7", "#AF7BFF", "employees", "الملفات والرواتب"),
+    "departments": ("الأقسام", "dept", "#FF9E7A", "#FF5D8A", "departments", "هيكل الشركة"),
+    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#3b82f6", "shifts", "ثابت أو تناوب"),
     "leaves": ("الإجازات", "leave", "#14b8a6", "#22c55e", "leaves", "طلبات وأرصدة"),
     "loans": ("السلف والقروض", "wallet", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
     "adjust": ("مكافآت وإضافي", "gift", "#ec4899", "#f97316", "adjust", "إضافي بسعر مستقل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#3b82f6", "devices", "سحب وإرسال"),
     "doors": ("بوابات الدخول", "lock", "#64748b", "#334155", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
-    "reports": ("الحضور والتقارير", "chart", "#b9875a", "#3b82f6", "reports", "تأخير وغياب"),
-    "attsearch": ("فهرس الحضور", "finger", "#c9a06e", "#ec4899", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
+    "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#3b82f6", "reports", "تأخير وغياب"),
+    "attsearch": ("فهرس الحضور", "finger", "#C33F91", "#8C36BD", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
-    "rules": ("قواعد الرواتب", "settings", "#64748b", "#ac7d45", "payroll.rules", "تأمين وضريبة ورصيد"),
-    "users": ("المستخدمون", "shield", "#d946ef", "#ac7d45", "users", "الصلاحيات"),
-    "audit": ("سجل التدقيق", "list", "#0ea5e9", "#c9a06e", "audit", "من فعل ماذا"),
+    "rules": ("قواعد الرواتب", "settings", "#64748b", "#8C36BD", "payroll.rules", "تأمين وضريبة ورصيد"),
+    "users": ("المستخدمون", "shield", "#C33F91", "#8C36BD", "users", "الصلاحيات"),
+    "audit": ("سجل التدقيق", "list", "#0ea5e9", "#3b82f6", "audit", "من فعل ماذا"),
     "license": ("الترخيص", "key", "#f59e0b", "#ec4899", "license", "معلومات الجهاز"),
-    "mobile": ("ربط الجوال", "device", "#b9875a", "#22c55e", "automation", "تطبيق AUREX HR Mobile"),
+    "mobile": ("ربط الجوال", "device", "#6133E7", "#22c55e", "automation", "تطبيق AUREX HR Mobile"),
     "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
     "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
-    "guide": ("دليل الاستخدام", "list", "#ac7d45", "#06b6d4", "guide", "شرح كل شيء"),
+    "guide": ("دليل الاستخدام", "list", "#FF9E7A", "#06b6d4", "guide", "شرح كل شيء"),
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
     "help": ("مركز المساعدة", "list", "#f97316", "#ec4899", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
@@ -457,7 +457,7 @@ class MainWindow(QMainWindow):
         self.menu_btn = QPushButton("☰"); self.menu_btn.setObjectName("menubtn"); self.menu_btn.setFixedSize(42, 42)
         self.menu_btn.setToolTip(T("إظهار/إخفاء شريط الأقسام العلوي")); self.menu_btn.clicked.connect(self._toggle_drawer)
         bl.addWidget(self.menu_btn)
-        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#d4af37", "#b8860b", 30)); self.back.setIconSize(QSize(26, 26))
+        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#6133E7", "#AF7BFF", 30)); self.back.setIconSize(QSize(26, 26))
         self.back.setFixedHeight(42); self.back.setMinimumWidth(42); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
@@ -742,7 +742,7 @@ class MainWindow(QMainWindow):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
             if not allowed:
                 return None
-            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:700;color:#5B2EE5"); gl.addWidget(lab)
+            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:700;color:#6133E7"); gl.addWidget(lab)
             # FlowLayout لا QHBoxLayout: صف ثابت بلا التفاف كان يقصّ (يخفي) آخر بلاطة أو أكثر من المجموعة.
             row = FlowLayout(margin=0, hspacing=12, vspacing=12)
             for k in allowed:
@@ -767,7 +767,7 @@ class MainWindow(QMainWindow):
         """عمود أرصدة الإجازات لأوّل 5 موظفين نشطين (السنة الحالية) — جزء من صف العمليات السريع بالرئيسية."""
         from datetime import date
         f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(10, 6, 10, 8); gl.setSpacing(3)
-        lab = QLabel(T("📅 أرصدة الإجازات")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#5B2EE5"); gl.addWidget(lab)
+        lab = QLabel(T("📅 أرصدة الإجازات")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#6133E7"); gl.addWidget(lab)
         try:
             emps = [e for e in self.repo.employees() if e.get("active", 1)][:5]
         except Exception:
@@ -792,7 +792,7 @@ class MainWindow(QMainWindow):
         """عمود حالة الأجهزة (متصل تقريباً = سُحب منه خلال 24 ساعة) — جزء من صف العمليات السريع بالرئيسية."""
         import datetime as _dt
         f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(10, 6, 10, 8); gl.setSpacing(3)
-        lab = QLabel(T("🔌 حالة الأجهزة")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#5B2EE5"); gl.addWidget(lab)
+        lab = QLabel(T("🔌 حالة الأجهزة")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#6133E7"); gl.addWidget(lab)
         try:
             devs = self.repo.devices()
         except Exception:

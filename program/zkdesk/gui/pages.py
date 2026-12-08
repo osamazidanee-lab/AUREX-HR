@@ -232,11 +232,11 @@ def QApplication_restore():
 def _table_html(title, headers, rows):
     esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
     img, cname = _company_brand_html()
-    # لون رؤوس التقارير المطبوعة صار بنفسجي-كهربائي (#5B2EE5) بدل الكحلي القديم (#2b3a8c) ليطابق هوية
+    # لون رؤوس التقارير المطبوعة صار بنفسجي-كهربائي (#6133E7) بدل الكحلي القديم (#2b3a8c) ليطابق هوية
     # AUREX HR الحقيقية حتى بالمستندات المطبوعة/PDF، مش بس شاشة البرنامج.
-    head = "<table width='100%%' style='margin-bottom:4px'><tr><td>%s</td><td align='right'><h2 style='color:#5B2EE5;margin:0'>%s</h2></td></tr></table>" % (img, esc(cname)) if (img or cname) else ""
-    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:9pt'>%s<h2 style='color:#5B2EE5'>%s</h2><p>%s &mdash; Osama Zidan IT &amp; Communication Technology</p>" % (head, esc(title), datetime.now().strftime("%Y-%m-%d %H:%M"))
-    html += "<table border='1' cellspacing='0' cellpadding='4' width='100%'><tr style='background:#5B2EE5;color:white'>" + "".join("<th>%s</th>" % esc(h) for h in headers) + "</tr>"
+    head = "<table width='100%%' style='margin-bottom:4px'><tr><td>%s</td><td align='right'><h2 style='color:#6133E7;margin:0'>%s</h2></td></tr></table>" % (img, esc(cname)) if (img or cname) else ""
+    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:9pt'>%s<h2 style='color:#6133E7'>%s</h2><p>%s &mdash; Osama Zidan IT &amp; Communication Technology</p>" % (head, esc(title), datetime.now().strftime("%Y-%m-%d %H:%M"))
+    html += "<table border='1' cellspacing='0' cellpadding='4' width='100%'><tr style='background:#6133E7;color:white'>" + "".join("<th>%s</th>" % esc(h) for h in headers) + "</tr>"
     for r in rows:
         html += "<tr>" + "".join("<td align='center'>%s</td>" % esc(c) for c in r) + "</tr>"
     return html + "</table></body></html>"
@@ -363,9 +363,9 @@ class DashboardPage(Page):
             self.v.itemAt(0).widget().hide()
         # أيقونات مميّزة الشكل لكل حالة حضور (مطابقة لمخطط التصميم المعتمد Main.dc.html): نشطون/حضروا/متأخرون/
         # لم يبصموا بعد/إجازة اليوم/غادروا الدوام — بدل "الأجهزة" اللي صار إلها لوحة مستقلة (_devices_status_panel).
-        stats = (("الموظفون النشطون", "#2563eb", "active", "#5B2EE5", "#9D39B0"), ("حضروا اليوم", "#16a34a", "present", "#10b981", "#16a34a"),
+        stats = (("الموظفون النشطون", "#2563eb", "active", "#6133E7", "#8C36BD"), ("حضروا اليوم", "#16a34a", "present", "#10b981", "#16a34a"),
                  ("متأخرون اليوم", "#ca8a04", "late", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "pending", "#64748b", "#334155"),
-                 ("في إجازة اليوم", "#0d9488", "leaveday", "#14b8a6", "#0d9488"), ("غادروا الدوام", "#be185d", "checkout", "#FF5C8A", "#be185d"))
+                 ("في إجازة اليوم", "#0d9488", "leaveday", "#14b8a6", "#0d9488"), ("غادروا الدوام", "#be185d", "checkout", "#FF5D8A", "#be185d"))
         self.c = [card(0, t, a, ic=ic, c1=c1, c2=c2, mini=mini) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
         # ملاحظة: هذه اللوحة (compact=True) تُستخدم الآن مباشرة بالصفحة الرئيسية العريضة فقط (مو بدرج جانبي
         # ضيّق)، فصف أفقي واحد مطابق للتصميم المعتمد (Main-Final.dc.html / المرجع الأخير) هو الصحيح هنا.
@@ -426,9 +426,9 @@ class DashboardPage(Page):
         col2 = {"present": "وقت الحضور", "late": "وقت الحضور", "absent": "الحالة", "onleave": "نوع الإجازة"}
         rows = getattr(self, "rows", {}).get(kind, [])
         d = QDialog(self); d.setWindowTitle(titles[kind]); fit_window(d, 420, 480, margin=24, min_w=0, min_h=0)
-        v = QVBoxLayout(d); v.addWidget(QLabel("<b>%s</b> — %d" % (titles[kind], len(rows))))
+        v = QVBoxLayout(d); v.addWidget(dialog_header(titles[kind], "customers", "#6133E7", "#AF7BFF", "%d" % len(rows)))
         t = make_table(["الموظف", col2[kind]]); fill(t, rows); v.addWidget(t)
-        btns = QHBoxLayout(); exp = QPushButton("📤 تصدير"); exp.clicked.connect(lambda: export_table(d, titles[kind], ["الموظف", col2[kind]], rows, kind))
+        btns = QHBoxLayout(); exp = icon_btn("تصدير", lambda: export_table(d, titles[kind], ["الموظف", col2[kind]], rows, kind), "download", "#10b981", "#0ea5e9")
         close = QPushButton("إغلاق"); close.clicked.connect(d.accept)
         btns.addWidget(exp); btns.addStretch(); btns.addWidget(close); v.addLayout(btns)
         d.exec()
@@ -444,7 +444,7 @@ class EmployeeDialog(QDialog):
         self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
         e = emp or {}
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-        v.addWidget(dialog_header(T("بيانات الموظف") if emp else T("موظف جديد"), "emp", "#3b82f6", "#b9875a",
+        v.addWidget(dialog_header(T("بيانات الموظف") if emp else T("موظف جديد"), "emp", "#6133E7", "#AF7BFF",
                                    T("الملفات والرواتب")))
         body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
         tabs = QTabWidget(); bv.addWidget(tabs)
@@ -820,7 +820,7 @@ class EmployeeCardDialog(QDialog):
             return
         hide = lambda x, fmt="%.2f": (fmt % x) if self.can_salary else "—"
         T = self.tile
-        cards = [T("cal", "#3b82f6", "#b9875a", "أيام الدوام", "%d يوم" % c["days_worked"], ["من %d يوم عمل في الشهر" % c["work_days"], "غياب: %d   •   تأخر: %d يوم   •   إجازة: %d" % (c["absent"], c["late_days"], c["leave_days"]), "ساعات العمل: %.2f" % c["hours"]]),
+        cards = [T("cal", "#6133E7", "#AF7BFF", "أيام الدوام", "%d يوم" % c["days_worked"], ["من %d يوم عمل في الشهر" % c["work_days"], "غياب: %d   •   تأخر: %d يوم   •   إجازة: %d" % (c["absent"], c["late_days"], c["leave_days"]), "ساعات العمل: %.2f" % c["hours"]]),
                  T("money", "#10b981", "#22d3ee", "الراتب الأساسي", hide(c["base_due"]), ["الأجر المتفق: %s %s" % (hide(c["contract"]), "للساعة" if c["type"] == "hourly" else "شهرياً"), "بدلات: %s" % hide(c["allow"])]),
                  T("shift", "#f59e0b", "#ef4444", "ساعات بعد الدوام", "%.2f س" % c["ot_hours"], ["من البصمات: %.2f س   •   يدوي: %.2f س" % (c["ot_hours_auto"], c["ot_hours_manual"]), "أجر الإضافي: %s" % hide(c["ot_pay"])]),
                  T("wallet", "#ec4899", "#f97316", "السلف", hide(c["loans_new_amount"]), ["سلف بدأت هذا الشهر: %d" % c["loans_new_count"], "قسط الشهر: %s   •   المتبقي: %s" % (hide(c["loan_installment"]), hide(c["loan_remaining"]))])]
@@ -869,7 +869,7 @@ class EmployeesPage(Page):
         row = QHBoxLayout()
         for text, fn, ic, c1, c2, pm, primary in (
                 ("بطاقة الموظف", self.on_card, "print", "#0ea5e9", "#3b82f6", None, False),
-                ("إضافة", self.on_add, "new", "#5B2EE5", "#FF5C8A", "employees.edit", True),
+                ("إضافة", self.on_add, "new", "#6133E7", "#FF5D8A", "employees.edit", True),
                 ("تعديل", self.on_edit, "edit", "#f59e0b", "#ca8a04", "employees.edit", False),
                 ("تعطيل / تفعيل", self.on_toggle, "power", "#64748b", "#334155", "employees.edit", False),
                 ("حذف", self.on_del, "trash", "#ef4444", "#dc2626", "employees.edit", False),
@@ -1031,6 +1031,7 @@ class EmployeesPage(Page):
 class SimpleDialog(QDialog):
     def __init__(self, title, fields, values=None):
         super().__init__(); self.setWindowTitle(T(title)); fit_window(self, 380, 160, margin=24, min_w=0, min_h=0); f = rtl_form(QFormLayout(self)); self.w = {}
+        f.addRow(dialog_header(T(title) if values else T("%s جديد" % T(title)), "dept", "#6133E7", "#AF7BFF"))
         for k, lbl in fields:
             self.w[k] = QLineEdit((values or {}).get(k, "") or "")
             if k == "color":
@@ -1121,6 +1122,7 @@ def departments_page(repo, lc):
 class ShiftDialog(QDialog):
     def __init__(self, shift=None):
         super().__init__(); self.setWindowTitle(T("وردية")); fit_window(self, 420, 420, margin=24, min_w=0, min_h=0); s = shift or {}; f = rtl_form(QFormLayout(self))
+        f.addRow(dialog_header(T("وردية جديدة") if not shift else T("تعديل الوردية"), "shift", "#6133E7", "#AF7BFF"))
         self.name = QLineEdit(s.get("name", ""))
         self.start, self.end = QTimeEdit(QTime.fromString(s.get("start_t", "08:00"), "HH:mm")), QTimeEdit(QTime.fromString(s.get("end_t", "16:00"), "HH:mm"))
         for t in (self.start, self.end):
@@ -1142,6 +1144,7 @@ class ShiftDialog(QDialog):
 class HolidaysDialog(QDialog):
     def __init__(self, repo):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("العطل الرسمية")); fit_window(self, 460, 420, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
+        v.addWidget(dialog_header(T("العطل الرسمية"), "cal", "#FF9E7A", "#FF5D8A"))
         self.t = make_table(["التاريخ", "المناسبة"]); v.addWidget(self.t)
         r = QHBoxLayout(); self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd"); self.n = QLineEdit(); self.n.setPlaceholderText("المناسبة")
         r.addWidget(self.d); r.addWidget(self.n, 1); r.addWidget(btn("إضافة", self.add)); r.addWidget(btn("حذف", self.rm)); v.addLayout(r)
@@ -1192,6 +1195,7 @@ BRANDS = (("ZKTeco (بروتوكول مباشر — بصمة/وجه/بطاقة)"
 class DeviceDialog(QDialog):
     def __init__(self, repo, dev=None):
         super().__init__(); self.repo, self.dev = repo, dev; self.setWindowTitle(T("جهاز بصمة")); fit_window(self, 460, 420, margin=24, min_w=0, min_h=0); d = dev or {}; f = rtl_form(QFormLayout(self))
+        f.addRow(dialog_header(T("جهاز بصمة جديد") if not dev else T("تعديل بيانات الجهاز"), "device", "#0ea5e9", "#3b82f6"))
         self.name, self.ip = QLineEdit(d.get("name", "")), QLineEdit(d.get("ip", "")); self.ip.setPlaceholderText("192.168.1.201"); self.ip.setLayoutDirection(Qt.LeftToRight)
         self.name.setPlaceholderText("يُسحب تلقائياً من إعدادات الجهاز نفسه، أو اكتبه يدوياً")
         self.name_pull = QPushButton("🔄"); self.name_pull.setToolTip(T("سحب اسم الجهاز تلقائياً من الجهاز نفسه")); self.name_pull.setFixedWidth(34); self.name_pull.setObjectName("iconbtn")
@@ -1235,7 +1239,7 @@ class DeviceDialog(QDialog):
         self._first_sync = True
         self._sync_brand()
 
-        self.tbtn = QPushButton("🔌 فحص الاتصال بالجهاز الآن"); self.tbtn.clicked.connect(self.check); f.addRow(self.tbtn)
+        self.tbtn = icon_btn("فحص الاتصال بالجهاز الآن", self.check, "device", "#0ea5e9", "#3b82f6"); f.addRow(self.tbtn)
         self.res = QLabel(""); self.res.setWordWrap(True); f.addRow(self.res)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
         self.factory = None
@@ -1317,11 +1321,11 @@ class DeviceCard(QFrame):
         is_door = (dev.get("punch_mode") or "attendance") == "door"
         icon_lbl = QLabel(); icon_lbl.setFixedSize(42, 42)
         if is_door:
-            c1, c2 = "#d4af37", "#8a6d1c"
+            c1, c2 = "#64748b", "#334155"
             icon_lbl.setPixmap(theme.badge("lock", c1, c2, 42).pixmap(42, 42))
             icon_lbl.setToolTip(T("جهاز فتح أبواب — بصماته لا تُحتسب حضوراً"))
         else:
-            c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#ac7d45", "#5c3e22")
+            c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#6133E7", "#8C36BD")
             icon_lbl.setPixmap(theme.badge("device", c1, c2, 42).pixmap(42, 42))
         h.addWidget(icon_lbl)
         meta = QVBoxLayout(); meta.setSpacing(2)
@@ -1358,7 +1362,7 @@ class DeviceCard(QFrame):
 
     def set_selected(self, flag):
         self.setStyleSheet("QFrame#devcard{border:%s; border-radius:14px; background:%s}"
-                            % (("2px solid #d4af37", "rgba(212,175,55,.06)") if flag else ("1px solid #e5e7eb", "#ffffff")))
+                            % (("2px solid #6133E7", "rgba(97,51,231,.07)") if flag else ("1px solid #e5e7eb", "#ffffff")))
 
 
 class DevicesPage(Page):
@@ -1366,7 +1370,7 @@ class DevicesPage(Page):
         super().__init__(repo, lc, "أجهزة البصمة", "أجهزة ZKTeco أو Hikvision على الشبكة: اختبار الاتصال، سحب الحضور والمستخدمين، إرسال الموظفين، ضبط الوقت")
         stat_row = QHBoxLayout(); stat_row.setSpacing(10)
         self.c_total = card(0, "إجمالي الأجهزة", "#2563eb"); self.c_on = card(0, "متصلة الآن", "#16a34a")
-        self.c_off = card(0, "منقطعة", "#dc2626"); self.c_fp = card(0, "بصمات مسجَّلة", "#d4af37")
+        self.c_off = card(0, "منقطعة", "#dc2626"); self.c_fp = card(0, "بصمات مسجَّلة", "#6133E7")
         for c in (self.c_total, self.c_on, self.c_off, self.c_fp):
             stat_row.addWidget(c)
         self.v.addLayout(stat_row)
@@ -1559,6 +1563,7 @@ class EnrollDialog(QDialog):
     """اختيار الموظف قبل تفعيل تسجيل بصمته (DevicesPage.on_enroll)."""
     def __init__(self, repo):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("تفعيل بصمة لموظف")); f = rtl_form(QFormLayout(self))
+        f.addRow(dialog_header(T("تفعيل بصمة لموظف"), "finger", "#6133E7", "#AF7BFF"))
         self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"]) for e in repo.employees()]
         f.addRow(T("الموظف"), self.emp)
         note = QLabel(T("بعد الضغط «موافق» يدخل جهاز البصمة بوضع تسجيل إصبع جديد لهذا الموظف مباشرة — اطلب منه الوقوف عند الجهاز فوراً ووضع إصبعه (عادة 3 مرات) حسب تعليمات الجهاز."))
@@ -1581,6 +1586,7 @@ def month_choices(n=18):
 class ManualPunchDialog(QDialog):
     def __init__(self, repo):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("إضافة بصمة يدوية")); f = rtl_form(QFormLayout(self))
+        f.addRow(dialog_header(T("إضافة بصمة يدوية"), "finger", "#0ea5e9", "#3b82f6"))
         self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["code"]) for e in repo.employees()]
         self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd")
         self.t = QTimeEdit(QTime.currentTime()); self.t.setDisplayFormat("HH:mm")
@@ -1674,6 +1680,7 @@ class EmployeePickerDialog(QDialog):
     def __init__(self, repo, selected_ids=None):
         super().__init__(); self.setWindowTitle(T("اختيار الموظفين للتقرير")); fit_window(self, 420, 540, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self)
+        v.addWidget(dialog_header(T("اختيار الموظفين للتقرير"), "customers", "#6133E7", "#AF7BFF"))
         self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم أو الهاتف ...")); v.addWidget(self.q)
         top = QHBoxLayout(); self.all_cb = QCheckBox(T("تحديد الكل")); top.addWidget(self.all_cb); top.addStretch(); v.addLayout(top)
         self.list = QListWidget(); v.addWidget(self.list, 1)
@@ -2024,7 +2031,7 @@ class PayrollPage(Page):
         x = self.res[i]
         d = QDialog(self); d.setWindowTitle(T("تفاصيل الراتب الشهري")); fit_window(d, 560, 460, margin=24, min_w=0, min_h=0); v = QVBoxLayout(d)
         e, s = x["emp"], x["s"]
-        v.addWidget(QLabel("<b>%s</b> (%s) — %s" % (e["name"], e["code"], self.m.currentText())))
+        v.addWidget(dialog_header(T("تفاصيل الراتب الشهري"), "money", "#C33F91", "#8C36BD", "%s (%s) — %s" % (e["name"], e["code"], self.m.currentText())))
         tb = make_table(["الرقم", "وصف الحركة", "استحقاق", "استقطاع"], False); tb.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); v.addWidget(tb, 1)
         rows, tot_cr, tot_db = _slip_rows(x), 0.0, 0.0
         data = []
@@ -2064,6 +2071,7 @@ class PayrollPage(Page):
             vals.append(out[0]["pay"]["net"] if out else 0.0)
         d = QDialog(self); d.setWindowTitle(T("مقارنة راتب %s — آخر 6 أشهر" % emp["name"])); fit_window(d, 480, 360, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(d)
+        v.addWidget(dialog_header(T("مقارنة الراتب"), "chart", "#C33F91", "#8C36BD", "%s — آخر 6 أشهر" % emp["name"]))
         mx = max(vals) or 1
         for mo, val in zip(months, vals):
             row = QHBoxLayout(); row.addWidget(QLabel(mo))
@@ -2088,12 +2096,12 @@ def save_slip(path, month, x, company=""):
     img, cname = _company_brand_html()
     company = cname or company  # اسم الشركة من "بيانات الشركة" أولى من اسم الترخيص لو انحفظ
     head = "<table width='100%%'><tr><td>%s</td></tr></table>" % img if img else ""
-    # نفس لون هوية AUREX HR البنفسجي-الكهربائي (#5B2EE5) بدل الكحلي القديم (#2b3a8c) بقسيمة الراتب،
+    # نفس لون هوية AUREX HR البنفسجي-الكهربائي (#6133E7) بدل الكحلي القديم (#2b3a8c) بقسيمة الراتب،
     # وخلفية خانة الصافي صارت لافندر فاتح (#efe8fb) بدل الأزرق الباهت القديم (#e8f0ff) ليطابق الهوية.
-    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt'>%s<h2 style='color:#5B2EE5'>قسيمة راتب — %s</h2><p>%s</p>" % (head, month, company)
+    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt'>%s<h2 style='color:#6133E7'>قسيمة راتب — %s</h2><p>%s</p>" % (head, month, company)
     html += "<p><b>الموظف:</b> %s (%s) &nbsp; <b>المسمى:</b> %s</p><p>أيام الحضور %d | الغياب %d | إجازات %d | التأخير %d دقيقة | الساعات %g | الإضافي %g</p>" % (
         e["name"], e["code"], e["job_title"], s["present"], s["absent"], s["leave_days"] + s["unpaid_days"], s["late_min"], s["hours"], s["ot"])
-    html += "<table border='1' cellspacing='0' cellpadding='6' width='100%'><tr style='background:#5B2EE5;color:white'><th>البند</th><th>المبلغ</th></tr>"
+    html += "<table border='1' cellspacing='0' cellpadding='6' width='100%'><tr style='background:#6133E7;color:white'><th>البند</th><th>المبلغ</th></tr>"
     for k, v in rows:
         if v:
             html += "<tr><td>%s</td><td align='center'>%.2f</td></tr>" % (k, v)
@@ -2105,6 +2113,7 @@ class PatternsDialog(QDialog):
     """أنظمة التناوب: دورة أيام، كل يوم = وردية أو راحة. مثال: 3 صباحي + 3 مسائي + يومان راحة."""
     def __init__(self, repo):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("أنظمة التناوب")); fit_window(self, 620, 560, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
+        v.addWidget(dialog_header(T("أنظمة التناوب"), "cycle", "#FF9E7A", "#FF5D8A"))
         v.addWidget(QLabel("اصنع نظاماً يتكرر تلقائياً. ثم اختره للموظف في بطاقته مع تاريخ أول يوم من الدورة (يمكن تحريك البداية بين الموظفين ليتبادلوا)."))
         self.t = make_table(["النظام", "الدورة (أيام)", "الشكل"]); v.addWidget(self.t)
         r = QHBoxLayout()
@@ -2139,6 +2148,7 @@ class PatternsDialog(QDialog):
 class PatternEditor(QDialog):
     def __init__(self, repo, pat=None):
         super().__init__(); self.repo, self.pat = repo, pat; self.setWindowTitle(T("نظام تناوب")); fit_window(self, 480, 560, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
+        v.addWidget(dialog_header(T("نظام تناوب جديد") if not pat else T("تعديل نظام التناوب"), "cycle", "#FF9E7A", "#FF5D8A"))
         shifts = repo.shifts()
         if not shifts:
             say(self, "أضف وردية واحدة على الأقل أولاً (مثلاً صباحية ومسائية).", True)
