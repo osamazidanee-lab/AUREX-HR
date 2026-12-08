@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "5.3.59"
+VERSION = "5.3.60"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -455,9 +455,9 @@ class MainWindow(QMainWindow):
 
     def _global_search(self):
         """بحث عام: يفتح صفحة الموظفين مع النص بمربع بحثها (بالاسم/الرقم/الهاتف) لو طابق موظفاً واحداً
-        على الأقل — وإلا، ولو طابق اسم قسم، يفتح الأقسام ويحدّده (كان البحث العام قبلاً يفتح الموظفين
-        دائماً بغض النظر عن محتوى البحث حتى لو ما كان فيه أي موظف مطابق، رغم أن طلب المستخدم الأصلي
-        كان بحثاً موحّداً بكل أقسام البرنامج لا الموظفين فقط)."""
+        على الأقل — وإلا، ولو طابق اسم قسم، يفتح صفحة الأقسام مباشرة (كان البحث العام قبلاً يفتح
+        الموظفين دائماً بغض النظر عن محتوى البحث حتى لو ما كان فيه أي موظف مطابق، رغم أن طلب المستخدم
+        الأصلي كان بحثاً موحّداً بكل أقسام البرنامج لا الموظفين فقط)."""
         q = self.gsearch.text().strip()
         if not q:
             return
@@ -467,14 +467,7 @@ class MainWindow(QMainWindow):
         if not emp_hit and "departments" in self.pages:
             dept_hit = any(ql in (d.get("name_ar") or "").lower() or ql in (d.get("name_en") or "").lower() for d in self.repo.departments())
             if dept_hit:
-                self.open("departments"); dp = self.pages["departments"]
-                # نبحث مباشرة بنص الجدول المعروض (عمود "القسم" هو عمود 0) بدل مطابقة id — أبسط وأضمن
-                # من الاعتماد على ترتيب/هوية dp.rows بعد إعادة تحميلها لتوّها.
-                for row_i in range(dp.t.rowCount()):
-                    it = dp.t.item(row_i, 0)
-                    if it and ql in it.text().lower():
-                        dp.t.setCurrentCell(row_i, 0); dp.t.selectRow(row_i)
-                        break
+                self.open("departments")
                 return
         if "employees" not in self.pages:
             return
