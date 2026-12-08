@@ -121,7 +121,6 @@ class Db:
         self.raw, self.kind = raw, kind
         self.lock = threading.RLock()
         self._pool = pool
-        self._local = threading.local()
 
     # -------- إنشاء
     @classmethod
@@ -140,17 +139,16 @@ class Db:
         c.execute("PRAGMA foreign_keys=ON")
         return cls(c, "sqlite")
 
-    # -------- اتصال العملية الحالية: مجمّع لـ SQL Server (أو الاتصال المثبّت على المعاملة الجارية)، والاتصال
-    # الوحيد لـ SQLite تماماً كالسابق.
+    # -------- اتصال الاستعلام العادي: مجمّع لـ SQL Server (يتوازى عبر كل الشاشات)، والاتصال الوحيد لـ
+    # SQLite تماماً كالسابق. ملاحظة: db.tx() وdb.raw يبقيان دائماً على self.raw (اتصال واحد مخصّص، محمي
+    # بـ self.lock) حتى لـ SQL Server — هذا مقصود: عمليات إدارية نادرة (استرجاع نسخة احتياطية، اختبار
+    # تراجع معاملة) تحتاج نفس الاتصال طوال العملية، وهي ليست مصدر البطء أصلاً (المصدر كان تسلسل آلاف
+    # الاستعلامات العادية خلف اتصال واحد، وهذا ما عالجه المجمع أدناه).
     @contextmanager
     def _conn(self):
         if self._pool is None:                      # SQLite: سلوك مطابق تماماً للسابق
             with self.lock:
                 yield self.raw
-            return
-        pinned = getattr(self._local, "tx_conn", None)
-        if pinned is not None:                       # داخل with db.tx(): نفس الاتصال طوال المعاملة
-            yield pinned
             return
         with self._pool.borrow() as c:
             yield c
@@ -212,27 +210,15 @@ class Db:
 
     @contextmanager
     def tx(self):
-        """مجموعة عمليات ذرّية: كلها أو لا شيء. لـ SQL Server: تُثبَّت اتصال واحد من المجمع طوال المعاملة
-        (بنفس الخيط) فكل نداء q/x/insert داخل الكتلة يستعمل نفس الاتصال والمعاملة الحقيقية."""
-        if self._pool is None:                       # SQLite: مطابق تماماً للسابق
-            with self.lock:
-                try:
-                    yield self
-                    self.raw.commit()
-                except Exception:
-                    self.raw.rollback()
-                    raise
-            return
-        with self._pool.borrow() as conn:
-            self._local.tx_conn = conn
+        """مجموعة عمليات ذرّية: كلها أو لا شيء. تعمل دائماً على self.raw (مطابقة تماماً للسلوك السابق على
+        كِلا المحرّكين) — عملية نادرة وليست على مسار الاستعلامات العادي الذي يستفيد من المجمع."""
+        with self.lock:
             try:
                 yield self
-                conn.commit()
+                self.raw.commit()
             except Exception:
-                conn.rollback()
+                self.raw.rollback()
                 raise
-            finally:
-                self._local.tx_conn = None
 
     def close(self):
         try:
